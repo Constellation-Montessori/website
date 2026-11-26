@@ -3,7 +3,10 @@
  *
  * Onglets (ligne 1 = en-têtes) :
  *  - app_enfants           : id | prenom | nom | ambiance | parents | actif
- *                            « parents » = un ou plusieurs noms de l'onglet Bénévoles, séparés par « ; ».
+ *                            « parents » = un ou plusieurs noms, séparés par « ; ». Ces noms forment la liste
+ *                            des PARENTS (accès au périscolaire), qu'ils soient bénévoles ou non. Pour un parent
+ *                            qui est aussi bénévole, écrire le nom comme dans l'onglet Bénévoles (accents et
+ *                            majuscules ne comptent pas).
  *  - app_peri_creneaux     : code | libelle | debut | fin | jours | places
  *                            « jours » = « lundi, mardi, jeudi, vendredi ». « places » : inutilisé pour l'instant.
  *  - app_peri_inscriptions : horodatage | date | creneau | enfant_id | statut | par | maj
@@ -101,7 +104,8 @@ function copierSemaine(code: string, nom: string, enfantId: string, lundi: strin
 // ---------------------------------------------------------------------------
 
 function vuePeri_(nom: string, lundiDemande: string): PeriVue {
-  const enfants = lireEnfants_().filter((e) => e.actif && e.parents.indexOf(nom) !== -1);
+  const moi = clePersonne_(nom);
+  const enfants = lireEnfants_().filter((e) => e.actif && e.parents.some((p) => clePersonne_(p) === moi));
   const creneaux = lireCreneauxPeri_();
   const fermetures = lireFermetures_();
   const presences = lirePresences_();
@@ -241,9 +245,8 @@ function lireFermetures_(): { debut: string; fin: string; motif: string }[] {
 }
 
 function verifierEnfantDuParent_(nom: string, enfantId: string): void {
-  if (listeBenevoles_().indexOf(nom) === -1) throw new Error('Nom inconnu : choisissez-le dans la liste.');
   const enfant = lireEnfants_().find((e) => e.id === enfantId);
-  if (!enfant || !enfant.actif || enfant.parents.indexOf(nom) === -1) {
+  if (!enfant || !enfant.actif || !enfant.parents.some((p) => clePersonne_(p) === clePersonne_(nom))) {
     throw new Error('Cet enfant n’est pas rattaché à votre nom. Contactez le bureau si c’est une erreur.');
   }
 }

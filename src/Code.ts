@@ -80,15 +80,46 @@ const ERREUR_CODE = 'CODE_INCORRECT';
  * Tout ce qu'il faut pour afficher la page, en UN seul appel (chaque appel au serveur coûte cher) :
  * bénévoles, missions, et le périscolaire si le nom est déjà connu.
  */
-function chargerTout(code: string, nom: string): { benevoles: string[]; missions: MissionVue[]; peri: PeriVue | null } {
+function chargerTout(code: string, nom: string): { personnes: Personne[]; missions: MissionVue[]; peri: PeriVue | null } {
   verifierCode_(code);
-  const benevoles = listeBenevoles_();
-  const connu = !!nom && benevoles.indexOf(nom) !== -1;
+  const personnes = listePersonnes_();
+  const moi = personnes.find((p) => p.nom === nom);
   return {
-    benevoles,
-    missions: missionsAVenir_(),
-    peri: connu && classeur_().getSheetByName(ONGLETS_PERI.enfants) ? vuePeri_(nom, '') : null,
+    personnes,
+    // Missions : pour les bénévoles (et tant qu'on ne sait pas encore qui est là).
+    missions: !moi || moi.benevole ? missionsAVenir_() : [],
+    // Périscolaire : pour les parents.
+    peri: moi && moi.parent ? vuePeri_(nom, '') : null,
   };
+}
+
+/**
+ * Deux listes de personnes :
+ *  - les BÉNÉVOLES (onglet Bénévoles, rempli par le formulaire de recensement) → accès aux missions ;
+ *  - les PARENTS (colonne « parents » de app_enfants, enfants actifs) → accès au périscolaire.
+ * L'écran « Qui êtes-vous ? » affiche la réunion des deux, sans doublon. Un même nom écrit avec
+ * d'autres majuscules ou accents est reconnu comme la même personne ; l'orthographe de l'onglet
+ * Bénévoles est alors celle qui s'affiche.
+ */
+interface Personne { nom: string; benevole: boolean; parent: boolean }
+
+function listePersonnes_(): Personne[] {
+  const parCle: Record<string, Personne> = {};
+  for (const nom of listeBenevoles_()) parCle[clePersonne_(nom)] = { nom, benevole: true, parent: false };
+  for (const e of lireEnfants_()) {
+    if (!e.actif) continue;
+    for (const nom of e.parents) {
+      const cle = clePersonne_(nom);
+      if (parCle[cle]) parCle[cle].parent = true;
+      else parCle[cle] = { nom, benevole: false, parent: true };
+    }
+  }
+  return Object.keys(parCle).map((k) => parCle[k]).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+}
+
+/** « Mégane  LE PALUD » et « megane le palud » donnent la même clé. */
+function clePersonne_(nom: string): string {
+  return String(nom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 /** Liste des bénévoles recensés (onglet Bénévoles, colonne « Nom affiché »). */
@@ -312,6 +343,55 @@ function enCache_<T>(cle: string, secondes: number, lire: () => T): T {
   const valeur = lire();
   try { cache.put(complete, JSON.stringify(valeur), secondes); } catch (e) { /* trop gros : tant pis */ }
   return valeur;
+}
+
+// ---------------------------------------------------------------------------
+// Vidage automatique du cache quand le classeur est modifié à la main
+// ---------------------------------------------------------------------------
+
+/**
+ * Quels onglets alimentent quelle entrée du cache. Une modification dans l'un de ces onglets
+ * vide l'entrée correspondante : la page voit le changement au chargement suivant.
+ * Les missions et les inscriptions ne sont jamais en cache : rien à faire pour elles.
+ */
+function clesCachePourOnglet_(onglet: string): string[] {
+  // L'onglet Bénévoles est calculé à partir des réponses au formulaire (via l'onglet Calcul).
+  if (onglet === CLASSEUR.benevoles || onglet === 'Calcul' || onglet.indexOf('Réponses au formulaire') === 0) return ['benevoles'];
+  // Les parents viennent de app_enfants : la liste des personnes dépend donc aussi de cet onglet.
+  if (onglet === ONGLETS_PERI.enfants) return [`onglet|${onglet}`];
+  if (onglet === ONGLETS_PERI.creneaux || onglet === ONGLETS_PERI.fermetures) return [`onglet|${onglet}`];
+  return [];
+}
+
+function toutesLesClesCache_(): string[] {
+  return ['benevoles', `onglet|${ONGLETS_PERI.enfants}`, `onglet|${ONGLETS_PERI.creneaux}`, `onglet|${ONGLETS_PERI.fermetures}`];
+}
+
+function viderClesCache_(cles: string[]): void {
+  if (!cles.length) return;
+  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID') || 'lie';
+  CacheService.getScriptCache().removeAll(cles.map((c) => `v1|${id}|${c}`));
+}
+
+/** Déclencheur « modification » : une cellule a été modifiée à la main. On ne vide que ce qui dépend de cet onglet. */
+function surModificationClasseur(e: GoogleAppsScript.Events.SheetsOnEdit): void {
+  if (!e || !e.range) return; // appel sans événement (ex. : depuis la page) : on ignore
+  viderClesCache_(clesCachePourOnglet_(e.range.getSheet().getName()));
+}
+
+/**
+ * Déclencheur « changement de structure » : ligne ou colonne ajoutée ou supprimée, onglet renommé…
+ * L'événement ne dit pas quel onglet est touché : on vide tout le cache (c'est rare et sans risque).
+ */
+function surChangementClasseur(e: GoogleAppsScript.Events.SheetsOnChange): void {
+  if (!e || !e.changeType || e.changeType === 'EDIT' || e.changeType === 'FORMAT') return; // EDIT : déjà traité ci-dessus
+  viderClesCache_(toutesLesClesCache_());
+}
+
+/** Déclencheur « réponse au formulaire » : un nouveau bénévole s'est recensé. */
+function surReponseFormulaire(e: GoogleAppsScript.Events.SheetsOnFormSubmit): void {
+  if (!e || !e.range) return;
+  viderClesCache_(['benevoles']);
 }
 
 function feuille_(nom: string): GoogleAppsScript.Spreadsheet.Sheet {

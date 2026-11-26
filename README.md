@@ -84,6 +84,17 @@ Il ne s'affiche **qu'à la personne qui publie**, une fois, quand elle autorise 
 
 Un parent qui a des enfants rattachés voit un onglet **🧒 Périscolaire** : une grille par semaine et par enfant (lundi, mardi, jeudi, vendredi × Matin, Soir 1, Soir 2). Il touche une case pour inscrire ou désinscrire, jusqu'à **midi le jour même**. Un bouton recopie la semaine sur les suivantes.
 
+### Qui voit quoi ?
+
+L'écran « Qui êtes-vous ? » réunit deux listes :
+
+| Liste | D'où elle vient | Donne accès à |
+|---|---|---|
+| **Bénévoles** | onglet `Bénévoles` (formulaire de recensement) | 🙋 Missions |
+| **Parents** | colonne `parents` de `app_enfants` (enfants actifs) | 🧒 Périscolaire |
+
+Une personne présente dans les deux listes voit les deux onglets. Un parent non bénévole ne voit que le périscolaire, un bénévole sans enfant ne voit que les missions. Pour un parent qui est aussi bénévole, écrivez son nom dans `app_enfants` comme dans l'onglet `Bénévoles` : les majuscules et les accents ne comptent pas.
+
 ### Mettre en place (une seule fois)
 
 1. Dans **Propriétés du script**, vérifier que `SHEET_ID` est bien l'ID du classeur visé.
@@ -103,7 +114,21 @@ Un parent qui a des enfants rattachés voit un onglet **🧒 Périscolaire** : u
 
 ### Mises à jour et cache
 
-Pour aller vite, la page garde **10 minutes** en mémoire les bénévoles, les enfants, les créneaux et les fermetures. Après une modification de ces onglets, attendez 10 minutes, ou lancez **`viderCache`** depuis l'éditeur. Les missions et les inscriptions, elles, sont toujours lues en direct.
+Pour aller vite, la page garde en mémoire les bénévoles, les enfants, les créneaux et les fermetures. **Dès qu'on modifie l'un de ces onglets à la main, cette mémoire est vidée automatiquement** et la page voit le changement au chargement suivant. Les missions et les inscriptions ne sont jamais mises en mémoire : elles sont toujours lues en direct.
+
+Ce vidage automatique s'active **une seule fois** depuis l'éditeur Apps Script : fichier **Installation**, fonction **`activerViderCacheAuto`**, puis **Exécuter**. Relancez-la si vous changez `SHEET_ID`. Sans elle, la mémoire se vide quand même toute seule au bout de 10 minutes, ou avec **`viderCache`**.
+
+| Onglet modifié | Effet |
+|---|---|
+| `Bénévoles`, `Calcul`, réponses au formulaire | La liste des bénévoles est relue |
+| `app_enfants` | Les enfants et la liste des parents sont relus |
+| `app_peri_creneaux`, `app_fermetures` | Les créneaux ou les fermetures sont relus |
+| Ligne ou colonne ajoutée ou supprimée, onglet renommé | Tout est relu |
+
+**Missions et inscriptions** (`Missions`, `app_peri_inscriptions`) ne sont jamais mises en mémoire côté serveur. Une mission ajoutée ou une inscription faite directement dans le fichier apparaît :
+- à la prochaine ouverture de la page ;
+- quand on revient sur la page laissée ouverte (téléphone en veille, autre appli…), au plus une fois toutes les 30 secondes ;
+- et toutes les 2 minutes tant que la page est affichée.
 
 ## 4. Développer
 

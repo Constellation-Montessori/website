@@ -64,6 +64,8 @@ function installerDemoPeriscolaire(): string {
     ['E07', 'Sacha', 'Loutre', 'Ambiance 3-6 ans', parents[5] || parents[2], true],
     ['E08', 'Lou', 'Loutre', 'Ambiance 6-12 ans', parents[5] || parents[2], true],
     ['E09', 'Gabin', 'Mésange', 'Ambiance 3-6 ans', parents[3] || parents[0], false],
+    // Un parent qui n'est pas bénévole : il ne verra que le périscolaire.
+    ['E10', 'Jade', 'Renard', 'Ambiance 6-12 ans', 'Parent Démo (non bénévole)', true],
   ];
   if (creerOnglet_(ss, ONGLETS_PERI.enfants, ENTETES_PERI.enfants, enfants)) crees.push(ONGLETS_PERI.enfants);
 
@@ -107,11 +109,30 @@ function installerDemoPeriscolaire(): string {
  */
 function viderCache(): string {
   verifierLanceDepuisEditeur_();
-  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID') || 'lie';
-  const cles = ['benevoles', ...Object.keys(ONGLETS_PERI).map((k) => `onglet|${ONGLETS_PERI[k as keyof typeof ONGLETS_PERI]}`)];
-  CacheService.getScriptCache().removeAll(cles.map((c) => `v1|${id}|${c}`));
+  viderClesCache_(toutesLesClesCache_());
   console.log('Cache vidé : la page relira le classeur au prochain chargement.');
   return 'ok';
+}
+
+/**
+ * À lancer une fois (et à relancer si SHEET_ID change) : installe les déclencheurs qui vident
+ * le cache dès qu'on modifie Bénévoles, app_enfants, app_peri_creneaux ou app_fermetures.
+ * Relancer ne crée pas de doublon : les anciens déclencheurs sont remplacés.
+ */
+function activerViderCacheAuto(): string {
+  verifierLanceDepuisEditeur_();
+  const gestionnaires = ['surModificationClasseur', 'surChangementClasseur', 'surReponseFormulaire'];
+  for (const t of ScriptApp.getProjectTriggers()) {
+    if (gestionnaires.indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t);
+  }
+  const ss = classeur_();
+  ScriptApp.newTrigger('surModificationClasseur').forSpreadsheet(ss).onEdit().create();
+  ScriptApp.newTrigger('surChangementClasseur').forSpreadsheet(ss).onChange().create();
+  ScriptApp.newTrigger('surReponseFormulaire').forSpreadsheet(ss).onFormSubmit().create();
+  viderClesCache_(toutesLesClesCache_());
+  const bilan = `Vidage automatique du cache activé sur « ${ss.getName()} ».`;
+  console.log(bilan);
+  return bilan;
 }
 
 // ---------------------------------------------------------------------------

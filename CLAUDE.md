@@ -54,9 +54,9 @@
 src/Code.ts         # serveur : doGet, chargerTout, missions (inscrire, desinscrire), cache, verrou
                     # propriétés de script : SHEET_ID, CODE_ECOLE
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
-src/Installation.ts # à lancer depuis l'éditeur : installerPeriscolaire (prod), installerDemoPeriscolaire (test), viderCache
+src/Installation.ts # à lancer depuis l'éditeur : installerPeriscolaire (prod), installerDemoPeriscolaire (test), activerViderCacheAuto, viderCache
 src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
-appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
+appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist (.clasp.json est ignoré par git)
 apercu/             # aperçu local avec données fictives (ignoré par git)
 ```
@@ -87,6 +87,8 @@ L'appli se branche **directement** sur le classeur que les parents utilisent dé
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
+**Deux listes de personnes** (`listePersonnes_`, `Code.ts`) : les **bénévoles** (onglet `Bénévoles`) ont accès aux missions ; les **parents** (noms de la colonne `parents` de `app_enfants`, enfants actifs) ont accès au périscolaire. L'écran « Qui êtes-vous ? » affiche la réunion sans doublon ; les noms sont comparés sans accents ni majuscules (`clePersonne_`), l'orthographe de `Bénévoles` l'emporte. `chargerTout` renvoie `personnes: { nom, benevole, parent }[]` ; les onglets Missions/Périscolaire n'apparaissent que pour une personne qui a les deux rôles.
+
 Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi, jeudi, vendredi ; colonnes = Matin 8h15–8h45, Soir 1 16h15–17h15, Soir 2 17h15–18h15), plus un bouton « Recopier cette semaine sur les N semaines suivantes ». Le parent voit l'onglet « Périscolaire » seulement s'il a au moins un enfant rattaché.
 
 | Onglet | Colonnes |
@@ -104,7 +106,9 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 ### Performance
 
 - **Un seul appel au démarrage** (`chargerTout`), et la page affiche d'abord le dernier **instantané** gardé en `localStorage` (`petons.instantane`), puis les données fraîches.
-- **Cache Google (`CacheService`) de 10 minutes** pour ce qui change rarement : bénévoles, enfants, créneaux, fermetures. Les missions et les inscriptions sont toujours lues en direct. `viderCache` (éditeur) force la relecture.
+- **Cache Google (`CacheService`) de 10 minutes** pour ce qui change rarement : bénévoles, enfants, créneaux, fermetures. Les missions et les inscriptions sont toujours lues en direct.
+- **Vidage automatique** par déclencheurs installables sur le classeur (`activerViderCacheAuto`, scope `script.scriptapp`) : `surModificationClasseur` (onEdit, vide seulement les clés de l'onglet modifié via `clesCachePourOnglet_`), `surChangementClasseur` (onChange structurel : tout), `surReponseFormulaire` (onFormSubmit : bénévoles). Ces gestionnaires ignorent les appels sans événement. `viderCache` (éditeur) force la relecture à la main.
+- **Rafraîchissement côté page** (`rafraichir`) : au retour sur la page (`visibilitychange`, `focus`) et toutes les 2 minutes, au plus une relecture par 30 s, jamais pendant une action en cours ; garde la semaine du périscolaire affichée.
 - `changerPresence` ne renvoie que `true` (la page affiche le changement tout de suite) ; une inscription à une mission ne lit que la ligne des en-têtes et la ligne visée.
 
 ### Interface
