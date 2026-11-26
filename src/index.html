@@ -11,30 +11,75 @@
       --vert-pale: #eef3e8; --gris: #6b7b82; --bord: #e3e6e2; --rouge: #b4473a;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; } /* sinon un display: flex l'emporte sur l'attribut hidden */
     body { margin: 0; font-family: Nunito, system-ui, -apple-system, "Segoe UI", sans-serif;
            background: var(--fond); color: var(--encre); }
     main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
     h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 4px; }
     .sous-titre { color: var(--gris); margin: 0 0 20px; }
     label { font-weight: 700; display: block; margin-bottom: 6px; }
-    select { width: 100%; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
-             border: 1px solid var(--bord); background: var(--carte); color: inherit; }
     .aide { color: var(--gris); font-size: .9rem; margin: 8px 0 0; }
+    /* Champ « Votre nom » + bouton « ? » qui ouvre une bulle d'aide. */
+    .champ-nom { display: flex; gap: 8px; align-items: center; position: relative; }
+    .champ-nom input { flex: 1; min-width: 0; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
+                       border: 1px solid var(--bord); background: var(--carte); color: inherit; }
+    .champ-nom input:focus { outline: 2px solid var(--encre); outline-offset: 1px; }
+    .liste-noms { list-style: none; margin: 8px 0 0; padding: 4px; max-height: 45vh; overflow-y: auto;
+                  border: 1px solid var(--bord); border-radius: 12px; background: var(--carte); }
+    .liste-noms button { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 8px 12px;
+                         border: none; border-radius: 8px; background: none; color: var(--encre);
+                         font: 400 1rem inherit; font-family: inherit; text-align: left; cursor: pointer; }
+    .liste-noms button:active { background: var(--vert-pale); }
+    .liste-noms [aria-selected="true"] button { background: var(--encre); color: #fff; font-weight: 700; }
+    .liste-noms [aria-selected="true"] button::after { content: "✓"; margin-left: auto; }
+    .liste-noms .aucun { padding: 12px; color: var(--gris); font-size: .9rem; }
+    .bouton-aide { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bord);
+                   background: var(--carte); color: var(--encre); font: 700 1.1rem/1 inherit; font-family: inherit; cursor: pointer; }
+    .bouton-aide[aria-expanded="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
+    .bulle { position: absolute; top: calc(100% + 10px); left: 0; right: 0; z-index: 10;
+             background: var(--encre); color: #fff; border-radius: 12px; padding: 12px 14px;
+             font-size: .9rem; line-height: 1.4; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+    .bulle::before { content: ""; position: absolute; top: -6px; right: 16px; width: 12px; height: 12px;
+                     background: var(--encre); transform: rotate(45deg); }
+    .bulle p { margin: 0; }
+    .bulle p + p { margin-top: 6px; }
     .mes { background: var(--vert-pale); border-radius: 14px; padding: 12px 14px; margin-top: 16px; }
     .mes strong { display: block; margin-bottom: 4px; }
     .mes ul { margin: 0; padding-left: 18px; }
-    /* Filtres : grandes tuiles sur deux colonnes, toutes visibles, faciles à toucher au pouce. */
-    .types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 20px 0 8px; }
-    .type { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; min-width: 0;
-            border-radius: 12px; border: 1px solid var(--bord); background: var(--carte); color: var(--encre);
-            font: 700 .95rem/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
-    .type.toutes { grid-column: 1 / -1; }
-    .type .emoji { font-size: 1.2rem; flex: none; }
-    .type .libelle { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .type .nb { flex: none; font-size: .8rem; background: var(--vert-pale); border-radius: 999px; padding: 2px 8px; }
-    .type[aria-pressed="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
-    .type.zero:not([aria-pressed="true"]) { opacity: .55; }
-    .type[aria-pressed="true"] .nb { background: rgba(255, 255, 255, .2); }
+    /* Filtres : un bouton « Filtres » qui ouvre un panneau par le bas. Le panneau défile s'il y a beaucoup de types. */
+    .barre-filtres { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
+    .bouton-filtres { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px;
+                      border-radius: 999px; border: 1px solid var(--encre); background: var(--carte); color: var(--encre);
+                      font: 700 .95rem/1 inherit; font-family: inherit; cursor: pointer; }
+    .bouton-filtres.actif { background: var(--encre); color: #fff; }
+    .bouton-filtres .nb { min-width: 20px; padding: 2px 6px; border-radius: 999px; font-size: .75rem;
+                          background: var(--orange); color: #2b1a08; text-align: center; }
+    .resume-filtres { flex: 1; min-width: 0; color: var(--gris); font-size: .9rem;
+                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .voile { position: fixed; inset: 0; z-index: 20; background: rgba(20, 35, 40, .45); }
+    .panneau { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 85vh; display: flex; flex-direction: column;
+               background: var(--fond); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, .15);
+               max-width: 560px; margin: 0 auto; animation: monter .2s ease-out; }
+    @keyframes monter { from { transform: translateY(100%); } to { transform: none; } }
+    .panneau-poignee { width: 40px; height: 4px; border-radius: 2px; background: var(--bord); margin: 8px auto 0; }
+    .panneau-tete { display: flex; align-items: center; padding: 8px 16px 4px; }
+    .panneau-tete h2 { flex: 1; margin: 0; font-size: 1.15rem; }
+    .fermer { width: 44px; height: 44px; border: none; background: none; color: var(--encre); font-size: 1.4rem; cursor: pointer; }
+    .panneau-corps { overflow-y: auto; padding: 4px 16px 12px; }
+    .panneau-corps h3 { display: flex; align-items: baseline; font-size: .85rem; text-transform: uppercase;
+                        letter-spacing: .04em; color: var(--gris); margin: 12px 0 4px; }
+    .panneau-corps h3 button { margin-left: auto; border: none; background: none; color: var(--encre); font: 700 .85rem inherit;
+                               font-family: inherit; text-transform: none; letter-spacing: 0; text-decoration: underline; cursor: pointer; padding: 6px 0; }
+    .option { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0;
+              border-bottom: 1px solid var(--bord); font-weight: 400; margin: 0; cursor: pointer; }
+    .option input { width: 22px; height: 22px; margin: 0; accent-color: var(--encre); flex: none; }
+    .option .emoji { font-size: 1.2rem; flex: none; }
+    .option .libelle { flex: 1; min-width: 0; }
+    .option .nb { flex: none; font-size: .8rem; font-weight: 700; background: var(--vert-pale); border-radius: 999px; padding: 2px 8px; }
+    .option.zero .libelle, .option.zero .emoji { opacity: .55; }
+    .panneau-pied { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--bord); }
+    .panneau-pied .action { flex: 1; min-height: 48px; }
+    .panneau-pied .secondaire { flex: none; }
     .interrupteur { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px;
                     margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--bord); background: var(--carte);
                     color: var(--encre); font: 400 .95rem/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
@@ -52,7 +97,8 @@
     .mission.complet { background: var(--vert-pale); }
     .infos { flex: 1; min-width: 0; }
     .titre { font-weight: 700; }
-    .detail, .noms { color: var(--gris); font-size: .9rem; margin-top: 2px; }
+    .detail, .noms { color: var(--gris); font-size: .9rem; margin-top: 2px; overflow-wrap: anywhere; }
+    .detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
     .etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
     .manque .etat { color: #a35a14; }
     .action { padding: 10px 14px; border-radius: 999px; border: none; font-weight: 700; font-family: inherit;
@@ -67,6 +113,12 @@
                   border: 1px solid var(--bord); background: var(--carte); color: inherit; }
     .lien { background: none; border: none; color: var(--gris); text-decoration: underline;
             font-family: inherit; font-size: .85rem; padding: 0; margin-top: 32px; }
+    /* Deux écrans : 1. qui êtes-vous ? 2. les missions. */
+    .page-nom label { font-size: 1.1rem; margin-bottom: 10px; }
+    .continuer { width: 100%; min-height: 52px; margin-top: 16px; font-size: 1rem; }
+    .bonjour { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: 1rem; }
+    .bonjour button { border: none; background: none; padding: 6px 0; color: var(--gris); font: .85rem inherit;
+                      font-family: inherit; text-decoration: underline; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -84,20 +136,62 @@
   </form>
 
   <div id="app" hidden>
-  <label for="nom">Votre nom</label>
-  <select id="nom"><option value="">Chargement…</option></select>
-  <p class="aide" id="aide">Choisissez votre nom pour pouvoir vous inscrire. Il sera mémorisé sur ce téléphone.
-    Vous n’êtes pas dans la liste ? Remplissez d’abord le formulaire de recensement des bénévoles.</p>
+  <div id="message" role="status" aria-live="polite"></div>
+
+  <section class="page-nom" id="page-nom" hidden>
+  <label for="recherche-nom">Qui êtes-vous ?</label>
+  <div class="champ-nom">
+    <input id="recherche-nom" type="search" placeholder="Tapez votre prénom ou votre nom" autocomplete="off"
+           autocapitalize="words" spellcheck="false" role="combobox" aria-autocomplete="list"
+           aria-controls="liste-noms" aria-expanded="true">
+    <button class="bouton-aide" id="bouton-aide" type="button" aria-label="Aide sur le choix du nom"
+            aria-expanded="false" aria-controls="bulle-aide">?</button>
+    <div class="bulle" id="bulle-aide" role="tooltip" hidden>
+      <p>Choisissez votre nom pour pouvoir vous inscrire. Il sera mémorisé sur ce téléphone.</p>
+      <p>Vous n’êtes pas dans la liste ? Remplissez d’abord le formulaire de recensement des bénévoles.</p>
+    </div>
+  </div>
+  <ul class="liste-noms" id="liste-noms" role="listbox" aria-label="Bénévoles"><li class="aucun">Chargement…</li></ul>
+  <button class="action continuer" id="continuer" type="button">Voir les missions</button>
+  <button class="lien" id="oublier" type="button">Changer de code école</button>
+  </section>
+
+  <section id="page-missions" hidden>
+  <p class="bonjour">
+    <span>Bonjour <strong id="bonjour-nom"></strong></span>
+    <button id="changer-nom" type="button">Ce n’est pas moi</button>
+  </p>
   <div id="mes"></div>
 
-  <div class="types" id="types" role="group" aria-label="Type de mission"></div>
-  <button class="interrupteur" id="manquantes" type="button" aria-pressed="false">
-    <span class="piste" aria-hidden="true"></span>
-    <span>Seulement les missions où il manque du monde</span>
-  </button>
-  <div id="message" role="status" aria-live="polite"></div>
+  <div class="barre-filtres">
+    <button class="bouton-filtres" id="ouvrir-filtres" type="button" aria-haspopup="dialog" aria-controls="panneau-filtres">
+      <span aria-hidden="true">⚙︎</span> Filtres <span class="nb" id="nb-filtres" hidden></span>
+    </button>
+    <span class="resume-filtres" id="resume-filtres"></span>
+  </div>
   <div id="liste"><p class="vide">Chargement…</p></div>
-  <button class="lien" id="oublier" type="button">Changer de code école</button>
+  </section>
+
+  <div class="voile" id="voile" hidden></div>
+  <div class="panneau" id="panneau-filtres" role="dialog" aria-modal="true" aria-labelledby="titre-filtres" tabindex="-1" hidden>
+    <div class="panneau-poignee" aria-hidden="true"></div>
+    <div class="panneau-tete">
+      <h2 id="titre-filtres">Filtres</h2>
+      <button class="fermer" id="fermer-filtres" type="button" aria-label="Fermer les filtres">✕</button>
+    </div>
+    <div class="panneau-corps">
+      <button class="interrupteur" id="manquantes" type="button" aria-pressed="true">
+        <span class="piste" aria-hidden="true"></span>
+        <span>Seulement les missions où il manque du monde</span>
+      </button>
+      <h3>Types de mission <button id="tout-types" type="button"></button></h3>
+      <div id="types" role="group" aria-label="Types de mission affichés"></div>
+    </div>
+    <div class="panneau-pied">
+      <button class="action secondaire" id="reinitialiser" type="button">Réinitialiser</button>
+      <button class="action" id="voir-missions" type="button">Voir les missions</button>
+    </div>
+  </div>
   </div>
 </main>
 
@@ -107,27 +201,65 @@
   const ERREUR_CODE = 'CODE_INCORRECT'; // même valeur que dans Code.ts
   let code = '';
   let missions = [];
-  const CLE_FILTRE = 'petons.filtre';
+  const CLE_TYPES_EXCLUS = 'petons.typesExclus';
   const CLE_MANQUANTES = 'petons.manquantes';
-  const TOUTES = 'Toutes';
-  let filtre = TOUTES;
-  let seulementManquantes = false;
+  // On mémorise les types décochés : un nouveau type ajouté au classeur est donc affiché par défaut.
+  let typesExclus = new Set();
+  let seulementManquantes = true;
 
-  /** Emoji et libellé court par type de mission (colonne « Type » du classeur). Les autres types gardent leur nom. */
-  const AFFICHAGE_TYPES = {
-    [TOUTES]: ['🗓️', 'Toutes les missions'],
-    'Périscolaire': ['🧒', 'Périscolaire'],
-    'Ménage': ['🧹', 'Ménage'],
-    'Entretien': ['🔧', 'Entretien'],
-    'Tâches administratives': ['📋', 'Administratif'],
-    'Sortie scolaire': ['🚌', 'Sorties'],
-    'Événement / fête': ['🎉', 'Fêtes'],
+  /** Emoji par type de mission (colonne « Type » du classeur). L'ordre ici est aussi l'ordre d'affichage. */
+  const EMOJI_TYPES = {
+    'Périscolaire': '🧒',
+    'Ménage': '🧹',
+    'Entretien': '🔧',
+    'Tâches administratives': '📋',
+    'Sortie scolaire': '🚌',
+    'Événement / fête': '🎉',
   };
-  const affichage = (t) => AFFICHAGE_TYPES[t] || ['📌', t];
+  const emoji = (t) => EMOJI_TYPES[t] || '📌';
   const manque = (m) => m.inscrits.length < m.necessaires;
 
   const $ = (id) => document.getElementById(id);
-  const nom = () => $('nom').value;
+  let benevoles = [];
+  let nomChoisi = '';
+  const nom = () => nomChoisi;
+
+  /** Minuscules, sans accents : « Héloïse » se trouve en tapant « helo ». */
+  const sansAccents = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  /** Noms dont chaque mot tapé apparaît quelque part (prénom ou nom, dans n'importe quel ordre). */
+  function nomsTrouves() {
+    const mots = sansAccents($('recherche-nom').value).split(/\s+/).filter(Boolean);
+    return benevoles.filter((n) => mots.every((m) => sansAccents(n).indexOf(m) !== -1));
+  }
+
+  function choisirNom(n) {
+    nomChoisi = n;
+    $('recherche-nom').value = n;
+    afficherMessage('');
+    rendreNoms();
+  }
+
+  function rendreNoms() {
+    const liste = $('liste-noms');
+    const trouves = nomsTrouves();
+    liste.innerHTML = '';
+    if (!trouves.length) {
+      liste.innerHTML = '<li class="aucun">Aucun nom trouvé. Vérifiez l’orthographe, ou remplissez d’abord le formulaire de recensement des bénévoles.</li>';
+      return;
+    }
+    for (const n of trouves) {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', n === nomChoisi);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = n;
+      b.onclick = () => choisirNom(n);
+      li.appendChild(b);
+      liste.appendChild(li);
+    }
+  }
 
   function lire(cle) { try { return localStorage.getItem(cle); } catch (e) { return null; } }
   function ecrire(cle, v) { try { localStorage.setItem(cle, v); } catch (e) {} }
@@ -162,38 +294,109 @@
   // Même règle que côté serveur : « Lise MAROT (16h15-17h15) » compte pour « Lise MAROT ».
   const estInscrit = (m, n) => !!n && m.inscrits.some((x) => x === n || x.indexOf(n + ' ') === 0);
 
+  /** Libellé court d'un lien collé dans les remarques, à la place de l'URL complète. */
+  function libelleLien(url) {
+    let hote = '';
+    try { hote = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return '🔗 Lien'; }
+    if (/slack\.com$/.test(hote)) return '💬 Voir sur Slack';
+    if (/^(docs|drive)\.google\.com$/.test(hote)) return '📄 Voir le document';
+    if (/^forms\.gle$|^forms\.google\.com$/.test(hote) || /\/forms\//.test(url)) return '📝 Ouvrir le formulaire';
+    return '🔗 ' + hote;
+  }
+
+  /** Écrit le texte dans l'élément en transformant les URL en liens courts (sans innerHTML : le texte vient du classeur). */
+  function remplirAvecLiens(el, texte) {
+    el.textContent = '';
+    const morceaux = texte.split(/(https?:\/\/[^\s<>"]+)/);
+    morceaux.forEach((morceau, i) => {
+      if (i % 2 === 0) {
+        // « voir : » juste avant un lien devient inutile : le lien dit déjà « Voir… ».
+        const t = i + 1 < morceaux.length ? morceau.replace(/\bvoir\s*:?\s*$/i, '') : morceau;
+        if (t) el.appendChild(document.createTextNode(t));
+        return;
+      }
+      const url = morceau.replace(/[.,;:!?)]+$/, ''); // ponctuation collée à la fin de l'URL
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = libelleLien(url);
+      el.appendChild(a);
+      if (url.length < morceau.length) el.appendChild(document.createTextNode(morceau.slice(url.length)));
+    });
+  }
+
   function formatJour(iso) {
     const [a, m, j] = iso.split('-').map(Number);
     return new Date(a, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   }
   const horaire = (m) => m.debut ? m.debut + (m.fin ? ' – ' + m.fin : '') : 'Horaire libre';
 
-  function rendreFiltres() {
-    const types = [...new Set(missions.map((m) => m.type))].sort((a, b) => a.localeCompare(b, 'fr'));
-    if (filtre !== TOUTES && !types.includes(filtre)) filtre = TOUTES;
-    const base = missions.filter((m) => !seulementManquantes || manque(m));
-    $('types').innerHTML = '';
-    for (const t of [TOUTES].concat(types)) {
-      const [emoji, libelle] = affichage(t);
-      const nb = t === TOUTES ? base.length : base.filter((m) => m.type === t).length;
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'type' + (t === TOUTES ? ' toutes' : '') + (nb === 0 ? ' zero' : '');
-      b.setAttribute('aria-pressed', t === filtre);
-      b.innerHTML = '<span class="emoji" aria-hidden="true"></span><span class="libelle"></span><span class="nb"></span>';
-      b.querySelector('.emoji').textContent = emoji;
-      b.querySelector('.libelle').textContent = libelle;
-      b.querySelector('.nb').textContent = nb;
-      b.setAttribute('aria-label', libelle + ', ' + nb + ' mission' + (nb > 1 ? 's' : ''));
-      b.onclick = () => { filtre = t; ecrire(CLE_FILTRE, t); rendreFiltres(); rendre(); };
-      $('types').appendChild(b);
-    }
-    $('manquantes').setAttribute('aria-pressed', seulementManquantes);
+  const typeAffiche = (t) => !typesExclus.has(t);
+
+  /** Types présents dans les missions : ceux de EMOJI_TYPES d'abord, puis les autres par ordre alphabétique. */
+  function typesPresents() {
+    const ordre = Object.keys(EMOJI_TYPES);
+    const rang = (t) => (ordre.indexOf(t) === -1 ? ordre.length : ordre.indexOf(t));
+    return [...new Set(missions.map((m) => m.type))].sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr'));
   }
+
+  function rendreFiltres() {
+    const types = typesPresents();
+    const base = missions.filter((m) => !seulementManquantes || manque(m));
+    const coches = types.filter(typeAffiche);
+    const tout = coches.length === types.length;
+
+    // Bouton et résumé sur l'écran principal.
+    const actifs = (tout ? 0 : 1) + (seulementManquantes ? 1 : 0);
+    $('ouvrir-filtres').classList.toggle('actif', actifs > 0);
+    $('nb-filtres').hidden = actifs === 0;
+    $('nb-filtres').textContent = actifs;
+    const morceaux = [tout ? 'Tous les types' : coches.length ? coches.join(', ') : 'Aucun type'];
+    if (seulementManquantes) morceaux.push('il manque du monde');
+    $('resume-filtres').textContent = morceaux.join(' · ');
+
+    // Contenu du panneau.
+    $('manquantes').setAttribute('aria-pressed', seulementManquantes);
+    $('tout-types').textContent = tout ? 'Tout décocher' : 'Tout cocher';
+    const liste = $('types');
+    liste.innerHTML = '';
+    for (const t of types) {
+      const nb = base.filter((m) => m.type === t).length;
+      const l = document.createElement('label');
+      l.className = 'option' + (nb === 0 ? ' zero' : '');
+      l.innerHTML = '<input type="checkbox"><span class="emoji" aria-hidden="true"></span><span class="libelle"></span><span class="nb"></span>';
+      const caseACocher = l.querySelector('input');
+      caseACocher.checked = typeAffiche(t);
+      caseACocher.setAttribute('aria-label', t + ', ' + nb + ' mission' + (nb > 1 ? 's' : ''));
+      caseACocher.onchange = () => {
+        if (caseACocher.checked) typesExclus.delete(t); else typesExclus.add(t);
+        changerFiltres();
+      };
+      l.querySelector('.emoji').textContent = emoji(t);
+      l.querySelector('.libelle').textContent = t;
+      l.querySelector('.nb').textContent = nb;
+      liste.appendChild(l);
+    }
+    const visibles = base.filter((m) => typeAffiche(m.type)).length;
+    $('voir-missions').textContent = 'Voir ' + visibles + ' mission' + (visibles > 1 ? 's' : '');
+  }
+
+  function ouvrirFiltres(ouvrir) {
+    $('voile').hidden = !ouvrir;
+    $('panneau-filtres').hidden = !ouvrir;
+    document.body.style.overflow = ouvrir ? 'hidden' : '';
+    if (ouvrir) { basculerAide(false); $('panneau-filtres').focus(); } else $('ouvrir-filtres').focus();
+  }
+
+  function changerFiltres() {
+    ecrire(CLE_TYPES_EXCLUS, JSON.stringify([...typesExclus]));
+    rendreFiltres(); rendre();
+  }
+
 
   function rendreMes() {
     const n = nom();
-    $('aide').hidden = !!n;
     $('mes').innerHTML = '';
     const miennes = missions.filter((m) => estInscrit(m, n));
     if (!miennes.length) return;
@@ -213,8 +416,12 @@
     const liste = $('liste');
     liste.innerHTML = '';
     const visibles = missions.filter((m) =>
-      (filtre === TOUTES || m.type === filtre) && (!seulementManquantes || manque(m)));
-    if (!visibles.length) { liste.innerHTML = '<p class="vide">Aucune mission à venir ici.</p>'; return; }
+      typeAffiche(m.type) && (!seulementManquantes || manque(m)));
+    if (!visibles.length) {
+      liste.innerHTML = '<p class="vide">' +
+        (missions.some((m) => typeAffiche(m.type)) ? 'Aucune mission à venir ici. Essayez d’élargir les filtres.' : 'Aucun type de mission choisi dans les filtres.') + '</p>';
+      return;
+    }
 
     let jourCourant = '';
     for (const m of visibles) {
@@ -232,7 +439,7 @@
         '<div class="infos"><div class="titre"></div><div class="detail"></div>' +
         '<div class="noms"></div><div class="etat"></div></div><button class="action"></button>';
       carte.querySelector('.titre').textContent = horaire(m) + ' · ' + m.intitule;
-      carte.querySelector('.detail').textContent = [m.type, m.lieu, m.remarques].filter(Boolean).join(' · ');
+      remplirAvecLiens(carte.querySelector('.detail'), [m.type, m.lieu, m.remarques].filter(Boolean).join(' · '));
       carte.querySelector('.noms').textContent = m.inscrits.join(', ');
       carte.querySelector('.etat').textContent =
         manque > 0 ? 'Il manque ' + manque + (manque > 1 ? ' personnes' : ' personne') : 'Complet ✓';
@@ -273,32 +480,94 @@
     catch (e) { afficherMessage(e.message, true); $('liste').innerHTML = ''; }
   }
 
+  /** Écran 1 « nom » : choisir qui l'on est. Écran 2 « missions » : la liste. */
+  function afficherPage(page) {
+    basculerAide(false);
+    afficherMessage('');
+    $('page-nom').hidden = page !== 'nom';
+    $('page-missions').hidden = page !== 'missions';
+    if (page === 'missions') { $('bonjour-nom').textContent = nom(); rendre(); }
+    window.scrollTo(0, 0);
+  }
+
   async function demarrer() {
     $('ecran-code').hidden = true; $('app').hidden = false;
-    $('liste').before($('message'));
+    $('page-nom').before($('message'));
     afficherMessage('');
+    $('page-nom').hidden = true; $('page-missions').hidden = true;
     try {
-      const [benevoles] = await Promise.all([appeler('getBenevoles'), charger()]);
-      const select = $('nom');
-      select.innerHTML = '<option value="">Choisissez votre nom</option>';
-      for (const n of benevoles) {
-        const o = document.createElement('option'); o.value = o.textContent = n; select.appendChild(o);
-      }
+      [benevoles] = await Promise.all([appeler('getBenevoles'), charger()]);
       const memo = lire(CLE_NOM);
-      if (memo && benevoles.includes(memo)) select.value = memo;
-      select.onchange = () => { ecrire(CLE_NOM, nom()); rendre(); };
-      rendre();
+      if (memo && benevoles.includes(memo)) {
+        choisirNom(memo);
+        afficherPage('missions');
+      } else {
+        nomChoisi = '';
+        $('recherche-nom').value = '';
+        rendreNoms();
+        afficherPage('nom');
+      }
     } catch (e) { afficherMessage(e.message, true); }
   }
 
-  filtre = lire(CLE_FILTRE) || TOUTES;
-  seulementManquantes = lire(CLE_MANQUANTES) === '1';
+  try { typesExclus = new Set(JSON.parse(lire(CLE_TYPES_EXCLUS) || '[]')); } catch (e) { typesExclus = new Set(); }
+  // Activé par défaut : on montre d'abord les missions où il manque du monde, sauf si le parent l'a désactivé.
+  seulementManquantes = lire(CLE_MANQUANTES) !== '0';
   $('manquantes').onclick = () => {
     seulementManquantes = !seulementManquantes;
     ecrire(CLE_MANQUANTES, seulementManquantes ? '1' : '0');
     rendreFiltres(); rendre();
   };
   $('oublier').onclick = () => demanderCode();
+  $('continuer').onclick = () => {
+    if (!nom()) { afficherMessage('Choisissez d’abord votre nom dans la liste.', true); $('recherche-nom').focus(); return; }
+    ecrire(CLE_NOM, nom());
+    afficherPage('missions');
+  };
+  $('recherche-nom').oninput = () => {
+    // Taper à nouveau annule le choix, sauf si le texte est exactement un nom de la liste.
+    nomChoisi = benevoles.includes($('recherche-nom').value) ? $('recherche-nom').value : '';
+    afficherMessage('');
+    rendreNoms();
+  };
+  $('recherche-nom').onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    // Nom déjà choisi : Entrée passe aux missions. Sinon, s'il ne reste qu'un nom, Entrée le choisit.
+    if (nom() && $('recherche-nom').value === nom()) { $('continuer').click(); return; }
+    const trouves = nomsTrouves();
+    if (trouves.length === 1) choisirNom(trouves[0]);
+  };
+  $('changer-nom').onclick = () => afficherPage('nom');
+
+  // Bulle d'aide du nom : s'ouvre et se ferme avec « ? », se ferme en touchant ailleurs ou avec Échap.
+  function basculerAide(ouvrir) {
+    $('bulle-aide').hidden = !ouvrir;
+    $('bouton-aide').setAttribute('aria-expanded', ouvrir);
+  }
+  $('bouton-aide').onclick = (e) => { e.stopPropagation(); basculerAide($('bulle-aide').hidden); };
+  $('bulle-aide').onclick = (e) => e.stopPropagation();
+  document.addEventListener('click', () => basculerAide(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    basculerAide(false);
+    if (!$('panneau-filtres').hidden) ouvrirFiltres(false);
+  });
+  $('ouvrir-filtres').onclick = (e) => { e.stopPropagation(); ouvrirFiltres(true); };
+  $('fermer-filtres').onclick = () => ouvrirFiltres(false);
+  $('voir-missions').onclick = () => ouvrirFiltres(false);
+  $('voile').onclick = () => ouvrirFiltres(false);
+  $('tout-types').onclick = () => {
+    const types = typesPresents();
+    typesExclus = types.every(typeAffiche) ? new Set(types) : new Set();
+    changerFiltres();
+  };
+  $('reinitialiser').onclick = () => {
+    typesExclus = new Set();
+    seulementManquantes = true;
+    ecrire(CLE_MANQUANTES, '1');
+    changerFiltres();
+  };
   $('ecran-code').onsubmit = (e) => {
     e.preventDefault();
     code = $('code').value.trim();
