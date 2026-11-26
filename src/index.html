@@ -23,11 +23,28 @@
     .mes { background: var(--vert-pale); border-radius: 14px; padding: 12px 14px; margin-top: 16px; }
     .mes strong { display: block; margin-bottom: 4px; }
     .mes ul { margin: 0; padding-left: 18px; }
-    .filtres { display: flex; gap: 8px; margin: 20px 0 12px; overflow-x: auto; padding-bottom: 4px; }
-    .filtres button { flex: none; padding: 10px 14px; border-radius: 999px; font-weight: 700; font-family: inherit;
-             border: 1px solid var(--bord); background: var(--carte); color: var(--encre); font-size: .9rem; }
-    .filtres button[aria-pressed="true"] { background: var(--encre); color: #fff; border-color: var(--encre); }
-    .bascule { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: .9rem; margin: 0 0 8px; }
+    /* Filtres : grandes tuiles sur deux colonnes, toutes visibles, faciles à toucher au pouce. */
+    .types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 20px 0 8px; }
+    .type { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; min-width: 0;
+            border-radius: 12px; border: 1px solid var(--bord); background: var(--carte); color: var(--encre);
+            font: 700 .95rem/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+    .type.toutes { grid-column: 1 / -1; }
+    .type .emoji { font-size: 1.2rem; flex: none; }
+    .type .libelle { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .type .nb { flex: none; font-size: .8rem; background: var(--vert-pale); border-radius: 999px; padding: 2px 8px; }
+    .type[aria-pressed="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
+    .type.zero:not([aria-pressed="true"]) { opacity: .55; }
+    .type[aria-pressed="true"] .nb { background: rgba(255, 255, 255, .2); }
+    .interrupteur { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px;
+                    margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--bord); background: var(--carte);
+                    color: var(--encre); font: 400 .95rem/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+    .interrupteur .piste { flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--bord);
+                           position: relative; transition: background .15s; }
+    .interrupteur .piste::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+                                  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+    .interrupteur[aria-pressed="true"] { border-color: var(--orange); }
+    .interrupteur[aria-pressed="true"] .piste { background: var(--orange); }
+    .interrupteur[aria-pressed="true"] .piste::after { left: 21px; }
     .jour { margin: 18px 0 8px; font-weight: 700; text-transform: capitalize; }
     .mission { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px;
                padding: 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
@@ -73,8 +90,11 @@
     Vous n’êtes pas dans la liste ? Remplissez d’abord le formulaire de recensement des bénévoles.</p>
   <div id="mes"></div>
 
-  <div class="filtres" id="filtres" role="group" aria-label="Type de mission"></div>
-  <label class="bascule"><input type="checkbox" id="manquantes"> Seulement les missions où il manque du monde</label>
+  <div class="types" id="types" role="group" aria-label="Type de mission"></div>
+  <button class="interrupteur" id="manquantes" type="button" aria-pressed="false">
+    <span class="piste" aria-hidden="true"></span>
+    <span>Seulement les missions où il manque du monde</span>
+  </button>
   <div id="message" role="status" aria-live="polite"></div>
   <div id="liste"><p class="vide">Chargement…</p></div>
   <button class="lien" id="oublier" type="button">Changer de code école</button>
@@ -87,7 +107,24 @@
   const ERREUR_CODE = 'CODE_INCORRECT'; // même valeur que dans Code.ts
   let code = '';
   let missions = [];
-  let filtre = 'Toutes';
+  const CLE_FILTRE = 'petons.filtre';
+  const CLE_MANQUANTES = 'petons.manquantes';
+  const TOUTES = 'Toutes';
+  let filtre = TOUTES;
+  let seulementManquantes = false;
+
+  /** Emoji et libellé court par type de mission (colonne « Type » du classeur). Les autres types gardent leur nom. */
+  const AFFICHAGE_TYPES = {
+    [TOUTES]: ['🗓️', 'Toutes les missions'],
+    'Périscolaire': ['🧒', 'Périscolaire'],
+    'Ménage': ['🧹', 'Ménage'],
+    'Entretien': ['🔧', 'Entretien'],
+    'Tâches administratives': ['📋', 'Administratif'],
+    'Sortie scolaire': ['🚌', 'Sorties'],
+    'Événement / fête': ['🎉', 'Fêtes'],
+  };
+  const affichage = (t) => AFFICHAGE_TYPES[t] || ['📌', t];
+  const manque = (m) => m.inscrits.length < m.necessaires;
 
   const $ = (id) => document.getElementById(id);
   const nom = () => $('nom').value;
@@ -132,16 +169,26 @@
   const horaire = (m) => m.debut ? m.debut + (m.fin ? ' – ' + m.fin : '') : 'Horaire libre';
 
   function rendreFiltres() {
-    const types = ['Toutes'].concat([...new Set(missions.map((m) => m.type))].sort((a, b) => a.localeCompare(b, 'fr')));
-    if (!types.includes(filtre)) filtre = 'Toutes';
-    $('filtres').innerHTML = '';
-    for (const t of types) {
+    const types = [...new Set(missions.map((m) => m.type))].sort((a, b) => a.localeCompare(b, 'fr'));
+    if (filtre !== TOUTES && !types.includes(filtre)) filtre = TOUTES;
+    const base = missions.filter((m) => !seulementManquantes || manque(m));
+    $('types').innerHTML = '';
+    for (const t of [TOUTES].concat(types)) {
+      const [emoji, libelle] = affichage(t);
+      const nb = t === TOUTES ? base.length : base.filter((m) => m.type === t).length;
       const b = document.createElement('button');
-      b.textContent = t;
+      b.type = 'button';
+      b.className = 'type' + (t === TOUTES ? ' toutes' : '') + (nb === 0 ? ' zero' : '');
       b.setAttribute('aria-pressed', t === filtre);
-      b.onclick = () => { filtre = t; rendreFiltres(); rendre(); };
-      $('filtres').appendChild(b);
+      b.innerHTML = '<span class="emoji" aria-hidden="true"></span><span class="libelle"></span><span class="nb"></span>';
+      b.querySelector('.emoji').textContent = emoji;
+      b.querySelector('.libelle').textContent = libelle;
+      b.querySelector('.nb').textContent = nb;
+      b.setAttribute('aria-label', libelle + ', ' + nb + ' mission' + (nb > 1 ? 's' : ''));
+      b.onclick = () => { filtre = t; ecrire(CLE_FILTRE, t); rendreFiltres(); rendre(); };
+      $('types').appendChild(b);
     }
+    $('manquantes').setAttribute('aria-pressed', seulementManquantes);
   }
 
   function rendreMes() {
@@ -166,7 +213,7 @@
     const liste = $('liste');
     liste.innerHTML = '';
     const visibles = missions.filter((m) =>
-      (filtre === 'Toutes' || m.type === filtre) && (!$('manquantes').checked || m.inscrits.length < m.necessaires));
+      (filtre === TOUTES || m.type === filtre) && (!seulementManquantes || manque(m)));
     if (!visibles.length) { liste.innerHTML = '<p class="vide">Aucune mission à venir ici.</p>'; return; }
 
     let jourCourant = '';
@@ -218,7 +265,7 @@
       afficherMessage(e.message || 'Une erreur est survenue.', true);
       await charger();
     }
-    rendre();
+    rendreFiltres(); rendre();
   }
 
   async function charger() {
@@ -244,7 +291,13 @@
     } catch (e) { afficherMessage(e.message, true); }
   }
 
-  $('manquantes').onchange = rendre;
+  filtre = lire(CLE_FILTRE) || TOUTES;
+  seulementManquantes = lire(CLE_MANQUANTES) === '1';
+  $('manquantes').onclick = () => {
+    seulementManquantes = !seulementManquantes;
+    ecrire(CLE_MANQUANTES, seulementManquantes ? '1' : '0');
+    rendreFiltres(); rendre();
+  };
   $('oublier').onclick = () => demanderCode();
   $('ecran-code').onsubmit = (e) => {
     e.preventDefault();
