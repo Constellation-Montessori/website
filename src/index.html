@@ -11,12 +11,13 @@
       --vert-pale: #eef3e8; --gris: #6b7b82; --bord: #e3e6e2; --rouge: #b4473a;
     }
     * { box-sizing: border-box; }
-    [hidden] { display: none !important; } /* sinon un display: flex l'emporte sur l'attribut hidden */
+    [hidden] { display: none !important; }
+    /* Boutons et champs : même police et même taille que le texte (sinon le navigateur les réduit à ~13 px). */
+    button, input, select { font-family: inherit; font-size: 1rem; } /* sinon un display: flex l'emporte sur l'attribut hidden */
     body { margin: 0; font-family: Nunito, system-ui, -apple-system, "Segoe UI", sans-serif;
            background: var(--fond); color: var(--encre); }
     main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
-    h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 4px; }
-    .sous-titre { color: var(--gris); margin: 0 0 20px; }
+    h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 16px; }
     label { font-weight: 700; display: block; margin-bottom: 6px; }
     .aide { color: var(--gris); font-size: .9rem; margin: 8px 0 0; }
     /* Champ « Votre nom » + bouton « ? » qui ouvre une bulle d'aide. */
@@ -28,13 +29,13 @@
                   border: 1px solid var(--bord); border-radius: 12px; background: var(--carte); }
     .liste-noms button { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 8px 12px;
                          border: none; border-radius: 8px; background: none; color: var(--encre);
-                         font: 400 1rem inherit; font-family: inherit; text-align: left; cursor: pointer; }
+                         font-weight: 400; font-size: 1rem; font-family: inherit; text-align: left; cursor: pointer; }
     .liste-noms button:active { background: var(--vert-pale); }
     .liste-noms [aria-selected="true"] button { background: var(--encre); color: #fff; font-weight: 700; }
     .liste-noms [aria-selected="true"] button::after { content: "✓"; margin-left: auto; }
     .liste-noms .aucun { padding: 12px; color: var(--gris); font-size: .9rem; }
     .bouton-aide { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bord);
-                   background: var(--carte); color: var(--encre); font: 700 1.1rem/1 inherit; font-family: inherit; cursor: pointer; }
+                   background: var(--carte); color: var(--encre); font-weight: 700; font-size: 1.1rem; line-height: 1; font-family: inherit; cursor: pointer; }
     .bouton-aide[aria-expanded="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
     .bulle { position: absolute; top: calc(100% + 10px); left: 0; right: 0; z-index: 10;
              background: var(--encre); color: #fff; border-radius: 12px; padding: 12px 14px;
@@ -50,7 +51,7 @@
     .barre-filtres { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
     .bouton-filtres { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px;
                       border-radius: 999px; border: 1px solid var(--encre); background: var(--carte); color: var(--encre);
-                      font: 700 .95rem/1 inherit; font-family: inherit; cursor: pointer; }
+                      font-weight: 700; font-size: 1rem; line-height: 1; font-family: inherit; cursor: pointer; }
     .bouton-filtres.actif { background: var(--encre); color: #fff; }
     .bouton-filtres .nb { min-width: 20px; padding: 2px 6px; border-radius: 999px; font-size: .75rem;
                           background: var(--orange); color: #2b1a08; text-align: center; }
@@ -68,7 +69,7 @@
     .panneau-corps { overflow-y: auto; padding: 4px 16px 12px; }
     .panneau-corps h3 { display: flex; align-items: baseline; font-size: .85rem; text-transform: uppercase;
                         letter-spacing: .04em; color: var(--gris); margin: 12px 0 4px; }
-    .panneau-corps h3 button { margin-left: auto; border: none; background: none; color: var(--encre); font: 700 .85rem inherit;
+    .panneau-corps h3 button { margin-left: auto; border: none; background: none; color: var(--encre); font-weight: 700; font-size: .85rem;
                                font-family: inherit; text-transform: none; letter-spacing: 0; text-decoration: underline; cursor: pointer; padding: 6px 0; }
     .option { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0;
               border-bottom: 1px solid var(--bord); font-weight: 400; margin: 0; cursor: pointer; }
@@ -82,7 +83,7 @@
     .panneau-pied .secondaire { flex: none; }
     .interrupteur { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px;
                     margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--bord); background: var(--carte);
-                    color: var(--encre); font: 400 .95rem/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+                    color: var(--encre); font-weight: 400; font-size: 1rem; line-height: 1.2; font-family: inherit; text-align: left; cursor: pointer; }
     .interrupteur .piste { flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--bord);
                            position: relative; transition: background .15s; }
     .interrupteur .piste::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
@@ -102,8 +103,12 @@
     .etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
     .manque .etat { color: #a35a14; }
     .action { padding: 10px 14px; border-radius: 999px; border: none; font-weight: 700; font-family: inherit;
-              font-size: .9rem; background: var(--orange); color: #2b1a08; white-space: nowrap; }
+              font-size: 1rem; background: var(--orange); color: #2b1a08; white-space: nowrap; }
     .action.secondaire { background: transparent; border: 1px solid var(--encre); color: var(--encre); }
+    /* Confirmation sur le bouton lui-même, pendant 2 secondes après une action réussie. */
+    .action.confirme, .action.confirme:disabled { background: #dfe7da; border: 1px solid #9fb59a; color: #2f5a3a; opacity: 1;
+                                                  animation: confirme .35s ease-out; }
+    @keyframes confirme { from { transform: scale(.92); } to { transform: none; } }
     .action:disabled { opacity: .5; }
     .message { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: var(--vert-pale); }
     .message.erreur { background: #fbeae7; color: var(--rouge); }
@@ -117,14 +122,57 @@
     .page-nom label { font-size: 1.1rem; margin-bottom: 10px; }
     .continuer { width: 100%; min-height: 52px; margin-top: 16px; font-size: 1rem; }
     .bonjour { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: 1rem; }
-    .bonjour button { border: none; background: none; padding: 6px 0; color: var(--gris); font: .85rem inherit;
+    .bonjour button { border: none; background: none; padding: 6px 0; color: var(--gris); font-size: .85rem;
                       font-family: inherit; text-decoration: underline; cursor: pointer; }
+    /* Onglets Missions / Périscolaire */
+    .onglets { display: flex; gap: 4px; margin: 14px 0 4px; padding: 4px; border-radius: 999px; background: var(--vert-pale); }
+    .onglets button { flex: 1; min-height: 44px; border: none; border-radius: 999px; background: none; color: var(--encre);
+                      font-weight: 700; font-size: 1rem; font-family: inherit; cursor: pointer; }
+    .onglets button[aria-selected="true"] { background: var(--carte); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+    /* Périscolaire : grille de la semaine */
+    .enfants { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
+    .enfants button { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--bord);
+                      background: var(--carte); color: var(--encre); font-weight: 700; font-size: 1rem; font-family: inherit; cursor: pointer; }
+    .enfants button[aria-pressed="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
+    .semaine { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; }
+    .semaine strong { flex: 1; text-align: center; }
+    .semaine button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bord); background: var(--carte);
+                      color: var(--encre); font-size: 1.2rem; cursor: pointer; }
+    .semaine button:disabled { opacity: .3; }
+    .grille { width: 100%; border-collapse: separate; border-spacing: 6px; margin: 0 -6px; table-layout: fixed; }
+    .grille th { font-size: .8rem; font-weight: 700; color: var(--gris); text-align: center; line-height: 1.2; }
+    .grille th small { display: block; font-weight: 400; }
+    .grille th[scope="row"] { text-align: left; color: var(--encre); font-size: .9rem; width: 62px; }
+    /* Cases : 4 états bien distincts.
+       Modifiable : bordure franche, « + » si vide, fond foncé et ✓ si inscrit.
+       Verrouillé : sans bordure, fond hachuré si vide, fond pâle et ✓ gris si inscrit, petit cadenas. */
+    .case { position: relative; width: 100%; height: 48px; border-radius: 10px; border: 2px solid var(--encre);
+            background: var(--carte); color: var(--encre); font-weight: 700; font-size: 1.25rem; line-height: 1; font-family: inherit; cursor: pointer; }
+    .case .plus { color: var(--gris); font-weight: 400; font-size: 1.4rem; }
+    .case[aria-pressed="true"] { background: var(--encre); color: #fff; }
+    .case.verrou { cursor: not-allowed; border: 2px solid transparent; color: var(--gris);
+                   background: repeating-linear-gradient(-45deg, #eef0ec 0 6px, #f8f8f5 6px 12px); }
+    .case.verrou[aria-pressed="true"] { background: #dfe7da; color: #5c7066; }
+    .case.verrou::after { content: "🔒"; position: absolute; top: 2px; right: 4px; font-size: .6rem; opacity: .7; }
+    .case.envoi { opacity: .6; }
+    .grille th.clos { color: var(--gris); font-weight: 400; }
+    .grille th.clos small { display: block; font-size: .7rem; }
+    .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; color: var(--gris); font-size: .8rem; }
+    .legende span { display: inline-flex; align-items: center; gap: 6px; }
+    .legende .case { display: inline-flex; align-items: center; justify-content: center; flex: none;
+                     width: 26px; height: 22px; border-radius: 6px; font-size: .8rem; line-height: 1; cursor: default; pointer-events: none; }
+    .legende .case .plus { font-size: .9rem; }
+    .legende .case.verrou::after { display: none; }
+    .ferme { text-align: center; color: var(--gris); font-size: .85rem; background: var(--vert-pale); border-radius: 10px; }
+    .copier { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; padding: 12px;
+              border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); font-size: .9rem; }
+    .copier select { width: auto; padding: 8px; font-size: 1rem; border-radius: 8px; border: 1px solid var(--bord);
+                     background: var(--carte); color: inherit; font-family: inherit; }
   </style>
 </head>
 <body>
 <main>
   <h1>Espace parents</h1>
-  <p class="sous-titre">Les Petons dans l’Herbe · missions des bénévoles</p>
 
   <form id="ecran-code" hidden>
     <label for="code">Code de l’école</label>
@@ -161,6 +209,39 @@
     <span>Bonjour <strong id="bonjour-nom"></strong></span>
     <button id="changer-nom" type="button">Ce n’est pas moi</button>
   </p>
+  <div class="onglets" id="onglets" role="tablist" hidden>
+    <button type="button" role="tab" id="onglet-missions" aria-controls="vue-missions" aria-selected="true">🙋 Missions</button>
+    <button type="button" role="tab" id="onglet-peri" aria-controls="vue-peri" aria-selected="false">🧒 Périscolaire</button>
+  </div>
+
+  <div id="vue-peri" role="tabpanel" aria-labelledby="onglet-peri" hidden>
+    <div class="enfants" id="peri-enfants" role="group" aria-label="Enfant"></div>
+    <div class="semaine">
+      <button type="button" id="peri-precedente" aria-label="Semaine précédente">‹</button>
+      <strong id="peri-semaine"></strong>
+      <button type="button" id="peri-suivante" aria-label="Semaine suivante">›</button>
+    </div>
+    <p class="aide">Touchez une case pour inscrire ou désinscrire. Modifiable jusqu’à midi le jour même.</p>
+    <table class="grille" id="peri-grille"></table>
+    <div class="legende" aria-hidden="true">
+      <span><span class="case"><span class="plus">+</span></span>à cocher</span>
+      <span><span class="case" aria-pressed="true">✓</span>inscrit</span>
+      <span><span class="case verrou" aria-pressed="true">✓</span>inscrit, figé</span>
+      <span><span class="case verrou"></span>plus modifiable</span>
+    </div>
+    <div class="copier">
+      <span>Recopier cette semaine sur</span>
+      <select id="peri-nb-semaines" aria-label="Nombre de semaines">
+        <option value="1">la semaine suivante</option>
+        <option value="2">les 2 semaines suivantes</option>
+        <option value="4" selected>les 4 semaines suivantes</option>
+        <option value="8">les 8 semaines suivantes</option>
+      </select>
+      <button class="action secondaire" id="peri-copier" type="button">Recopier</button>
+    </div>
+  </div>
+
+  <div id="vue-missions" role="tabpanel" aria-labelledby="onglet-missions">
   <div id="mes"></div>
 
   <div class="barre-filtres">
@@ -170,6 +251,7 @@
     <span class="resume-filtres" id="resume-filtres"></span>
   </div>
   <div id="liste"><p class="vide">Chargement…</p></div>
+  </div>
   </section>
 
   <div class="voile" id="voile" hidden></div>
@@ -203,6 +285,178 @@
   let missions = [];
   const CLE_TYPES_EXCLUS = 'petons.typesExclus';
   const CLE_MANQUANTES = 'petons.manquantes';
+  const CLE_ONGLET = 'petons.onglet';
+
+  // ----- Périscolaire : grille de la semaine -----
+  let peri = null;            // dernière vue reçue du serveur (null : pas d'enfant ou pas installé)
+  let periEnfant = '';        // enfant affiché
+  let periEnvois = 0;         // nombre d'envois en cours
+  let periFile = Promise.resolve();
+
+  const JOURS_COURTS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  const jourDuMois = (iso) => Number(iso.slice(8, 10));
+  const moisCourt = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { month: 'short' });
+  const heureCourte = (h) => h.replace(':', 'h');
+
+  function choisirOnglet(onglet) {
+    const estPeri = onglet === 'peri' && !!peri && peri.enfants.length > 0;
+    $('onglet-peri').setAttribute('aria-selected', estPeri);
+    $('onglet-missions').setAttribute('aria-selected', !estPeri);
+    $('vue-peri').hidden = !estPeri;
+    $('vue-missions').hidden = estPeri;
+    ecrire(CLE_ONGLET, estPeri ? 'peri' : 'missions');
+  }
+
+  async function chargerPeri(lundi) {
+    let vue = null;
+    try { vue = await appeler('getPeri', nom(), lundi || ''); }
+    catch (e) { afficherMessage(e.message, true); }
+    appliquerPeri(vue);
+  }
+
+  /** Affiche la vue périscolaire reçue (ou la cache s'il n'y a pas d'enfant rattaché). */
+  function appliquerPeri(vue) {
+    peri = vue;
+    const aDesEnfants = !!peri && peri.enfants.length > 0;
+    $('onglets').hidden = !aDesEnfants;
+    if (!aDesEnfants) { choisirOnglet('missions'); return; }
+    if (!peri.enfants.some((e) => e.id === periEnfant)) periEnfant = peri.enfants[0].id;
+    rendrePeri();
+    if (lire(CLE_ONGLET) === 'peri') choisirOnglet('peri');
+    sauverInstantane();
+  }
+
+  function rendrePeri() {
+    if (!peri) return;
+    // Enfants (boutons seulement s'il y en a plusieurs)
+    const zone = $('peri-enfants');
+    zone.innerHTML = '';
+    zone.hidden = peri.enfants.length < 2;
+    for (const e of peri.enfants) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = e.prenom;
+      b.setAttribute('aria-pressed', e.id === periEnfant);
+      b.onclick = () => { periEnfant = e.id; rendrePeri(); };
+      zone.appendChild(b);
+    }
+    const enfant = peri.enfants.find((e) => e.id === periEnfant);
+
+    // Semaine
+    const dernier = peri.jours.length ? peri.jours[peri.jours.length - 1].date : peri.lundi;
+    $('peri-semaine').textContent = 'Semaine du ' + jourDuMois(peri.lundi) + ' ' + moisCourt(peri.lundi) +
+      (peri.jours.length ? ' au ' + jourDuMois(dernier) + ' ' + moisCourt(dernier) : '');
+    $('peri-precedente').disabled = peri.lundi <= peri.lundiMin;
+    $('peri-suivante').disabled = peri.lundi >= peri.lundiMax;
+
+    // Grille : une ligne par jour, une colonne par créneau
+    const grille = $('peri-grille');
+    grille.innerHTML = '';
+    const tete = grille.createTHead().insertRow();
+    tete.appendChild(document.createElement('th'));
+    for (const c of peri.creneaux) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = c.libelle;
+      const petit = document.createElement('small');
+      petit.textContent = heureCourte(c.debut) + '–' + heureCourte(c.fin);
+      th.appendChild(petit);
+      tete.appendChild(th);
+    }
+    const corps = grille.createTBody();
+    for (const j of peri.jours) {
+      const tr = corps.insertRow();
+      const th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = JOURS_COURTS[j.jour] + ' ' + jourDuMois(j.date);
+      if (!j.modifiable && !j.fermeture) {
+        // Jour figé : passé, ou après midi le jour même.
+        th.className = 'clos';
+        const petit = document.createElement('small');
+        petit.textContent = j.date < aujourdhuiClient() ? 'passé' : 'figé à midi';
+        th.appendChild(petit);
+      }
+      tr.appendChild(th);
+      if (j.fermeture) {
+        const td = tr.insertCell();
+        td.colSpan = peri.creneaux.length;
+        td.className = 'ferme';
+        td.textContent = j.fermeture;
+        continue;
+      }
+      for (const c of peri.creneaux) {
+        const td = tr.insertCell();
+        const p = (j.presences[periEnfant] || {})[c.code];
+        if (p === undefined) continue; // pas ce créneau ce jour-là
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'case' + (j.modifiable ? '' : ' verrou');
+        b.setAttribute('aria-pressed', p);
+        b.setAttribute('aria-label', enfant.prenom + ', ' + formatJour(j.date) + ', ' + c.libelle + (p ? ', inscrit' : ', pas inscrit') +
+          (j.modifiable ? '' : ', plus modifiable'));
+        dessinerCase(b, p, j.modifiable);
+        b.onclick = () => {
+          if (!j.modifiable) { afficherMessage('Ce jour n’est plus modifiable (après midi). Prévenez l’équipe du périscolaire.', true); return; }
+          basculerCase(j, c.code, b);
+        };
+        td.appendChild(b);
+      }
+    }
+  }
+
+  /** Contenu d'une case : ✓ si inscrit, « + » si on peut encore cocher, rien si figé et vide. */
+  function dessinerCase(bouton, present, modifiable) {
+    bouton.innerHTML = present ? '✓' : modifiable ? '<span class="plus" aria-hidden="true">+</span>' : '';
+  }
+  function aujourdhuiClient() {
+    return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }); // format yyyy-MM-dd
+  }
+
+  /** Change la case tout de suite à l'écran, puis envoie au serveur. Les envois partent l'un après l'autre. */
+  function basculerCase(jour, creneau, bouton) {
+    const enfant = periEnfant;
+    const present = !jour.presences[enfant][creneau];
+    jour.presences[enfant][creneau] = present;
+    bouton.setAttribute('aria-pressed', present);
+    dessinerCase(bouton, present, true);
+    bouton.classList.add('envoi');
+    afficherMessage('');
+    periEnvois++;
+    periFile = periFile.then(async () => {
+      try {
+        // La case est déjà à jour à l'écran : le serveur se contente d'enregistrer.
+        await appeler('changerPresence', nom(), enfant, jour.date, creneau, present);
+      } catch (e) {
+        afficherMessage(e.message || 'Une erreur est survenue.', true);
+        await chargerPeri(peri.lundi);
+      } finally {
+        periEnvois--;
+        if (periEnvois === 0) { rendrePeri(); sauverInstantane(); }
+      }
+    });
+  }
+
+  async function copierSemainePeri() {
+    const n = Number($('peri-nb-semaines').value);
+    const bouton = $('peri-copier');
+    bouton.disabled = true;
+    bouton.textContent = 'Recopie…';
+    afficherMessage('');
+    try {
+      await periFile; // attendre les cases en cours d'envoi
+      const res = await appeler('copierSemaine', nom(), periEnfant, peri.lundi, n);
+      peri = res.vue;
+      rendrePeri();
+      // Retour discret sur le bouton lui-même, qui reprend son libellé au bout de 2 secondes.
+      bouton.textContent = 'Recopié ✓';
+      setTimeout(() => { bouton.textContent = 'Recopier'; }, 2000);
+    } catch (e) {
+      bouton.textContent = 'Recopier';
+      afficherMessage(e.message || 'Une erreur est survenue.', true);
+    }
+    bouton.disabled = false;
+  }
+
   // On mémorise les types décochés : un nouveau type ajouté au classeur est donc affiché par défaut.
   let typesExclus = new Set();
   let seulementManquantes = true;
@@ -284,7 +538,7 @@
   }
 
   function demanderCode(erreur) {
-    code = ''; effacer(CLE_CODE);
+    code = ''; effacer(CLE_CODE); effacer('petons.instantane');
     $('app').hidden = true; $('ecran-code').hidden = false;
     afficherMessage(erreur || '', !!erreur);
     $('ecran-code').after($('message'));
@@ -415,8 +669,9 @@
     rendreMes();
     const liste = $('liste');
     liste.innerHTML = '';
+    // La mission qu'on vient de remplir reste visible le temps de la confirmation, même si un filtre la cache.
     const visibles = missions.filter((m) =>
-      typeAffiche(m.type) && (!seulementManquantes || manque(m)));
+      (confirmation && confirmation.cle === m.cle) || (typeAffiche(m.type) && (!seulementManquantes || manque(m))));
     if (!visibles.length) {
       liste.innerHTML = '<p class="vide">' +
         (missions.some((m) => typeAffiche(m.type)) ? 'Aucune mission à venir ici. Essayez d’élargir les filtres.' : 'Aucun type de mission choisi dans les filtres.') + '</p>';
@@ -458,21 +713,32 @@
         bouton.onclick = () => agir('inscrire', m, bouton);
       }
       bouton.disabled = !m.modifiable || !nom() || (!inscrit && m.casesLibres <= 0);
+      if (confirmation && confirmation.cle === m.cle) {
+        bouton.textContent = confirmation.texte;
+        bouton.className = 'action confirme';
+        bouton.disabled = true; // évite un second toucher pendant la confirmation
+      }
       liste.appendChild(carte);
     }
   }
 
+  /** Bouton qui affiche « Inscrit·e ✓ » ou « Retiré·e ✓ » pendant 2 secondes. */
+  let confirmation = null;
+
   async function agir(action, m, bouton) {
-    bouton.disabled = true; afficherMessage('');
+    bouton.disabled = true; bouton.textContent = '…'; afficherMessage('');
     try {
       const maj = await appeler(action, m.cle, nom());
       missions = missions.map((x) => (x.cle === maj.cle ? maj : x));
-      afficherMessage(action === 'inscrire' ? 'C’est noté, merci !' : 'Votre place a été libérée.');
+      const c = { cle: maj.cle, texte: action === 'inscrire' ? 'Inscrit·e ✓' : 'Retiré·e ✓' };
+      confirmation = c;
+      setTimeout(() => { if (confirmation === c) { confirmation = null; rendreFiltres(); rendre(); } }, 2000);
     } catch (e) {
       afficherMessage(e.message || 'Une erreur est survenue.', true);
       await charger();
     }
     rendreFiltres(); rendre();
+    sauverInstantane();
   }
 
   async function charger() {
@@ -481,13 +747,36 @@
   }
 
   /** Écran 1 « nom » : choisir qui l'on est. Écran 2 « missions » : la liste. */
-  function afficherPage(page) {
+  /** periConnu : vue périscolaire déjà reçue (undefined = à charger). */
+  function afficherPage(page, periConnu) {
     basculerAide(false);
     afficherMessage('');
     $('page-nom').hidden = page !== 'nom';
     $('page-missions').hidden = page !== 'missions';
-    if (page === 'missions') { $('bonjour-nom').textContent = nom(); rendre(); }
+    if (page === 'missions') {
+      $('bonjour-nom').textContent = nom();
+      rendre();
+      if (periConnu !== undefined) appliquerPeri(periConnu);
+      else {
+        peri = null;
+        $('onglets').hidden = true;
+        choisirOnglet('missions');
+        chargerPeri();
+      }
+    }
     window.scrollTo(0, 0);
+  }
+
+  // ----- Instantané : les dernières données reçues, gardées sur le téléphone -----
+  // À l'ouverture, on les affiche tout de suite, puis on les remplace par les données fraîches.
+  const CLE_INSTANTANE = 'petons.instantane';
+
+  function sauverInstantane() {
+    if (!nom()) return;
+    try { localStorage.setItem(CLE_INSTANTANE, JSON.stringify({ nom: nom(), benevoles, missions, peri })); } catch (e) {}
+  }
+  function lireInstantane() {
+    try { return JSON.parse(localStorage.getItem(CLE_INSTANTANE) || 'null'); } catch (e) { return null; }
   }
 
   async function demarrer() {
@@ -495,12 +784,31 @@
     $('page-nom').before($('message'));
     afficherMessage('');
     $('page-nom').hidden = true; $('page-missions').hidden = true;
+    const memo = lire(CLE_NOM) || '';
+
+    // 1. Affichage immédiat avec l'instantané, s'il correspond au nom mémorisé.
+    const inst = lireInstantane();
+    let dejaAffiche = false;
+    if (memo && inst && inst.nom === memo && Array.isArray(inst.missions)) {
+      benevoles = inst.benevoles || [];
+      missions = inst.missions;
+      choisirNom(memo);
+      rendreFiltres();
+      afficherPage('missions', inst.peri || null);
+      dejaAffiche = true;
+    }
+
+    // 2. Données fraîches, en un seul appel au serveur.
     try {
-      [benevoles] = await Promise.all([appeler('getBenevoles'), charger()]);
-      const memo = lire(CLE_NOM);
+      const frais = await appeler('chargerTout', memo);
+      benevoles = frais.benevoles;
+      missions = frais.missions;
       if (memo && benevoles.includes(memo)) {
-        choisirNom(memo);
-        afficherPage('missions');
+        if (!dejaAffiche) { choisirNom(memo); afficherPage('missions', frais.peri); }
+        else if (periEnvois === 0 && (!peri || !frais.peri || peri.lundi === frais.peri.lundi)) appliquerPeri(frais.peri);
+        rendreFiltres();
+        rendre();
+        sauverInstantane();
       } else {
         nomChoisi = '';
         $('recherche-nom').value = '';
@@ -539,6 +847,16 @@
     if (trouves.length === 1) choisirNom(trouves[0]);
   };
   $('changer-nom').onclick = () => afficherPage('nom');
+  $('onglet-missions').onclick = () => choisirOnglet('missions');
+  $('onglet-peri').onclick = () => choisirOnglet('peri');
+  $('peri-precedente').onclick = async () => { await periFile; chargerPeri(ajouterJoursClient(peri.lundi, -7)); };
+  $('peri-suivante').onclick = async () => { await periFile; chargerPeri(ajouterJoursClient(peri.lundi, 7)); };
+  $('peri-copier').onclick = copierSemainePeri;
+  function ajouterJoursClient(iso, n) {
+    const d = new Date(iso + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
 
   // Bulle d'aide du nom : s'ouvre et se ferme avec « ? », se ferme en touchant ailleurs ou avec Échap.
   function basculerAide(ouvrir) {

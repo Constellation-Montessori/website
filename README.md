@@ -80,6 +80,31 @@ L'appli **ne vérifie pas qui est réellement connecté** : chacun choisit son n
 
 Il ne s'affiche **qu'à la personne qui publie**, une fois, quand elle autorise le script : **Paramètres avancés → Accéder à Espace parents → Autoriser**. Les parents ne le voient jamais, car la page tourne avec le compte de celle ou celui qui l'a publiée.
 
+## Le périscolaire des enfants
+
+Un parent qui a des enfants rattachés voit un onglet **🧒 Périscolaire** : une grille par semaine et par enfant (lundi, mardi, jeudi, vendredi × Matin, Soir 1, Soir 2). Il touche une case pour inscrire ou désinscrire, jusqu'à **midi le jour même**. Un bouton recopie la semaine sur les suivantes.
+
+### Mettre en place (une seule fois)
+
+1. Dans **Propriétés du script**, vérifier que `SHEET_ID` est bien l'ID du classeur visé.
+2. Dans l'éditeur Apps Script, fichier **Installation**, choisir la fonction puis **Exécuter** :
+   - `installerPeriscolaire` pour le **vrai** classeur : crée les onglets vides et les 3 créneaux ;
+   - `installerDemoPeriscolaire` pour un classeur **de test** : ajoute des enfants fictifs.
+   Ces fonctions ne créent que les onglets absents et refusent de tourner depuis la page web.
+3. Remplir `app_enfants` : un enfant par ligne, et dans `parents` le ou les noms de l'onglet Bénévoles, séparés par « ; ».
+4. Remplir `app_fermetures` : une ligne par période de vacances ou de fermeture (`debut`, `fin`, `motif`).
+
+| Onglet | Qui le remplit |
+|---|---|
+| `app_enfants` | Le bureau |
+| `app_peri_creneaux` | Le bureau (horaires et jours modifiables) |
+| `app_peri_inscriptions` | **L'appli uniquement** : une ligne par changement, la dernière ligne compte |
+| `app_fermetures` | Le bureau |
+
+### Mises à jour et cache
+
+Pour aller vite, la page garde **10 minutes** en mémoire les bénévoles, les enfants, les créneaux et les fermetures. Après une modification de ces onglets, attendez 10 minutes, ou lancez **`viderCache`** depuis l'éditeur. Les missions et les inscriptions, elles, sont toujours lues en direct.
+
 ## 4. Développer
 
 ```sh
@@ -95,6 +120,6 @@ Pour suivre les erreurs : dans l'éditeur Apps Script, ouvre **Exécutions**.
 
 ## 5. Pistes pour la suite
 
-- **Inscription des enfants au périscolaire** : elle passe aujourd'hui par le classeur de recensement périscolaire. Il faut voir sa structure avant de l'ajouter.
+- Intégrer la page dans le site de l'école : adresse courte pour le QR code, et en général plus de bandeau « créée par un utilisateur de Google Apps Script ».
 - Un rappel par e-mail la veille d'une mission (`MailApp` et un déclencheur horaire). Le classeur sait déjà inviter les bénévoles dans un Google Agenda.
 - Afficher ses heures et son reste à faire (colonnes déjà calculées dans `Bénévoles`).

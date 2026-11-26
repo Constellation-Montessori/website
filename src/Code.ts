@@ -76,6 +76,21 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 /** Message renvoyé quand le code est faux : la page le reconnaît pour redemander le code. */
 const ERREUR_CODE = 'CODE_INCORRECT';
 
+/**
+ * Tout ce qu'il faut pour afficher la page, en UN seul appel (chaque appel au serveur coûte cher) :
+ * bénévoles, missions, et le périscolaire si le nom est déjà connu.
+ */
+function chargerTout(code: string, nom: string): { benevoles: string[]; missions: MissionVue[]; peri: PeriVue | null } {
+  verifierCode_(code);
+  const benevoles = listeBenevoles_();
+  const connu = !!nom && benevoles.indexOf(nom) !== -1;
+  return {
+    benevoles,
+    missions: missionsAVenir_(),
+    peri: connu && classeur_().getSheetByName(ONGLETS_PERI.enfants) ? vuePeri_(nom, '') : null,
+  };
+}
+
 /** Liste des bénévoles recensés (onglet Bénévoles, colonne « Nom affiché »). */
 function getBenevoles(code: string): string[] {
   verifierCode_(code);
@@ -85,6 +100,10 @@ function getBenevoles(code: string): string[] {
 /** Missions d'aujourd'hui et des jours suivants, triées par date et heure. */
 function getMissions(code: string): MissionVue[] {
   verifierCode_(code);
+  return missionsAVenir_();
+}
+
+function missionsAVenir_(): MissionVue[] {
   const { valeurs, colonnes } = lireMissions_();
   const aujourdhui = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const res: MissionVue[] = [];
@@ -126,7 +145,12 @@ function verifierCode_(code: string): void {
   if (normaliser(code) !== normaliser(attendu)) throw new Error(ERREUR_CODE);
 }
 
+/** Mise en cache 10 minutes : la liste ne change que quand quelqu'un remplit le formulaire de recensement. */
 function listeBenevoles_(): string[] {
+  return enCache_('benevoles', 600, lireBenevoles_);
+}
+
+function lireBenevoles_(): string[] {
   const sh = feuille_(CLASSEUR.benevoles);
   const valeurs = sh.getDataRange().getDisplayValues();
   const entetes = valeurs[CLASSEUR.ligneEntetes - 1] || [];
@@ -214,20 +238,24 @@ function modifierMission_(
 
   return avecVerrou_(() => {
     const sh = feuille_(CLASSEUR.missions);
-    const { valeurs, colonnes } = lireMissions_();
-    const mission = valeurs[ligne - 1] && versMission_(valeurs[ligne - 1], ligne, colonnes);
+    // On ne lit que la ligne des en-têtes et la ligne de la mission, pas tout l'onglet.
+    const largeur = sh.getLastColumn();
+    if (ligne > sh.getLastRow()) throw new Error('Le planning a été modifié entre-temps. La liste vient d’être rechargée, réessayez.');
+    const colonnes = colonnes_(sh.getRange(CLASSEUR.ligneEntetes, 1, 1, largeur).getDisplayValues()[0]);
+    const avant = sh.getRange(ligne, 1, 1, largeur).getDisplayValues()[0];
+    const mission = versMission_(avant, ligne, colonnes);
     if (!mission || mission.cle !== cle) {
       throw new Error('Le planning a été modifié entre-temps. La liste vient d’être rechargée, réessayez.');
     }
     if (!mission.modifiable) throw new Error('Cette mission a déjà commencé : elle n’est plus modifiable ici.');
 
-    const cases = colonnes.cases.map((i) => valeurs[ligne - 1][i]);
+    const cases = colonnes.cases.map((i) => avant[i]);
     const choix = choisir(cases);
     sh.getRange(ligne, colonnes.cases[choix.index] + 1).setValue(choix.valeur);
     journaliser_(choix.action, nom, mission);
     SpreadsheetApp.flush();
 
-    const apres = sh.getRange(ligne, 1, 1, valeurs[0].length).getDisplayValues()[0];
+    const apres = sh.getRange(ligne, 1, 1, largeur).getDisplayValues()[0];
     return versMission_(apres, ligne, colonnes)!;
   });
 }
@@ -256,11 +284,34 @@ function avecVerrou_<T>(action: () => T): T {
   }
 }
 
+/** Ouvert une seule fois par appel au serveur (l'ouverture coûte quelques centaines de millisecondes). */
+let classeurOuvert_: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
+
 function classeur_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
+  if (classeurOuvert_) return classeurOuvert_;
   const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
   const ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActive();
   if (!ss) throw new Error('Classeur introuvable : renseignez la propriété de script SHEET_ID.');
+  classeurOuvert_ = ss;
   return ss;
+}
+
+/**
+ * Garde le résultat de lire() en mémoire Google pendant « secondes ».
+ * Seulement pour ce qui change rarement (bénévoles, enfants, créneaux, fermetures) :
+ * une modification faite dans le classeur apparaît donc avec ce délai au plus.
+ */
+function enCache_<T>(cle: string, secondes: number, lire: () => T): T {
+  const cache = CacheService.getScriptCache();
+  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID') || 'lie';
+  const complete = `v1|${id}|${cle}`; // changer de classeur (SHEET_ID) change de cache
+  try {
+    const garde = cache.get(complete);
+    if (garde) return JSON.parse(garde) as T;
+  } catch (e) { /* cache indisponible : on lit le classeur */ }
+  const valeur = lire();
+  try { cache.put(complete, JSON.stringify(valeur), secondes); } catch (e) { /* trop gros : tant pis */ }
+  return valeur;
 }
 
 function feuille_(nom: string): GoogleAppsScript.Spreadsheet.Sheet {

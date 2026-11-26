@@ -4,7 +4,7 @@
   "private": true,
   "description": "Web App Google Apps Script pour s'inscrire aux permanences périscolaires et au ménage, à partir du Google Sheets de l'association.",
   "scripts": {
-    "build": "tsc && cp src/index.html appsscript.json dist/",
+    "build": "rm -rf dist && tsc && cp src/index.html appsscript.json dist/",
     "push": "npm run build && clasp push --force",
     "deploy": "npm run push && clasp deploy --description \"$(date +%Y-%m-%d)\"",
     "typecheck": "tsc --noEmit"

@@ -4,3 +4,4 @@ dist/
 .clasprc.json
 .DS_Store
 apercu/
+.claude/launch.json

@@ -46,15 +46,17 @@
   - Il doit appartenir à un **compte Google de l'association**, pas à un compte personnel.
 - L'appli Petons de Pauline reste une **cible possible à long terme**, si les besoins dépassent ce que le tableur sait faire. Un message de retour bienveillant a été préparé pour l'équipe.
 
-## Ce dépôt : `app_petonsdanslherbe` (v0.2)
+## Ce dépôt : `app_petonsdanslherbe` (v0.3)
 
 **Stack** : TypeScript compilé avec `tsc` (`module: none`, pour obtenir des fonctions globales comme le veut Apps Script), puis envoyé avec `@google/clasp` 3.4.1 et `@types/google-apps-script`. TypeScript est figé en 5.9.3.
 
 ```
-src/Code.ts         # serveur Apps Script (doGet, getBenevoles, getMissions, inscrire, desinscrire)
+src/Code.ts         # serveur : doGet, chargerTout, missions (inscrire, desinscrire), cache, verrou
                     # propriétés de script : SHEET_ID, CODE_ECOLE
+src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
+src/Installation.ts # à lancer depuis l'éditeur : installerPeriscolaire (prod), installerDemoPeriscolaire (test), viderCache
 src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
-appsscript.json     # fuseau Europe/Paris, V8, scope spreadsheets, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
+appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist (.clasp.json est ignoré par git)
 apercu/             # aperçu local avec données fictives (ignoré par git)
 ```
@@ -83,15 +85,44 @@ L'appli se branche **directement** sur le classeur que les parents utilisent dé
 - **L'identité est déclarative** : le parent choisit son nom, mémorisé en `localStorage`.
 - Les fonctions dont le nom finit par `_` sont privées.
 
+### Périscolaire des enfants (`src/Peri.ts`)
+
+Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi, jeudi, vendredi ; colonnes = Matin 8h15–8h45, Soir 1 16h15–17h15, Soir 2 17h15–18h15), plus un bouton « Recopier cette semaine sur les N semaines suivantes ». Le parent voit l'onglet « Périscolaire » seulement s'il a au moins un enfant rattaché.
+
+| Onglet | Colonnes |
+|---|---|
+| `app_enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (noms de l'onglet Bénévoles, séparés par « ; ») · `actif` |
+| `app_peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` · `places` (inutilisé) |
+| `app_peri_inscriptions` | `horodatage` · `date` · `creneau` · `enfant_id` · `statut` (`present` / `absent`) · `par` · `maj`. **Écrit uniquement par l'appli ; la dernière ligne gagne.** |
+| `app_fermetures` | `debut` · `fin` · `motif` (vacances, ponts) |
+
+- **Règle : modifiable jusqu'à midi le jour même** (heure de Paris). Pas de limite de places.
+- Le serveur revérifie : enfant rattaché au parent, jour à venir et ouvert, avant midi, créneau existant ce jour-là.
+- Dates et heures stockées en **texte** (`yyyy-MM-dd`, `HH:mm`) ; calculs de dates en UTC à midi.
+- **Installation** : `installerPeriscolaire` (structure seule, pour la prod) et `installerDemoPeriscolaire` (enfants fictifs) ne créent que les onglets absents. Elles refusent de tourner hors de l'éditeur (`verifierLanceDepuisEditeur_`, d'où le scope `userinfo.email`).
+
+### Performance
+
+- **Un seul appel au démarrage** (`chargerTout`), et la page affiche d'abord le dernier **instantané** gardé en `localStorage` (`petons.instantane`), puis les données fraîches.
+- **Cache Google (`CacheService`) de 10 minutes** pour ce qui change rarement : bénévoles, enfants, créneaux, fermetures. Les missions et les inscriptions sont toujours lues en direct. `viderCache` (éditeur) force la relecture.
+- `changerPresence` ne renvoie que `true` (la page affiche le changement tout de suite) ; une inscription à une mission ne lit que la ligne des en-têtes et la ligne visée.
+
+### Interface
+
+- Deux écrans : « Qui êtes-vous ? » (recherche du nom, sans accents, dans n'importe quel ordre) puis les missions, avec « Bonjour … · Ce n'est pas moi ».
+- Filtres derrière un bouton « Filtres » qui ouvre un panneau par le bas (types à cocher, interrupteur « il manque du monde » activé par défaut).
+- Pas de message de succès : la confirmation se fait **sur le bouton** (« Inscrit·e ✓ », « Retiré·e ✓ », « Recopié ✓ » pendant 2 s). Seules les erreurs s'affichent en message.
+- Toutes les tailles de police des boutons à `1rem`. Éviter le raccourci `font: … inherit` : il est invalide et ignoré par les navigateurs.
+
 ### Décisions ouvertes
 
-- **Inscription des enfants au périscolaire** : passe par le classeur de recensement périscolaire (autre fichier), structure à récupérer.
+- **Bandeau Google** « Cette application a été créée par un utilisateur de Google Apps Script » : disparaît en général si la page est intégrée dans le site de l'école (iframe + `setXFrameOptionsMode(ALLOWALL)`), à tester.
 
 ### Prochaines étapes possibles
 
 1. Déployer la Web App sur une copie du classeur pour la démo, puis sur le vrai, exécutée avec le compte de l'association.
 2. Mettre l'URL `/exec` derrière le bouton « Espace parents » du site et dans le QR code.
-3. Ajouter l'inscription des enfants au périscolaire.
+3. Mettre en production le périscolaire : `SHEET_ID` du vrai classeur, puis `installerPeriscolaire`, puis remplir `app_enfants` et `app_fermetures`.
 4. Afficher à chaque parent ses heures et son reste à faire (déjà calculés dans `Bénévoles`).
 
 ## Préférences de travail
