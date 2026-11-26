@@ -1,44 +1,61 @@
 /**
  * Espace parents — Les Petons dans l'Herbe
- * Web App Google Apps Script rattachée au Google Sheets de l'association.
  *
- * Onglets attendus dans le Sheets (ligne 1 = en-têtes) :
- *  - app_familles     : nom | actif
- *  - app_creneaux     : id | type | date | debut | fin | capacite | libelle | ouvert
- *  - app_inscriptions : horodatage | creneau_id | famille | statut | maj
+ * Web App Google Apps Script posée sur le classeur « Planning des bénévoles ».
+ * Elle ne crée aucune nouvelle structure : elle lit l'onglet « Missions » et
+ * écrit le nom du bénévole dans une case « Bénévole 1 à 4 », exactement comme
+ * le ferait un parent à la main. Toutes les formules du classeur (statut,
+ * heures, calendrier, agenda) continuent donc de fonctionner.
  *
- * Ces onglets sont la source de vérité de l'appli. Protégez-les
- * (Données > Protéger les feuilles) et construisez vos vues "humaines"
- * dans d'autres onglets, avec des formules (QUERY, FILTER…).
+ * Seul ajout : l'onglet « app_journal », qui garde une trace horodatée de
+ * chaque inscription ou désinscription faite depuis l'appli.
+ *
+ * Réglages (Paramètres du projet › Propriétés du script) :
+ *  - SHEET_ID   : ID du classeur visé. Sans lui, on prend le classeur auquel
+ *                 le script est rattaché.
+ *  - CODE_ECOLE : code partagé avec les familles. La page est ouverte à tous
+ *                 (pas besoin de compte Google), donc rien n'est montré ni
+ *                 modifié sans ce code. Le changer suffit à couper l'accès.
  */
 
 const TZ = 'Europe/Paris';
 
-const ONGLETS = {
-  familles: 'app_familles',
-  creneaux: 'app_creneaux',
-  inscriptions: 'app_inscriptions',
+/** Noms des onglets et des en-têtes du classeur. À adapter ici s'ils sont renommés. */
+const CLASSEUR = {
+  missions: 'Missions',
+  ligneEntetes: 5, // les missions commencent à la ligne suivante
+  benevoles: 'Bénévoles',
+  colonneNomBenevole: 'Nom affiché',
+  journal: 'app_journal',
 } as const;
 
-/** Types de créneaux affichés dans l'appli. La clé = valeur de la colonne "type". */
-const TYPES: Record<string, string> = {
-  periscolaire: 'Permanences périscolaires',
-  menage: 'Ménage',
-};
+const ENTETES_MISSIONS = {
+  date: 'Date',
+  type: 'Type',
+  mission: 'Mission',
+  debut: 'Début',
+  fin: 'Fin',
+  lieu: 'Lieu',
+  necessaires: 'Bénévoles nécessaires',
+  remarques: 'Remarques',
+} as const;
 
-const STATUT_ACTIVE = 'active';
-const STATUT_ANNULEE = 'annulee';
+/** Les colonnes dont l'en-tête commence par ce texte reçoivent les noms (Bénévole 1, 2, 3, 4). */
+const PREFIXE_CASES_BENEVOLE = 'Bénévole ';
 
-interface CreneauVue {
-  id: string;
-  type: string;
+interface MissionVue {
+  cle: string; // ligne|date|début|intitulé : détecte un planning modifié entre-temps
   date: string; // yyyy-MM-dd
   debut: string; // HH:mm
   fin: string; // HH:mm
-  capacite: number;
-  libelle: string;
+  type: string;
+  intitule: string;
+  lieu: string;
+  remarques: string;
+  necessaires: number;
   inscrits: string[];
-  modifiable: boolean; // false si le créneau a commencé ou est fermé
+  casesLibres: number;
+  modifiable: boolean; // false une fois l'heure de début passée
 }
 
 // ---------------------------------------------------------------------------
@@ -56,58 +73,44 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 // Fonctions appelées depuis le navigateur (google.script.run)
 // ---------------------------------------------------------------------------
 
-function getConfig(): { types: Record<string, string>; familles: string[] } {
-  const familles = lignes_(ONGLETS.familles)
-    .filter((l) => estVrai_(l[1]))
-    .map((l) => String(l[0]).trim())
-    .filter((nom) => nom !== '')
-    .sort((a, b) => a.localeCompare(b, 'fr'));
-  return { types: TYPES, familles };
+/** Message renvoyé quand le code est faux : la page le reconnaît pour redemander le code. */
+const ERREUR_CODE = 'CODE_INCORRECT';
+
+/** Liste des bénévoles recensés (onglet Bénévoles, colonne « Nom affiché »). */
+function getBenevoles(code: string): string[] {
+  verifierCode_(code);
+  return listeBenevoles_();
 }
 
-function getCreneaux(type: string): CreneauVue[] {
-  if (!TYPES[type]) throw new Error('Type de créneau inconnu.');
+/** Missions d'aujourd'hui et des jours suivants, triées par date et heure. */
+function getMissions(code: string): MissionVue[] {
+  verifierCode_(code);
+  const { valeurs, colonnes } = lireMissions_();
   const aujourdhui = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  const inscrits = inscritsParCreneau_();
-
-  return lignesCreneaux_()
-    .map((l) => versCreneau_(l, inscrits))
-    .filter((c): c is CreneauVue => c !== null)
-    .filter((c) => c.type === type && c.date >= aujourdhui)
-    .sort((a, b) => (a.date + a.debut).localeCompare(b.date + b.debut));
+  const res: MissionVue[] = [];
+  for (let i = CLASSEUR.ligneEntetes; i < valeurs.length; i++) {
+    const m = versMission_(valeurs[i], i + 1, colonnes);
+    if (m && m.date >= aujourdhui) res.push(m);
+  }
+  return res.sort((a, b) => (a.date + a.debut).localeCompare(b.date + b.debut));
 }
 
-function inscrire(creneauId: string, famille: string): CreneauVue {
-  return avecVerrou_(() => {
-    verifierFamille_(famille);
-    const creneau = trouverCreneau_(creneauId);
-    if (!creneau.modifiable) throw new Error('Ce créneau n’est plus modifiable.');
-    if (creneau.inscrits.indexOf(famille) !== -1) throw new Error('Vous êtes déjà inscrit·e sur ce créneau.');
-    if (creneau.inscrits.length >= creneau.capacite) throw new Error('Désolé, ce créneau vient d’être complété.');
-
-    feuille_(ONGLETS.inscriptions).appendRow([new Date(), creneauId, famille, STATUT_ACTIVE, '']);
-    SpreadsheetApp.flush();
-    return trouverCreneau_(creneauId);
+function inscrire(code: string, cle: string, nom: string): MissionVue {
+  verifierCode_(code);
+  return modifierMission_(cle, nom, (cases) => {
+    if (cases.some((c) => memeNom_(c, nom))) throw new Error('Vous êtes déjà inscrit·e sur cette mission.');
+    const libre = cases.findIndex((c) => c.trim() === '');
+    if (libre === -1) throw new Error('Désolé, il n’y a plus de case libre sur cette mission.');
+    return { index: libre, valeur: nom, action: 'inscription' };
   });
 }
 
-function desinscrire(creneauId: string, famille: string): CreneauVue {
-  return avecVerrou_(() => {
-    verifierFamille_(famille);
-    const creneau = trouverCreneau_(creneauId);
-    if (!creneau.modifiable) throw new Error('Ce créneau n’est plus modifiable.');
-
-    const sh = feuille_(ONGLETS.inscriptions);
-    const valeurs = sh.getDataRange().getValues();
-    for (let i = 1; i < valeurs.length; i++) {
-      const [, id, fam, statut] = valeurs[i];
-      if (String(id) === creneauId && String(fam) === famille && statut === STATUT_ACTIVE) {
-        sh.getRange(i + 1, 4, 1, 2).setValues([[STATUT_ANNULEE, new Date()]]);
-        SpreadsheetApp.flush();
-        return trouverCreneau_(creneauId);
-      }
-    }
-    throw new Error('Aucune inscription trouvée pour cette famille sur ce créneau.');
+function desinscrire(code: string, cle: string, nom: string): MissionVue {
+  verifierCode_(code);
+  return modifierMission_(cle, nom, (cases) => {
+    const index = cases.findIndex((c) => memeNom_(c, nom));
+    if (index === -1) throw new Error('Votre nom n’apparaît pas sur cette mission.');
+    return { index, valeur: '', action: 'désinscription' };
   });
 }
 
@@ -115,7 +118,134 @@ function desinscrire(creneauId: string, famille: string): CreneauVue {
 // Utilitaires internes (le suffixe _ les rend invisibles depuis le navigateur)
 // ---------------------------------------------------------------------------
 
-/** Un seul utilisateur à la fois peut écrire : évite les doubles réservations. */
+/** Compare au code école, sans tenir compte des majuscules ni des espaces autour. */
+function verifierCode_(code: string): void {
+  const attendu = PropertiesService.getScriptProperties().getProperty('CODE_ECOLE');
+  if (!attendu || !attendu.trim()) throw new Error('Le code école n’est pas encore configuré (propriété CODE_ECOLE).');
+  const normaliser = (t: unknown) => String(t ?? '').trim().toLowerCase();
+  if (normaliser(code) !== normaliser(attendu)) throw new Error(ERREUR_CODE);
+}
+
+function listeBenevoles_(): string[] {
+  const sh = feuille_(CLASSEUR.benevoles);
+  const valeurs = sh.getDataRange().getDisplayValues();
+  const entetes = valeurs[CLASSEUR.ligneEntetes - 1] || [];
+  const col = entetes.indexOf(CLASSEUR.colonneNomBenevole);
+  if (col === -1) throw new Error(`Colonne « ${CLASSEUR.colonneNomBenevole} » introuvable dans ${CLASSEUR.benevoles}.`);
+  const noms = valeurs
+    .slice(CLASSEUR.ligneEntetes)
+    .map((l) => l[col].trim())
+    .filter((n) => n !== '');
+  return noms.filter((n, i) => noms.indexOf(n) === i).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+interface Colonnes {
+  date: number; type: number; mission: number; debut: number; fin: number;
+  lieu: number; necessaires: number; remarques: number; cases: number[];
+}
+
+/**
+ * Lit tout l'onglet en texte affiché. On évite ainsi le piège des heures :
+ * Sheets les stocke comme des dates de 1899, que le fuseau de Paris de
+ * l'époque décale de quelques minutes.
+ */
+function lireMissions_(): { valeurs: string[][]; colonnes: Colonnes } {
+  const valeurs = feuille_(CLASSEUR.missions).getDataRange().getDisplayValues();
+  return { valeurs, colonnes: colonnes_(valeurs[CLASSEUR.ligneEntetes - 1] || []) };
+}
+
+/** Retrouve les colonnes par leur en-tête : on peut insérer ou déplacer des colonnes sans casser l'appli. */
+function colonnes_(entetes: string[]): Colonnes {
+  const propres = entetes.map((e) => e.trim());
+  const trouver = (nom: string, obligatoire = true) => {
+    const i = propres.indexOf(nom);
+    if (i === -1 && obligatoire) throw new Error(`Colonne « ${nom} » introuvable dans l’onglet ${CLASSEUR.missions}.`);
+    return i;
+  };
+  const cases = propres.map((e, i) => (e.indexOf(PREFIXE_CASES_BENEVOLE) === 0 ? i : -1)).filter((i) => i !== -1);
+  if (!cases.length) throw new Error('Aucune colonne « Bénévole 1… » trouvée dans l’onglet Missions.');
+  return {
+    date: trouver(ENTETES_MISSIONS.date),
+    type: trouver(ENTETES_MISSIONS.type),
+    mission: trouver(ENTETES_MISSIONS.mission),
+    debut: trouver(ENTETES_MISSIONS.debut),
+    fin: trouver(ENTETES_MISSIONS.fin),
+    lieu: trouver(ENTETES_MISSIONS.lieu, false),
+    necessaires: trouver(ENTETES_MISSIONS.necessaires),
+    remarques: trouver(ENTETES_MISSIONS.remarques, false),
+    cases,
+  };
+}
+
+function versMission_(l: string[], ligne: number, c: Colonnes): MissionVue | null {
+  const date = dateIso_(l[c.date]);
+  if (!date) return null; // ligne vide ou date illisible
+  const debut = heure_(l[c.debut]);
+  const intitule = l[c.mission].trim();
+  const cases = c.cases.map((i) => l[i]);
+  const inscrits = cases.map((x) => x.trim()).filter((x) => x !== '');
+  const maintenant = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
+  return {
+    cle: [ligne, date, debut, intitule].join('|'),
+    date,
+    debut,
+    fin: heure_(l[c.fin]),
+    type: l[c.type].trim() || 'Autre',
+    intitule,
+    lieu: c.lieu === -1 ? '' : l[c.lieu].trim(),
+    remarques: c.remarques === -1 ? '' : l[c.remarques].trim(),
+    necessaires: Number(l[c.necessaires]) || 1,
+    inscrits,
+    casesLibres: cases.length - inscrits.length,
+    // Sans heure de début, la mission reste modifiable jusqu'à la fin de la journée.
+    modifiable: maintenant < `${date} ${debut || '23:59'}`,
+  };
+}
+
+/** Écrit dans une case Bénévole, après avoir revérifié la ligne sous verrou. */
+function modifierMission_(
+  cle: string,
+  nom: string,
+  choisir: (cases: string[]) => { index: number; valeur: string; action: string },
+): MissionVue {
+  if (listeBenevoles_().indexOf(nom) === -1) throw new Error('Nom inconnu : choisissez-le dans la liste.');
+  const ligne = Number(String(cle).split('|')[0]);
+  if (!(ligne > CLASSEUR.ligneEntetes)) throw new Error('Mission introuvable.');
+
+  return avecVerrou_(() => {
+    const sh = feuille_(CLASSEUR.missions);
+    const { valeurs, colonnes } = lireMissions_();
+    const mission = valeurs[ligne - 1] && versMission_(valeurs[ligne - 1], ligne, colonnes);
+    if (!mission || mission.cle !== cle) {
+      throw new Error('Le planning a été modifié entre-temps. La liste vient d’être rechargée, réessayez.');
+    }
+    if (!mission.modifiable) throw new Error('Cette mission a déjà commencé : elle n’est plus modifiable ici.');
+
+    const cases = colonnes.cases.map((i) => valeurs[ligne - 1][i]);
+    const choix = choisir(cases);
+    sh.getRange(ligne, colonnes.cases[choix.index] + 1).setValue(choix.valeur);
+    journaliser_(choix.action, nom, mission);
+    SpreadsheetApp.flush();
+
+    const apres = sh.getRange(ligne, 1, 1, valeurs[0].length).getDisplayValues()[0];
+    return versMission_(apres, ligne, colonnes)!;
+  });
+}
+
+/** Trace de chaque action faite depuis l'appli. L'onglet est créé au premier usage. */
+function journaliser_(action: string, nom: string, m: MissionVue): void {
+  const ss = classeur_();
+  let sh = ss.getSheetByName(CLASSEUR.journal);
+  if (!sh) {
+    sh = ss.insertSheet(CLASSEUR.journal);
+    sh.appendRow(['horodatage', 'action', 'bénévole', 'date mission', 'début', 'mission', 'ligne']);
+    sh.setFrozenRows(1);
+    sh.protect().setDescription('Écrit uniquement par l’appli').setWarningOnly(true);
+  }
+  sh.appendRow([new Date(), action, nom, m.date, m.debut, m.intitule, m.cle.split('|')[0]]);
+}
+
+/** Un seul utilisateur à la fois peut écrire : évite que deux parents prennent la même case. */
 function avecVerrou_<T>(action: () => T): T {
   const verrou = LockService.getScriptLock();
   if (!verrou.tryLock(10000)) throw new Error('Beaucoup de monde en même temps, réessayez dans un instant.');
@@ -126,90 +256,35 @@ function avecVerrou_<T>(action: () => T): T {
   }
 }
 
+function classeur_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
+  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  const ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActive();
+  if (!ss) throw new Error('Classeur introuvable : renseignez la propriété de script SHEET_ID.');
+  return ss;
+}
+
 function feuille_(nom: string): GoogleAppsScript.Spreadsheet.Sheet {
-  const sh = SpreadsheetApp.getActive().getSheetByName(nom);
-  if (!sh) throw new Error(`Onglet manquant dans le Sheets : ${nom}`);
+  const sh = classeur_().getSheetByName(nom);
+  if (!sh) throw new Error(`Onglet manquant dans le classeur : ${nom}`);
   return sh;
 }
 
-function lignes_(nom: string): unknown[][] {
-  return feuille_(nom).getDataRange().getValues().slice(1);
-}
-
-/**
- * Pour les heures, on lit le texte affiché ("16:15") plutôt que la valeur brute :
- * Sheets stocke une heure comme une date du 30/12/1899, et le fuseau de Paris
- * de 1899 décale alors l'heure de quelques minutes.
- */
-function lignesCreneaux_(): unknown[][] {
-  const plage = feuille_(ONGLETS.creneaux).getDataRange();
-  const valeurs = plage.getValues();
-  const affichees = plage.getDisplayValues();
-  return valeurs.slice(1).map((l, i) => {
-    const copie = l.slice();
-    copie[3] = affichees[i + 1][3];
-    copie[4] = affichees[i + 1][4];
-    return copie;
-  });
-}
-
-function inscritsParCreneau_(): Record<string, string[]> {
-  const res: Record<string, string[]> = {};
-  for (const [, id, famille, statut] of lignes_(ONGLETS.inscriptions)) {
-    if (statut !== STATUT_ACTIVE) continue;
-    const cle = String(id);
-    (res[cle] = res[cle] || []).push(String(famille));
-  }
-  return res;
-}
-
-function versCreneau_(l: unknown[], inscrits: Record<string, string[]>): CreneauVue | null {
-  const id = String(l[0] ?? '').trim();
-  if (!id) return null;
-  const date = formatDate_(l[2], 'yyyy-MM-dd');
-  const debut = formatDate_(l[3], 'HH:mm');
-  const maintenant = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
-  const ouvert = l[7] === '' || l[7] === undefined ? true : estVrai_(l[7]);
-  return {
-    id,
-    type: String(l[1]).trim(),
-    date,
-    debut,
-    fin: formatDate_(l[4], 'HH:mm'),
-    capacite: Number(l[5]) || 1,
-    libelle: String(l[6] ?? ''),
-    inscrits: inscrits[id] || [],
-    // Modifiable strictement avant l'heure de début (heure de Paris).
-    modifiable: ouvert && maintenant < `${date} ${debut}`,
-  };
-}
-
-function trouverCreneau_(id: string): CreneauVue {
-  const inscrits = inscritsParCreneau_();
-  for (const l of lignesCreneaux_()) {
-    if (String(l[0]).trim() === id) {
-      const c = versCreneau_(l, inscrits);
-      if (c) return c;
-    }
-  }
-  throw new Error('Créneau introuvable.');
-}
-
-function verifierFamille_(famille: string): void {
-  if (getConfig().familles.indexOf(famille) === -1) throw new Error('Famille inconnue, choisissez votre nom dans la liste.');
-}
-
-/** Les cellules date/heure arrivent en objets Date ; le texte est accepté tel quel. */
-function formatDate_(valeur: unknown, motif: string): string {
-  if (Object.prototype.toString.call(valeur) === '[object Date]') return Utilities.formatDate(valeur as Date, TZ, motif);
-  const texte = String(valeur ?? '').trim();
-  const fr = texte.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // 05/01/2027
+/** « mar. 06/10/2026 », « 06/10/2026 » ou « 2026-10-06 » → « 2026-10-06 » ; sinon chaîne vide. */
+function dateIso_(texte: string): string {
+  const fr = String(texte).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (fr) return `${fr[3]}-${fr[2].padStart(2, '0')}-${fr[1].padStart(2, '0')}`;
-  const h = texte.match(/^(\d{1,2})[:h](\d{2})/); // 16:15 ou 16h15
-  if (h) return `${h[1].padStart(2, '0')}:${h[2]}`;
-  return texte;
+  const iso = String(texte).match(/(\d{4})-(\d{2})-(\d{2})/);
+  return iso ? iso[0] : '';
 }
 
-function estVrai_(v: unknown): boolean {
-  return v === true || String(v).trim().toLowerCase() === 'true' || String(v).trim().toLowerCase() === 'oui';
+/** « 16:15 », « 16:15:00 » ou « 16h15 » → « 16:15 » ; sinon chaîne vide. */
+function heure_(texte: string): string {
+  const h = String(texte).trim().match(/^(\d{1,2})\s*[:h]\s*(\d{2})/);
+  return h ? `${h[1].padStart(2, '0')}:${h[2]}` : '';
+}
+
+/** Une case peut contenir « Lise MAROT (16h15-17h15) » : on compare le début du texte. */
+function memeNom_(caseTexte: string, nom: string): boolean {
+  const t = caseTexte.trim();
+  return t === nom || t.indexOf(nom + ' ') === 0;
 }

@@ -1,98 +1,100 @@
 # Espace parents · Les Petons — Web App Google Apps Script
 
-Une page web toute simple, ouverte depuis le site de l'école ou un QR code. Les familles y choisissent leur nom, puis s'inscrivent ou se retirent des **permanences périscolaires** et des **créneaux de ménage**.
+Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent choisit son nom, voit les **missions à venir** (périscolaire, ménage, entretien…) et **s'inscrit ou se retire en un clic**.
 
-**Le Google Sheets de l'association reste la source de vérité.** Si l'appli s'arrête, toutes les données restent dans le fichier, lisibles par tout le monde.
+**Le classeur « Planning des bénévoles » reste la source de vérité.** L'appli écrit le nom du parent dans une case « Bénévole 1 à 4 » de l'onglet `Missions`, exactement comme on le ferait à la main. Statuts, heures, calendrier et agenda continuent de se calculer comme avant. Si l'appli s'arrête, on continue dans le classeur, rien n'est perdu.
 
 ---
 
-## 1. Préparer le Google Sheets
+## Ce que fait l'appli
 
-Le Sheets doit appartenir à un **compte Google de l'association**, pas au compte personnel d'un parent.
+- Elle liste les lignes de `Missions` à partir d'aujourd'hui, groupées par jour, avec un filtre par type et un filtre « il manque du monde ».
+- Les noms proposés viennent de l'onglet `Bénévoles` (colonne « Nom affiché »), comme la liste déroulante du classeur. Pour y apparaître, il faut avoir rempli le formulaire de recensement.
+- **Je m'inscris** écrit le nom dans la première case Bénévole libre. **Me retirer** vide la case.
+- Une mission complète accepte encore du **renfort** tant qu'il reste une case libre.
+- On ne peut plus s'inscrire ni se retirer **une fois l'heure de début passée** (heure de Paris).
+- Chaque action est tracée dans l'onglet `app_journal`, créé automatiquement au premier usage.
+- Les colonnes sont retrouvées **par leur en-tête** (ligne 5) : on peut en ajouter ou en déplacer sans casser l'appli. Il ne faut pas renommer « Date », « Type », « Mission », « Début », « Fin », « Bénévoles nécessaires », « Bénévole 1 à 4 ». Ces noms sont réglables en haut de `src/Code.ts`.
+- Si quelqu'un trie ou modifie le classeur pendant qu'un parent a la page ouverte, l'appli le détecte, recharge la liste et lui demande de réessayer.
 
-Ajoute trois onglets avec exactement ces noms. La ligne 1 contient les en-têtes. Les fichiers d'exemple sont dans `exemples/`.
-
-| Onglet | Colonnes | Qui le remplit |
-|---|---|---|
-| `app_familles` | `nom` · `actif` (TRUE/FALSE) | Les responsables |
-| `app_creneaux` | `id` · `type` (`periscolaire` ou `menage`) · `date` · `debut` · `fin` · `capacite` · `libelle` · `ouvert` (TRUE/FALSE, vide = ouvert) | Les responsables |
-| `app_inscriptions` | `horodatage` · `creneau_id` · `famille` · `statut` (`active` / `annulee`) · `maj` | **L'appli uniquement** |
-
-Quelques règles à respecter :
-
-- **Chaque `id` doit être unique**, par exemple `P-2027-01-05` ou `M-2027-01-09-a`.
-- Pour fermer un créneau, mets `ouvert` à `FALSE`. Il reste visible, mais plus personne ne peut s'y inscrire ou s'en retirer.
-- Les inscriptions ne sont **jamais supprimées** : une désinscription passe le `statut` à `annulee`. On garde ainsi l'historique, utile pour compter les heures.
-- **Protège les trois onglets** (Données → Protéger les feuilles et les plages). Pour les vues destinées aux humains (planning du mois, heures par famille…), crée d'autres onglets avec des formules `QUERY` ou `FILTER`.
-- **Le partage** se fait avec les e-mails des familles concernées uniquement, sans « toute personne disposant du lien ».
-
-## 2. Installer l'outillage (une seule fois)
+## 1. Installer l'outillage (une seule fois)
 
 Il faut **Node.js 20 ou plus récent**.
 
 ```sh
 npm install
-npx clasp login                       # ouvre le navigateur : se connecter avec le compte de l'association
+npx clasp login     # se connecter avec le compte Google de l'association
 ```
 
-Ensuite, active l'API Apps Script sur https://script.google.com/home/usersettings (« Google Apps Script API » sur **On**).
+Active ensuite l'API Apps Script sur https://script.google.com/home/usersettings (« Google Apps Script API » sur **On**).
 
-## 3. Relier le projet au Sheets
+## 2. Créer le projet Apps Script
 
-1. Dans le Sheets, va dans **Extensions → Apps Script**. Un projet rattaché au fichier se crée.
-2. Dans ce projet, ouvre **⚙️ Paramètres du projet** et copie l'**ID du script**.
-3. Copie `.clasp.json.example` en `.clasp.json` et colle l'ID dedans.
+> ⚠️ **Ne pas passer par Extensions → Apps Script du classeur.** Le classeur a déjà son propre script (menu « Bénévolat », formulaires, agenda). `clasp push` remplacerait tout son code. L'appli vit donc dans un **projet séparé**, qui ouvre le classeur par son ID.
+
+1. Sur https://script.google.com, avec le compte de l'association : **Nouveau projet**, nommé « Espace parents ».
+2. **⚙️ Paramètres du projet** : copie l'**ID du script**.
+3. Toujours dans les paramètres, en bas : **Propriétés du script** → ajouter `SHEET_ID` avec l'ID du classeur (la partie de l'URL entre `/d/` et `/edit`) et `CODE_ECOLE` avec le code à donner aux familles.
+4. En local :
 
 ```sh
-cp .clasp.json.example .clasp.json   # puis colle l'ID du script
-npm run push                         # compile le TypeScript et envoie le code
+cp .clasp.json.example .clasp.json   # puis ouvre .clasp.json et remplace le texte par l'ID du script
+npm run push                         # compile et envoie le code
 ```
 
-## 4. Publier la Web App
+Pour une **démo**, mets dans `SHEET_ID` l'ID d'une **copie** du classeur : les essais n'écriront pas dans le vrai planning.
 
-La première fois, passe par l'éditeur Apps Script : **Déployer → Nouveau déploiement → Type : Application Web**.
+## 3. Publier la Web App
 
-- **Exécuter en tant que : Moi** (le compte de l'association). Les parents n'ont pas besoin d'accéder au Sheets.
+La première fois, dans l'éditeur Apps Script : **Déployer → Nouveau déploiement → Type : Application Web**.
+
+- **Exécuter en tant que : Moi**, c'est-à-dire le compte de l'association, qui doit pouvoir **modifier** le classeur. Les parents, eux, n'ont pas besoin d'accéder au classeur.
 - **Qui a accès** : voir le choix plus bas.
 
-Copie l'URL `…/exec`. C'est elle qu'il faut mettre derrière le bouton « Espace parents » du site et dans le QR code.
+Google demande d'autoriser l'accès aux feuilles de calcul : c'est normal. Copie ensuite l'URL `…/exec`. C'est elle qu'il faut mettre derrière le bouton « Espace parents » du site et dans le QR code.
 
-Pour les mises à jour suivantes :
+Pour les mises à jour, garde la même URL :
 
 ```sh
-npx clasp deployments                          # récupère l'ID du déploiement existant
-npm run build && npx clasp push && npx clasp deploy -i <ID_DEPLOIEMENT>   # garde la même URL
+npx clasp deployments                                     # récupère l'ID du déploiement
+npm run push && npx clasp deploy -i <ID_DEPLOIEMENT>
 ```
 
 `npm run deploy` crée un **nouveau** déploiement, donc une nouvelle URL. Il ne sert que pour tester.
 
-### Choix à faire : qui a accès ?
+### Accès : sans compte Google, avec un code école
 
-| Option (`appsscript.json` → `webapp.access`) | Pour | Contre |
-|---|---|---|
-| `ANYONE` (réglage actuel) : il faut être connecté à un compte Google | Filtre les passants qui scannent le QR code | Les familles sans compte Google ne peuvent pas s'inscrire |
-| `ANYONE_ANONYMOUS` : aucun compte demandé | Aucune friction | N'importe qui ayant le lien voit les noms des familles inscrites |
+La page est ouverte à **tout le monde** (`appsscript.json` → `webapp.access` : `ANYONE_ANONYMOUS`), pour que les parents sans compte Google puissent s'en servir. Au déploiement, choisis donc **Qui a accès : Tout le monde**.
 
-Dans les deux cas, l'appli **ne sait pas qui est réellement connecté** : chaque famille choisit son nom dans la liste. Le choix est mémorisé sur le téléphone. C'est un fonctionnement basé sur la confiance, comme le tableur actuel, et chaque action est horodatée dans `app_inscriptions`.
+Pour qu'un passant qui scanne le QR code ne voie rien, la page demande un **code école** :
 
-## 5. Développer
+- il se règle dans **Propriétés du script** → `CODE_ECOLE` ; tant qu'il est vide, la page refuse tout ;
+- majuscules et espaces autour ne comptent pas ;
+- il est demandé une seule fois par téléphone, puis mémorisé ;
+- le serveur le vérifie à chaque appel ; pour couper l'accès, il suffit de le changer, sans redéployer ;
+- on le communique aux familles par Slack ou e-mail, **jamais sur la porte**.
+
+L'appli **ne vérifie pas qui est réellement connecté** : chacun choisit son nom dans la liste, comme dans le classeur actuel. Chaque action est horodatée dans `app_journal`. L'appli n'affiche **ni e-mail ni téléphone**.
+
+### Le message « Google n'a pas validé cette application »
+
+Il ne s'affiche **qu'à la personne qui publie**, une fois, quand elle autorise le script : **Paramètres avancés → Accéder à Espace parents → Autoriser**. Les parents ne le voient jamais, car la page tourne avec le compte de celle ou celui qui l'a publiée.
+
+## 4. Développer
 
 ```sh
 npm run typecheck   # vérifie le TypeScript
 npm run push        # compile et envoie
 ```
 
-- `src/Code.ts` contient le code serveur. Les fonctions sans `_` final sont appelables depuis la page.
+- `src/Code.ts` contient le code serveur. Les fonctions sans `_` final (`getBenevoles`, `getMissions`, `inscrire`, `desinscrire`) sont appelables depuis la page : elles prennent toutes le code école en premier argument et le vérifient. Les autres sont privées.
 - `src/index.html` contient la page, avec son style et son script.
-- Les écritures passent par `LockService` : deux familles ne peuvent pas prendre la dernière place en même temps.
-- On ne peut plus s'inscrire ni se retirer **une fois l'heure de début passée**, heure de Paris. Le contrôle est fait côté serveur.
-- Pour ajouter un type de créneau, ajoute une entrée dans `TYPES` (`src/Code.ts`) et utilise la même clé dans la colonne `type`.
+- Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps.
 
 Pour suivre les erreurs : dans l'éditeur Apps Script, ouvre **Exécutions**.
 
-## 6. Pistes pour la suite
+## 5. Pistes pour la suite
 
-- **Inscription des enfants au périscolaire** : à concevoir à partir du fichier actuel (liste des enfants, jours, forfait ?).
-- Un menu dans le Sheets pour **générer automatiquement les créneaux** d'un trimestre (lundi, mardi, jeudi, vendredi hors vacances).
-- Un rappel par e-mail la veille d'une permanence (`MailApp` + déclencheur horaire).
-- Un onglet « heures par famille » calculé par formule.
+- **Inscription des enfants au périscolaire** : elle passe aujourd'hui par le classeur de recensement périscolaire. Il faut voir sa structure avant de l'ajouter.
+- Un rappel par e-mail la veille d'une mission (`MailApp` et un déclencheur horaire). Le classeur sait déjà inviter les bénévoles dans un Google Agenda.
+- Afficher ses heures et son reste à faire (colonnes déjà calculées dans `Bénévoles`).

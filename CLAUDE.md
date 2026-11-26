@@ -1,0 +1,101 @@
+# Contexte projet — Espace parents · Les Petons dans l'Herbe
+
+> Ce récapitulatif sert de contexte pour Claude Code. Le placer à la racine du dépôt `megane-lepalud/app_petonsdanslherbe` sous le nom `CLAUDE.md`.
+
+## L'école et le besoin
+
+- **Les Petons dans l'Herbe** est une école Montessori associative à Nantes. Son site est https://www.ecolemontessorinantes.com.
+- L'association fonctionne en **cercles** (groupes de parents avec une mission), **pôles**, **conseil** et **assemblée**, sur le principe de subsidiarité.
+- **Le besoin urgent** : un hub simple, accessible par un **gros QR code sur la porte de l'école**, qui permet en un ou deux clics de :
+  1. inscrire son enfant au périscolaire ;
+  2. voir le planning des missions à venir (permanences des parents au périscolaire, ménage) ;
+  3. s'inscrire à ces missions.
+- **Aujourd'hui**, tout est géré dans un **Google Sheets** : présences des parents au périscolaire et missions de ménage. Il est difficile à utiliser sur téléphone.
+
+## Les projets en présence
+
+### 1. « Espace parents » sur le site web (proposé par une parente)
+
+- Une page de connexion (e-mail et mot de passe) qui n'est pas encore activée.
+- Un hub avec quatre cartes :
+  - **Slack de l'école** ;
+  - **Association & documents** (gouvernance, statuts, règlement, carte des cercles, chartes, via PDF et liens Google Drive) ;
+  - **Périscolaire** — « Bientôt disponible » ;
+  - **Ménage** — « Bientôt disponible ».
+- Le design est soigné : couleurs bleu-vert foncé, orange et crème, polices Kalam et Nunito.
+- **Limites** : les trois actions demandées sont justement les parties pas encore faites, et la connexion freine l'usage via QR code. Les documents sont aujourd'hui publics et devraient être protégés.
+
+### 2. L'appli `pauchevalier/appli-petons`, dépôt privé de Pauline
+
+- **Stack** : React, TypeScript, Vite, Supabase (Auth et PostgreSQL avec RLS), spécifications OpenSpec. Le code est très documenté et testé, et visiblement écrit avec des agents de code IA. Il compte une seule contributrice, avec environ 30 commits en novembre 2026.
+- **Périmètre** : uniquement les **permanences des parents bénévoles au périscolaire du soir**.
+  - Lundi, mardi, jeudi et vendredi, de 16 h 15 à 18 h 15, avec 2 parents par soirée.
+  - Inscription ou désinscription possible strictement avant 16 h 15, heure de Paris.
+  - Les parents doivent être habilités par le président ou le vice-président.
+  - Les heures sont comptées après la soirée.
+- **Hors périmètre** : l'inscription des enfants et le ménage.
+- **État** : la création de compte, la connexion et le générateur de calendrier (vacances zone B, jours fériés, trimestres) sont faits. Le planning hebdomadaire n'est qu'un prototype avec des données fictives. **La réservation, l'enregistrement du planning et l'administration ne sont pas faits.**
+- **Limites** : le projet est très ambitieux pour une association, la fonction clé manque encore, et tout dépend d'une seule personne, ce qui le rend difficile à reprendre.
+
+## Décision et orientation (portées par Mégane)
+
+- **Point d'entrée** : le lien « Espace parents » sur le site, qui redirige vers les outils. La connexion n'est demandée que selon la destination : un outil demande sa propre connexion ; les documents de l'association restent **à protéger**, le mécanisme est à définir.
+- **Pour le besoin urgent** (périscolaire enfants et parents, ménage) : une **Web App Google Apps Script** posée au-dessus du Google Sheets existant.
+  - **Pérennité** : si l'appli tombe, le fichier reste là et tout le monde sait s'en servir.
+  - Le Sheets passe en **partage restreint aux e-mails des familles**, sans « toute personne disposant du lien ».
+  - Il doit appartenir à un **compte Google de l'association**, pas à un compte personnel.
+- L'appli Petons de Pauline reste une **cible possible à long terme**, si les besoins dépassent ce que le tableur sait faire. Un message de retour bienveillant a été préparé pour l'équipe.
+
+## Ce dépôt : `app_petonsdanslherbe` (v0.2)
+
+**Stack** : TypeScript compilé avec `tsc` (`module: none`, pour obtenir des fonctions globales comme le veut Apps Script), puis envoyé avec `@google/clasp` 3.4.1 et `@types/google-apps-script`. TypeScript est figé en 5.9.3.
+
+```
+src/Code.ts         # serveur Apps Script (doGet, getBenevoles, getMissions, inscrire, desinscrire)
+                    # propriétés de script : SHEET_ID, CODE_ECOLE
+src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
+appsscript.json     # fuseau Europe/Paris, V8, scope spreadsheets, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
+.clasp.json.example # scriptId + rootDir: dist (.clasp.json est ignoré par git)
+apercu/             # aperçu local avec données fictives (ignoré par git)
+```
+
+**Scripts** : `npm run typecheck` · `npm run build` · `npm run push` · `npm run deploy`.
+
+### Le classeur existant : « Planning des bénévoles »
+
+L'appli se branche **directement** sur le classeur que les parents utilisent déjà. Pas d'onglets `app_*` de données, pas de migration.
+
+- **`Missions`** : en-têtes en **ligne 5**, une ligne par mission datée. Colonnes utiles : `Date` (format `ddd dd/mm/yyyy`), `Type` (Périscolaire, Ménage, Entretien, Tâches administratives…), `Mission`, `Début`, `Fin`, `Lieu`, `Bénévoles nécessaires`, `Bénévole 1` à `Bénévole 4` (cases jaunes, liste déroulante sur `Bénévoles!D6:D`), `Remarques`. Le reste (statut 🟢🟠🔴, inscrits, durée, calendrier, échéance) est calculé par formules. L'onglet est protégé sauf les cases Bénévole et Remarques. Les lignes ne sont **pas triées** (ajoutées via un Google Form « Saisie Mission »).
+- **`Bénévoles`** : en-têtes en ligne 5, alimenté par le formulaire de recensement. Contient e-mails et téléphones : **ne jamais les exposer dans l'appli**. Colonne utilisée : `Nom affiché`.
+- **`Périscolaire`** : semaine type de l'encadrement régulier (matin, soir 1, soir 2), liée à un autre classeur de recensement périscolaire. Hors périmètre de l'appli pour l'instant.
+- Le classeur a **son propre script lié** (menu « Bénévolat », création de formulaires, synchro Google Agenda, protections). **Ne jamais faire `clasp push` dans ce script lié** : l'appli est un projet Apps Script **autonome** qui ouvre le classeur via la propriété de script `SHEET_ID`.
+- Seul ajout de l'appli : l'onglet `app_journal` (horodatage, action, bénévole, mission), créé au premier usage.
+
+### Règles implémentées
+
+- Les colonnes sont retrouvées **par leur en-tête**, pas par leur position.
+- **Tout est lu via `getDisplayValues()`** : sinon Sheets renvoie les heures comme des dates de 1899, décalées de quelques minutes par le fuseau de Paris de l'époque.
+- Chaque mission a une clé `ligne|date|début|intitulé`. Avant d'écrire, sous `LockService.getScriptLock()`, le serveur relit la ligne et vérifie que la clé correspond toujours (sinon : « le planning a été modifié »).
+- Inscription : première case Bénévole vide. Renfort possible quand c'est complet, tant qu'il reste une case. Désinscription : on vide la case.
+- Une case peut contenir un nom annoté (« Lise MAROT (16h15-17h15) ») : elle compte pour ce nom.
+- Plus de modification à partir de l'heure de début, heure de Paris.
+- **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par un **code école** (propriété de script `CODE_ECOLE`) : chaque fonction publique le reçoit en premier argument et le vérifie (`verifierCode_`). Code faux : erreur `CODE_INCORRECT`, la page redemande le code.
+- **L'identité est déclarative** : le parent choisit son nom, mémorisé en `localStorage`.
+- Les fonctions dont le nom finit par `_` sont privées.
+
+### Décisions ouvertes
+
+- **Inscription des enfants au périscolaire** : passe par le classeur de recensement périscolaire (autre fichier), structure à récupérer.
+
+### Prochaines étapes possibles
+
+1. Déployer la Web App sur une copie du classeur pour la démo, puis sur le vrai, exécutée avec le compte de l'association.
+2. Mettre l'URL `/exec` derrière le bouton « Espace parents » du site et dans le QR code.
+3. Ajouter l'inscription des enfants au périscolaire.
+4. Afficher à chaque parent ses heures et son reste à faire (déjà calculés dans `Bénévoles`).
+
+## Préférences de travail
+
+- **Interface et textes en français.** Le code est commenté en français et les identifiants sont en français, comme c'est déjà le cas.
+- **Rester simple et facile à reprendre par un parent non développeur.** Le Sheets reste la source de vérité.
+- Les données concernent de vraies familles : **ne jamais commiter de données réelles ni le fichier `.clasp.json`**.
