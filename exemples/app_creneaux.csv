@@ -1,0 +1,5 @@
+id,type,date,debut,fin,capacite,libelle,ouvert
+P-2027-01-04,periscolaire,04/01/2027,16:15,18:15,2,,TRUE
+P-2027-01-05,periscolaire,05/01/2027,16:15,18:15,2,,TRUE
+P-2027-01-07,periscolaire,07/01/2027,16:15,18:15,2,,FALSE
+M-2027-01-09,menage,09/01/2027,09:00,11:00,3,Grand ménage de la classe,TRUE
