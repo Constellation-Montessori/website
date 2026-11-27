@@ -77,7 +77,9 @@
     .option { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0;
               border-bottom: 1px solid var(--bord); font-weight: 400; margin: 0; cursor: pointer; }
     .option input { width: 22px; height: 22px; margin: 0; accent-color: var(--encre); flex: none; }
-    .option .emoji { font-size: 1.2rem; flex: none; }
+    .option .emoji { font-size: 1.1rem; flex: none; width: 34px; height: 34px; border-radius: 50%;
+                     display: inline-flex; align-items: center; justify-content: center;
+                     border: 3px solid var(--type, var(--bord)); background: var(--carte); }
     .option .libelle { flex: 1; min-width: 0; }
     .option .nb { flex: none; font-size: .8rem; font-weight: 700; background: var(--vert-pale); border-radius: 999px; padding: 2px 8px; }
     .option.zero .libelle, .option.zero .emoji { opacity: .55; }
@@ -97,10 +99,14 @@
     .jour { margin: 18px 0 8px; font-weight: 700; text-transform: capitalize; }
     .mission { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px;
                padding: 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
-    .mission.manque { border-left: 5px solid var(--orange); }
+    /* Bande à gauche : couleur du type de mission (--type, posée par le script). */
+    .mission { border-left: 6px solid var(--type, var(--bord)); }
     .mission.complet { background: var(--vert-pale); }
     .infos { flex: 1; min-width: 0; }
     .titre { font-weight: 700; }
+    /* Pastille du type de mission : couleurs définies dans TYPES (script). */
+    .pastille { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 999px;
+                font-size: .8rem; font-weight: 700; line-height: 1.5; background: var(--type); color: #fff; }
     .detail, .noms { color: var(--gris); font-size: .9rem; margin-top: 2px; overflow-wrap: anywhere; }
     .detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
     .etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
@@ -476,16 +482,28 @@
   let typesExclus = new Set();
   let seulementManquantes = true;
 
-  /** Emoji par type de mission (colonne « Type » du classeur). L'ordre ici est aussi l'ordre d'affichage. */
-  const EMOJI_TYPES = {
-    'Périscolaire': '🧒',
-    'Ménage': '🧹',
-    'Entretien': '🔧',
-    'Tâches administratives': '📋',
-    'Sortie scolaire': '🚌',
-    'Événement / fête': '🎉',
+  /** Emoji et couleurs par type de mission (colonne « Type » du classeur). L'ordre ici est aussi l'ordre d'affichage.
+      La couleur sert à la bande à gauche de la carte, à la pastille et au rond dans les filtres.
+      Choisir une couleur vive mais assez foncée : le texte de la pastille est écrit en blanc dessus.
+      Pour un nouveau type : copier une ligne et changer le nom, l'emoji et la couleur. */
+  const TYPES = {
+    'Périscolaire':           { emoji: '🧒', couleur: '#1f6fd1' }, // bleu
+    'Ménage':                 { emoji: '🧹', couleur: '#17803f' }, // vert
+    'Entretien':              { emoji: '🔧', couleur: '#c2410c' }, // orange brique
+    'Tâches administratives': { emoji: '📋', couleur: '#7c3aed' }, // violet
+    'Sortie scolaire':        { emoji: '🚌', couleur: '#0e7c86' }, // turquoise
+    'Événement / fête':       { emoji: '🎉', couleur: '#c0266d' }, // rose framboise
   };
-  const emoji = (t) => EMOJI_TYPES[t] || '📌';
+  const TYPE_AUTRE = { emoji: '📌', couleur: '#5b6b72' }; // gris, pour un type absent de la liste
+  const infosType = (t) => TYPES[t] || TYPE_AUTRE;
+  const emoji = (t) => infosType(t).emoji;
+  /** Pastille colorée « emoji + type » (couleur prise dans --type, posée sur la carte). */
+  function pastilleType(t) {
+    const p = document.createElement('span');
+    p.className = 'pastille';
+    p.textContent = emoji(t) + ' ' + t;
+    return p;
+  }
   const manque = (m) => m.inscrits.length < m.necessaires;
 
   const $ = (id) => document.getElementById(id);
@@ -603,9 +621,9 @@
 
   const typeAffiche = (t) => !typesExclus.has(t);
 
-  /** Types présents dans les missions : ceux de EMOJI_TYPES d'abord, puis les autres par ordre alphabétique. */
+  /** Types présents dans les missions : ceux de TYPES d'abord, puis les autres par ordre alphabétique. */
   function typesPresents() {
-    const ordre = Object.keys(EMOJI_TYPES);
+    const ordre = Object.keys(TYPES);
     const rang = (t) => (ordre.indexOf(t) === -1 ? ordre.length : ordre.indexOf(t));
     return [...new Set(missions.map((m) => m.type))].sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr'));
   }
@@ -643,6 +661,7 @@
         changerFiltres();
       };
       l.querySelector('.emoji').textContent = emoji(t);
+      l.querySelector('.emoji').style.setProperty('--type', infosType(t).couleur);
       l.querySelector('.libelle').textContent = t;
       l.querySelector('.nb').textContent = nb;
       liste.appendChild(l);
@@ -709,7 +728,9 @@
         '<div class="infos"><div class="titre"></div><div class="detail"></div>' +
         '<div class="noms"></div><div class="etat"></div></div><button class="action"></button>';
       carte.querySelector('.titre').textContent = horaire(m) + ' · ' + m.intitule;
-      remplirAvecLiens(carte.querySelector('.detail'), [m.type, m.lieu, m.remarques].filter(Boolean).join(' · '));
+      carte.style.setProperty('--type', infosType(m.type).couleur);
+      if (m.type) carte.querySelector('.infos').prepend(pastilleType(m.type));
+      remplirAvecLiens(carte.querySelector('.detail'), [m.lieu, m.remarques].filter(Boolean).join(' · '));
       carte.querySelector('.noms').textContent = m.inscrits.join(', ');
       carte.querySelector('.etat').textContent =
         manque > 0 ? 'Il manque ' + manque + (manque > 1 ? ' personnes' : ' personne') : 'Complet ✓';
