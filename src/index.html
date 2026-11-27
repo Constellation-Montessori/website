@@ -128,8 +128,11 @@
     @keyframes tourner { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .roue { animation-duration: 2.4s; } }
     .chargement { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 0; color: var(--gris); }
+    .roue.dans-bouton { width: 16px; height: 16px; border-width: 2px; border-color: currentColor; border-top-color: transparent;
+                        vertical-align: -3px; margin-right: 8px; opacity: .8; }
     .grille-zone { position: relative; }
     .grille-attente { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; }
+    .grille-zone.en-charge { min-height: 140px; } /* grille encore vide (première ouverture) : la roue reste visible */
     .grille-zone.en-charge .grille-attente { display: flex; }
     .grille-zone.en-charge .grille { opacity: .3; pointer-events: none; transition: opacity .15s; }
     /* Écran de connexion */
@@ -175,7 +178,13 @@
                    background: repeating-linear-gradient(-45deg, #eef0ec 0 6px, #f8f8f5 6px 12px); }
     .case.verrou[aria-pressed="true"] { background: #dfe7da; color: #5c7066; }
     .case.verrou::after { content: "🔒"; position: absolute; top: 2px; right: 4px; font-size: .6rem; opacity: .7; }
-    .case.envoi { opacity: .6; }
+    /* Case en cours d'enregistrement : même aspect, avec une petite roue dans le coin. */
+    .case.envoi::before { content: ""; position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; border-radius: 50%;
+                          border: 2px solid var(--orange); border-right-color: transparent; animation: tourner .8s linear infinite; }
+    /* Ligne d'état sous la grille : « Enregistrement… » puis « Enregistré ✓ ». */
+    .enregistrement { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 6px 0 0; font-size: .85rem; color: var(--gris); }
+    .enregistrement .roue { width: 16px; height: 16px; border-width: 2px; }
+    .enregistrement.fini { color: #2f5a3a; font-weight: 700; }
     .grille th.clos { color: var(--gris); font-weight: 400; }
     .grille th.clos small { display: block; font-size: .7rem; }
     .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; color: var(--gris); font-size: .8rem; }
@@ -259,6 +268,7 @@
       <table class="grille" id="peri-grille"></table>
       <div class="grille-attente" aria-hidden="true"><span class="roue"></span></div>
     </div>
+    <p class="enregistrement" id="peri-enregistrement" role="status" aria-live="polite"></p>
     <div class="legende" aria-hidden="true">
       <span><span class="case"><span class="plus">+</span></span>à cocher</span>
       <span><span class="case" aria-pressed="true">✓</span>inscrit</span>
@@ -286,7 +296,7 @@
     </button>
     <span class="resume-filtres" id="resume-filtres"></span>
   </div>
-  <div id="liste"><p class="vide">Chargement…</p></div>
+  <div id="liste"><div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div></div>
   </div>
   </section>
 
@@ -353,21 +363,17 @@
   async function chargerPeri(lundi) {
     // Pendant le chargement : la grille s'efface derrière une roue, les flèches sont bloquées,
     // et le titre annonce déjà la semaine demandée.
-    const zone = $('peri-zone');
-    zone.classList.add('en-charge');
-    zone.setAttribute('aria-busy', 'true');
+    grilleEnAttente(true);
     $('peri-precedente').disabled = true;
     $('peri-suivante').disabled = true;
     if (lundi) $('peri-semaine').textContent = 'Semaine du ' + jourDuMois(lundi) + ' ' + moisCourt(lundi);
     try {
       const vue = await appeler('getPeri', nom(), lundi || '');
-      zone.classList.remove('en-charge');
-      zone.removeAttribute('aria-busy');
+      grilleEnAttente(false);
       appliquerPeri(vue);
     } catch (e) {
       // Échec : on garde la semaine affichée jusque-là (titre et flèches compris).
-      zone.classList.remove('en-charge');
-      zone.removeAttribute('aria-busy');
+      grilleEnAttente(false);
       afficherMessage(e.message, true);
       rendrePeri();
     }
@@ -483,42 +489,71 @@
     jour.presences[enfant][creneau] = present;
     bouton.setAttribute('aria-pressed', present);
     dessinerCase(bouton, present, true);
+    // La case garde une petite roue tant que SES envois ne sont pas tous partis (on peut la toucher plusieurs fois).
+    bouton.dataset.envois = String(Number(bouton.dataset.envois || 0) + 1);
     bouton.classList.add('envoi');
     afficherMessage('');
     periEnvois++;
+    afficherEnregistrement();
     periFile = periFile.then(async () => {
+      let ok = true;
       try {
         // La case est déjà à jour à l'écran : le serveur se contente d'enregistrer.
         await appeler('changerPresence', nom(), enfant, jour.date, creneau, present);
       } catch (e) {
+        ok = false;
         afficherMessage(e.message || 'Une erreur est survenue.', true);
         await chargerPeri(peri.lundi);
       } finally {
         periEnvois--;
+        bouton.dataset.envois = String(Number(bouton.dataset.envois) - 1);
+        if (bouton.dataset.envois === '0') bouton.classList.remove('envoi');
+        afficherEnregistrement(ok);
         if (periEnvois === 0) { rendrePeri(); sauverInstantane(); }
       }
     });
   }
 
+  /**
+   * Ligne d'état sous la grille : « Enregistrement de N modifications… » tant que des envois sont en cours,
+   * puis « Enregistré ✓ » pendant 2 secondes. Rien en cas d'erreur (le message d'erreur s'affiche en haut).
+   */
+  let finEnregistrement = null;
+  function afficherEnregistrement(dernierOk) {
+    const ligne = $('peri-enregistrement');
+    clearTimeout(finEnregistrement);
+    ligne.classList.remove('fini');
+    if (periEnvois > 0) {
+      ligne.innerHTML = '<span class="roue" aria-hidden="true"></span>';
+      ligne.appendChild(document.createTextNode(periEnvois > 1 ? 'Enregistrement de ' + periEnvois + ' modifications…' : 'Enregistrement…'));
+      return;
+    }
+    if (dernierOk === false) { ligne.textContent = ''; return; }
+    ligne.textContent = 'Enregistré ✓';
+    ligne.classList.add('fini');
+    finEnregistrement = setTimeout(() => { ligne.textContent = ''; ligne.classList.remove('fini'); }, 2000);
+  }
+
   async function copierSemainePeri() {
     const n = Number($('peri-nb-semaines').value);
     const bouton = $('peri-copier');
-    bouton.disabled = true;
-    bouton.textContent = 'Recopie…';
+    boutonEnAttente(bouton, 'Recopie…');
     afficherMessage('');
     try {
       await periFile; // attendre les cases en cours d'envoi
+      grilleEnAttente(true);
       const res = await appeler('copierSemaine', nom(), periEnfant, peri.lundi, n);
       peri = res.vue;
+      grilleEnAttente(false);
       rendrePeri();
       // Retour discret sur le bouton lui-même, qui reprend son libellé au bout de 2 secondes.
-      bouton.textContent = 'Recopié ✓';
+      boutonPret(bouton, 'Recopié ✓');
       setTimeout(() => { bouton.textContent = 'Recopier'; }, 2000);
     } catch (e) {
-      bouton.textContent = 'Recopier';
+      grilleEnAttente(false);
+      boutonPret(bouton, 'Recopier');
       afficherMessage(e.message || 'Une erreur est survenue.', true);
     }
-    bouton.disabled = false;
   }
 
   // On mémorise les types décochés : un nouveau type ajouté au classeur est donc affiché par défaut.
@@ -641,7 +676,7 @@
     const email = $('email').value.trim();
     if (!email) return;
     const bouton = $('bouton-email');
-    bouton.disabled = true; bouton.textContent = 'Envoi…';
+    boutonEnAttente(bouton, 'Envoi du code…');
     afficherMessage('');
     try {
       await appelerServeur('demanderCodeConnexion', email);
@@ -652,7 +687,7 @@
       $('code-recu').value = '';
       $('code-recu').focus();
     } catch (err) { afficherMessage(err.message || 'Une erreur est survenue.', true); }
-    bouton.disabled = false; bouton.textContent = 'Recevoir un code';
+    boutonPret(bouton, 'Recevoir un code');
   }
 
   async function validerCode(e) {
@@ -661,7 +696,7 @@
     if (code.length !== 6) { afficherMessage('Le code fait 6 chiffres.', true); return; }
     const bouton = $('bouton-code');
     if (bouton.disabled) return;
-    bouton.disabled = true; bouton.textContent = 'Vérification…';
+    boutonEnAttente(bouton, 'Vérification…');
     afficherMessage('');
     try {
       const res = await appelerServeur('validerCodeConnexion', lire(CLE_EMAIL) || $('email').value, code);
@@ -672,7 +707,7 @@
       afficherMessage(err.message || 'Une erreur est survenue.', true);
       $('code-recu').select();
     }
-    bouton.disabled = false; bouton.textContent = 'Valider';
+    boutonPret(bouton, 'Valider');
   }
 
   // Même règle que côté serveur : « Lise MAROT (16h15-17h15) » compte pour « Lise MAROT ».
@@ -859,7 +894,7 @@
   let confirmation = null;
 
   async function agir(action, m, bouton) {
-    bouton.disabled = true; bouton.textContent = '…'; afficherMessage('');
+    boutonEnAttente(bouton, action === 'inscrire' ? 'Inscription…' : 'Retrait…'); afficherMessage('');
     try {
       const maj = await appeler(action, nom(), m.cle);
       missions = missions.map((x) => (x.cle === maj.cle ? maj : x));
@@ -875,6 +910,7 @@
   }
 
   async function charger() {
+    $('liste').innerHTML = '<div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div>';
     try {
       const frais = await appeler('chargerTout', nom());
       garderJeton(frais.jeton);
@@ -927,6 +963,25 @@
   }
   function lireInstantane() {
     try { return JSON.parse(localStorage.getItem(CLE_INSTANTANE) || 'null'); } catch (e) { return null; }
+  }
+
+  /** Bouton en attente du serveur : bloqué, avec une petite roue et un texte (« Envoi… »). */
+  function boutonEnAttente(bouton, texte) {
+    bouton.disabled = true;
+    bouton.setAttribute('aria-busy', 'true');
+    bouton.innerHTML = '<span class="roue dans-bouton" aria-hidden="true"></span>';
+    bouton.appendChild(document.createTextNode(texte));
+  }
+  /** Fin de l'attente : le bouton reprend un texte et redevient utilisable. */
+  function boutonPret(bouton, texte) {
+    bouton.removeAttribute('aria-busy');
+    bouton.textContent = texte;
+    bouton.disabled = false;
+  }
+  /** La grille du périscolaire pâlit sous une roue (true) ou redevient normale (false). */
+  function grilleEnAttente(oui) {
+    $('peri-zone').classList.toggle('en-charge', oui);
+    if (oui) $('peri-zone').setAttribute('aria-busy', 'true'); else $('peri-zone').removeAttribute('aria-busy');
   }
 
   /** Roue « Chargement… » en plein écran (texte), ou rien (false). */

@@ -128,6 +128,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 - Écran de connexion (e-mail, puis code à 6 chiffres validé dès qu'il est complet), « Qui êtes-vous ? » seulement si l'adresse a plusieurs noms, puis les missions avec « Bonjour … · Se déconnecter » (ou « Ce n'est pas moi » si plusieurs noms).
 - Filtres derrière un bouton « Filtres » qui ouvre un panneau par le bas (types à cocher, interrupteur « il manque du monde » activé par défaut).
+- **Chaque attente du serveur montre une roue** (`.roue`) : plein écran à l'ouverture (`afficherChargement`), dans le bouton (`boutonEnAttente` / `boutonPret` : envoi et vérification du code, inscription, recopie), sur la grille du périscolaire (`grilleEnAttente` : changement de semaine, recopie), dans la liste des missions (`charger`), et sur chaque case cochée avec la ligne « Enregistrement de N modifications… » puis « Enregistré ✓ » (`afficherEnregistrement`).
 - Pas de message de succès : la confirmation se fait **sur le bouton** (« Inscrit·e ✓ », « Retiré·e ✓ », « Recopié ✓ » pendant 2 s). Seules les erreurs s'affichent en message.
 - Toutes les tailles de police des boutons à `1rem`. Éviter le raccourci `font: … inherit` : il est invalide et ignoré par les navigateurs.
 
