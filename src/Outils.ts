@@ -5,6 +5,8 @@
  *  - verifierClasseur : liste les incohérences (parents, enfants, missions). Ne modifie rien.
  *  - viderCache       : la page relit tout de suite le classeur (sinon : automatique, ou au bout de 10 minutes).
  *  - deconnecterTout  : déconnecte tous les téléphones (secret divulgué, changement d'équipe…).
+ *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
+ *                       qui en ajoute un (ex. : masquer les missions passées à l'ouverture).
  *
  * Pour la mise en place du classeur, voir Migration.ts.
  */
@@ -128,13 +130,52 @@ function surReponseRecensement(e: GoogleAppsScript.Events.SheetsOnFormSubmit): v
 }
 
 /**
+ * Déclencheur « ouverture du classeur » : masque les missions passées (voir masquerMissionsPassees_).
+ * Il tourne à chaque fois que quelqu'un ouvre le fichier dans Google Sheets.
+ */
+function surOuvertureClasseur(e: GoogleAppsScript.Events.SheetsOnOpen): void {
+  if (!e) return;
+  masquerMissionsPassees_();
+}
+
+/**
+ * Filtre sur l'onglet missions : n'affiche que les missions d'aujourd'hui et à venir, et les lignes sans date
+ * (pour pouvoir en saisir une nouvelle). Pour revoir les missions passées : Données → Retirer le filtre
+ * (ou modifier le filtre de la colonne date) ; il revient à la prochaine ouverture.
+ */
+function masquerMissionsPassees_(): void {
+  const sh = feuille_(ONGLETS.missions);
+  const colDate = colonnesMissions_(sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0]).pos.date + 1;
+  const lettre = String.fromCharCode(64 + colDate);
+  // Formule sans virgule ni point-virgule : elle marche quelle que soit la langue du classeur.
+  const critere = SpreadsheetApp.newFilterCriteria()
+    .whenFormulaSatisfied(`=($${lettre}2="")+($${lettre}2>=TODAY())`)
+    .build();
+  const filtre = sh.getFilter() || sh.getRange(1, 1, sh.getMaxRows(), sh.getLastColumn()).createFilter();
+  filtre.setColumnFilterCriteria(colDate, critere);
+}
+
+/** À lancer depuis l'éditeur : remet en place les automatismes du classeur et masque tout de suite les missions passées. */
+function installerDeclencheurs(): string {
+  verifierLanceDepuisEditeur_();
+  installerDeclencheur_();
+  masquerMissionsPassees_();
+  const bilan = 'Automatismes installés : vidage du cache, formulaire de recensement, missions passées masquées à l’ouverture.';
+  console.log(bilan);
+  return bilan;
+}
+
+/**
  * Remplace tous les déclencheurs du projet par ceux du classeur de l'appli :
- * surModificationClasseur (modification à la main) et surReponseRecensement (formulaire de recensement).
+ * surModificationClasseur (modification à la main), surReponseRecensement (formulaire de recensement)
+ * et surOuvertureClasseur (masque les missions passées).
  */
 function installerDeclencheur_(): void {
   for (const t of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(t);
-  ScriptApp.newTrigger('surModificationClasseur').forSpreadsheet(classeur_()).onChange().create();
-  ScriptApp.newTrigger('surReponseRecensement').forSpreadsheet(classeur_()).onFormSubmit().create();
+  const ss = classeur_();
+  ScriptApp.newTrigger('surModificationClasseur').forSpreadsheet(ss).onChange().create();
+  ScriptApp.newTrigger('surReponseRecensement').forSpreadsheet(ss).onFormSubmit().create();
+  ScriptApp.newTrigger('surOuvertureClasseur').forSpreadsheet(ss).onOpen().create();
 }
 
 /**

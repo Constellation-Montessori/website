@@ -83,6 +83,7 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, e-mail manquant, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`…). Ne modifie rien. |
 | `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les téléphones devront redemander un code. |
+| `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 
 Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont appelées par la page : il ne sert à rien de les lancer à la main.
@@ -103,6 +104,10 @@ Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont 
    - supprimer les propriétés `SHEET_ID`, `ANCIEN_CLASSEUR_ID` et `CODE_ECOLE` si elle existe encore.
 
 Ce qui n'est **pas** repris de l'ancien classeur : le formulaire « Saisie Mission » (on ajoute les missions directement dans l'onglet `missions`), la synchronisation Google Agenda et les statuts 🟢🟠🔴. Le formulaire de recensement, lui, se rebranche (voir plus haut).
+
+## Missions passées masquées
+
+À chaque ouverture du classeur, un filtre sur l'onglet `missions` masque les missions dont la date est passée (les lignes sans date restent visibles pour en saisir de nouvelles). Pour les revoir : **Données → Retirer le filtre**, ou modifier le filtre de la colonne `date`. Le filtre revient à la prochaine ouverture.
 
 ## Mises à jour et cache
 

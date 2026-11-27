@@ -290,6 +290,7 @@ function migrerDonnees(): string {
     })
     .sort((a, b) => (a.date as Date).getTime() - (b.date as Date).getTime());
   remplacer_(cible, ONGLETS.missions, missions);
+  masquerMissionsPassees_();
   bilan.push(`missions depuis le ${debutAnnee} : ${missions.length}`);
 
   // Formules (encadrement, heures) reposées à chaque migration.
