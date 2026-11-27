@@ -122,6 +122,16 @@
     .message { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: var(--vert-pale); }
     .message.erreur { background: #fbeae7; color: var(--rouge); }
     .vide { color: var(--gris); text-align: center; padding: 24px 0; }
+    /* Chargement : une roue qui tourne. Écran entier à l'ouverture, au-dessus de la grille quand on change de semaine. */
+    .roue { display: inline-block; width: 32px; height: 32px; border-radius: 50%; flex: none;
+            border: 3px solid var(--bord); border-top-color: var(--orange); animation: tourner .8s linear infinite; }
+    @keyframes tourner { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .roue { animation-duration: 2.4s; } }
+    .chargement { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 0; color: var(--gris); }
+    .grille-zone { position: relative; }
+    .grille-attente { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; }
+    .grille-zone.en-charge .grille-attente { display: flex; }
+    .grille-zone.en-charge .grille { opacity: .3; pointer-events: none; transition: opacity .15s; }
     /* Écran de connexion */
     .champ { width: 100%; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
              border: 1px solid var(--bord); background: var(--carte); color: inherit; }
@@ -204,6 +214,10 @@
 
   <div id="app" hidden>
   <div id="message" role="status" aria-live="polite"></div>
+  <div class="chargement" id="chargement" role="status" hidden>
+    <span class="roue" aria-hidden="true"></span>
+    <span id="chargement-texte">Chargement…</span>
+  </div>
 
   <section class="page-nom" id="page-nom" hidden>
   <label for="recherche-nom">Qui êtes-vous ?</label>
@@ -241,7 +255,10 @@
       <button type="button" id="peri-suivante" aria-label="Semaine suivante">›</button>
     </div>
     <p class="aide">Touchez une case pour inscrire ou désinscrire. Modifiable jusqu’à midi le jour même.</p>
-    <table class="grille" id="peri-grille"></table>
+    <div class="grille-zone" id="peri-zone">
+      <table class="grille" id="peri-grille"></table>
+      <div class="grille-attente" aria-hidden="true"><span class="roue"></span></div>
+    </div>
     <div class="legende" aria-hidden="true">
       <span><span class="case"><span class="plus">+</span></span>à cocher</span>
       <span><span class="case" aria-pressed="true">✓</span>inscrit</span>
@@ -334,10 +351,26 @@
   }
 
   async function chargerPeri(lundi) {
-    let vue = null;
-    try { vue = await appeler('getPeri', nom(), lundi || ''); }
-    catch (e) { afficherMessage(e.message, true); }
-    appliquerPeri(vue);
+    // Pendant le chargement : la grille s'efface derrière une roue, les flèches sont bloquées,
+    // et le titre annonce déjà la semaine demandée.
+    const zone = $('peri-zone');
+    zone.classList.add('en-charge');
+    zone.setAttribute('aria-busy', 'true');
+    $('peri-precedente').disabled = true;
+    $('peri-suivante').disabled = true;
+    if (lundi) $('peri-semaine').textContent = 'Semaine du ' + jourDuMois(lundi) + ' ' + moisCourt(lundi);
+    try {
+      const vue = await appeler('getPeri', nom(), lundi || '');
+      zone.classList.remove('en-charge');
+      zone.removeAttribute('aria-busy');
+      appliquerPeri(vue);
+    } catch (e) {
+      // Échec : on garde la semaine affichée jusque-là (titre et flèches compris).
+      zone.classList.remove('en-charge');
+      zone.removeAttribute('aria-busy');
+      afficherMessage(e.message, true);
+      rendrePeri();
+    }
   }
 
   /** Affiche la vue périscolaire reçue (ou la cache s'il n'y a pas d'enfant rattaché). */
@@ -855,6 +888,7 @@
   /** periConnu : vue périscolaire déjà reçue (undefined = à charger). */
   function afficherPage(page, periConnu) {
     basculerAide(false);
+    afficherChargement(false);
     afficherMessage('');
     $('page-nom').hidden = page !== 'nom';
     $('page-missions').hidden = page !== 'missions';
@@ -895,6 +929,12 @@
     try { return JSON.parse(localStorage.getItem(CLE_INSTANTANE) || 'null'); } catch (e) { return null; }
   }
 
+  /** Roue « Chargement… » en plein écran (texte), ou rien (false). */
+  function afficherChargement(texte) {
+    $('chargement').hidden = !texte;
+    if (texte) $('chargement-texte').textContent = texte;
+  }
+
   async function demarrer() {
     $('ecran-connexion').hidden = true; $('app').hidden = false;
     $('page-nom').before($('message'));
@@ -913,6 +953,8 @@
       afficherPage('missions', inst.peri || null);
       dejaAffiche = true;
     }
+    // Rien à montrer en attendant (première ouverture, juste après la connexion) : la roue.
+    if (!dejaAffiche) afficherChargement('Chargement de votre espace…');
 
     // 2. Données fraîches, en un seul appel au serveur.
     try {
@@ -937,6 +979,7 @@
         afficherPage('nom');
       }
     } catch (e) { afficherMessage(e.message, true); }
+    afficherChargement(false);
   }
 
   try { typesExclus = new Set(JSON.parse(lire(CLE_TYPES_EXCLUS) || '[]')); } catch (e) { typesExclus = new Set(); }
