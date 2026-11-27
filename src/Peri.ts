@@ -100,7 +100,7 @@ function vuePeri_(parentId: string, lundiDemande: string): PeriVue {
 
   const lundiMin = lundiDe_(aujourdhui_());
   const lundiMax = ajouterJours_(lundiMin, 7 * NB_SEMAINES_PERI_MAX);
-  let lundi = lundiDe_(dateIso_(lundiDemande) || lundiMin);
+  let lundi = lundiDe_(dateIso_(lundiDemande) || semaineParDefaut_(lundiMin, creneaux));
   if (lundi < lundiMin) lundi = lundiMin;
   if (lundi > lundiMax) lundi = lundiMax;
 
@@ -127,6 +127,21 @@ function vuePeri_(parentId: string, lundiDemande: string): PeriVue {
     lundiMax,
     jours,
   };
+}
+
+/**
+ * Semaine affichée à l'ouverture : la semaine en cours, sauf si tous ses jours de périscolaire sont passés
+ * (vendredi après midi, week-end) : on montre alors la semaine suivante. On peut toujours revenir en arrière.
+ */
+function semaineParDefaut_(lundiCourant: string, creneaux: { jours: number[] }[]): string {
+  const aujourdhui = aujourdhui_();
+  for (let i = 0; i < 7; i++) {
+    const date = ajouterJours_(lundiCourant, i);
+    const jour = (i + 1) % 7;
+    if (!creneaux.some((c) => c.jours.indexOf(jour) !== -1)) continue;
+    if (date > aujourdhui || (date === aujourdhui && modifiablePeri_(date))) return lundiCourant;
+  }
+  return ajouterJours_(lundiCourant, 7);
 }
 
 function verifierCreneauModifiable_(date: string, creneau: string): void {

@@ -112,6 +112,7 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi, jeudi, vendredi ; colonnes = Matin 8h15–8h45, Soir 1 16h15–17h15, Soir 2 17h15–18h15), plus un bouton « Recopier cette semaine sur les N semaines suivantes ». Le parent voit l'onglet « Périscolaire » seulement s'il a au moins un enfant rattaché.
 
 - **Règle : modifiable jusqu'à midi le jour même** (heure de Paris). Pas de limite de places.
+- **Semaine affichée à l'ouverture** (`semaineParDefaut_`) : la semaine en cours, ou la suivante si tous ses jours de périscolaire sont passés (vendredi après midi, week-end). La flèche « ‹ » permet de revenir à la semaine en cours.
 - Le serveur revérifie : enfant rattaché à l'id du parent, jour à venir et ouvert, avant midi, créneau existant ce jour-là.
 - Calculs de dates en UTC à midi.
 
