@@ -61,6 +61,7 @@ function creerClasseurProd(): string {
 
   // parents, enfants
   const parents = nouvelOnglet_(ss, ONGLETS.parents);
+  formaterColonne_(parents, ONGLETS.parents, 'telephone', '@');
   casesACocher_(parents, ONGLETS.parents, ['actif', 'benevole_valide']);
   // Cases benevole_N des missions : liste déroulante des noms de l'onglet parents (un nom annoté reste accepté).
   // Posée APRÈS la création de l'onglet parents, sinon la plage n'existe pas encore.
@@ -190,7 +191,7 @@ function migrerDonnees(): string {
   // Parents : ceux du pilote, puis les bénévoles de l'ancien classeur qui n'y sont pas encore.
   // Les infos du recensement (famille, téléphone, souhaits…) viennent de l'onglet Bénévoles.
   const parents: Record<string, unknown>[] = source('app_parents').filter((l) => l.id && l.nom).map((l) => ({
-    id: normaliserId_(l.id), nom: l.nom, email: normaliserEmail_(l.email), actif: estVrai_(l.actif), benevole_valide: estVrai_(l.benevole_valide),
+    id: normaliserId_(l.id), nom: l.nom, email: normaliserEmail_(l.email), telephone: normaliserTelephone_(l.telephone) || l.telephone || '', actif: estVrai_(l.actif), benevole_valide: estVrai_(l.benevole_valide),
   }));
   const deja = parents.length;
   const parNom: Record<string, Record<string, unknown>> = {};
@@ -200,8 +201,9 @@ function migrerDonnees(): string {
     const nom = b.nom_affiche;
     if (!nom) continue;
     const colEmail = Object.keys(b).find((k) => k.indexOf('mail') !== -1);
+    const tel = normaliserTelephone_(b.telephone) || b.telephone || '';
     const recensement = {
-      famille: b.famille || '', prenom: b.prenom || '', telephone: b.telephone || '',
+      famille: b.famille || '', prenom: b.prenom || '', ...(tel ? { telephone: tel } : {}),
       missions_souhaitees: b.missions_souhaitees || '', disponibilites: b.disponibilites || '',
       competences: b.competences || '', frequence: b.frequence || '', remarques: b.remarques || '',
     };
@@ -209,13 +211,14 @@ function migrerDonnees(): string {
     if (existant) { Object.assign(existant, recensement); continue; }
     const p: Record<string, unknown> = {
       id: 'P' + String(numero++).padStart(3, '0'), nom,
-      email: colEmail ? normaliserEmail_(b[colEmail].split(/[;,\s]+/)[0]) : '',
+      email: colEmail ? normaliserEmail_(b[colEmail].split(/[;,\s]+/)[0]) : '', telephone: tel,
       // Comme aujourd'hui : tout bénévole recensé peut s'inscrire. Le bureau décoche ensuite au cas par cas.
       actif: true, benevole_valide: true, ...recensement,
     };
     parNom[clePersonne_(nom)] = p;
     parents.push(p);
   }
+  formaterColonne_(cible.getSheetByName(ONGLETS.parents)!, ONGLETS.parents, 'telephone', '@');
   remplacer_(cible, ONGLETS.parents, parents);
   bilan.push(`parents : ${parents.length} (${deja} du pilote, ${parents.length - deja} ajoutés depuis Bénévoles)`);
 

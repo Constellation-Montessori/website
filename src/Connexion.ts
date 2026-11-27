@@ -1,25 +1,27 @@
 /**
- * Connexion par e-mail : un code à 6 chiffres, puis un jeton signé gardé sur le téléphone.
+ * Connexion par SMS : un code à 6 chiffres, puis un JWT signé gardé sur l'appareil.
  *
- * 1. Le parent tape son adresse e-mail (demanderCodeConnexion).
- *    Si l'adresse est connue, le script envoie un code à 6 chiffres, valable 10 minutes.
- *    La réponse est la même que l'adresse soit connue ou non : on ne peut pas tester qui est à l'école.
- * 2. Le parent tape le code (validerCodeConnexion). S'il est bon, le script renvoie un JETON :
- *    l'adresse e-mail + une date d'expiration, signés avec un secret que seul le script connaît.
- *    Le jeton est gardé sur le téléphone ; rien n'est enregistré côté serveur.
- * 3. À chaque appel, la page renvoie le jeton. Le script vérifie la signature et la date, puis
- *    retrouve QUI est derrière cette adresse. Le nom ne vient donc jamais de la page.
- *    Le jeton est renouvelé à chaque ouverture de la page : on reste connecté tant qu'on revient
+ * 1. Le parent tape son numéro (demanderCodeConnexion).
+ *    Si le numéro est celui d'un parent actif, le script envoie un code à 6 chiffres par SMS (Brevo), valable 10 minutes.
+ *    La réponse est la même que le numéro soit connu ou non : on ne peut pas tester qui est à l'école.
+ *    Un classeur ou un onglet introuvable lève quand même une erreur.
+ * 2. Le parent tape le code (validerCodeConnexion). S'il est bon, le script renvoie un JWT :
+ *    le numéro + une date d'expiration, signés en HS256 avec un secret que seul le script connaît.
+ *    Le JWT est gardé sur l'appareil ; rien n'est enregistré côté serveur.
+ * 3. À chaque appel, la page renvoie le JWT. Le script vérifie la signature et la date, puis
+ *    retrouve QUI est derrière ce numéro. Le nom ne vient donc jamais de la page.
+ *    Le JWT est renouvelé à chaque ouverture de la page : on reste connecté tant qu'on revient
  *    au moins tous les 60 jours.
  *
- * Qui peut se connecter : les parents de l'onglet app_parents dont la case « actif » est cochée
- * (voir Parents.ts). Une même adresse peut servir à deux parents (un couple) : la page demande
- * alors qui est là. Décocher « actif » coupe l'accès en 10 minutes au plus (cache).
+ * Qui peut se connecter : les parents de l'onglet parents dont la case « actif » est cochée
+ * (voir Parents.ts). Un numéro égale un parent. Décocher « actif » coupe l'accès en 10 minutes au plus (cache).
  *
- * Propriétés du script utilisées (créées automatiquement si besoin) :
- *  - SECRET_JETON      : secret de signature. Ne jamais le partager.
- *  - GENERATION_JETONS : numéro qui figure dans chaque jeton. La fonction deconnecterTout
- *                        l'augmente : tous les téléphones doivent alors se reconnecter.
+ * Propriétés du script :
+ *  - SECRET_JETON      : secret de signature (créé tout seul). Ne jamais le partager.
+ *  - GENERATION_JETONS : numéro qui figure dans chaque JWT. La fonction deconnecterTout
+ *                        l'augmente : tous les appareils doivent alors se reconnecter.
+ *  - CLE_API_BREVO     : clé API Brevo, à créer à la main. Sans elle, aucun SMS ne part.
+ *  - EXPEDITEUR_SMS    : nom affiché sur le SMS (11 caractères, lettres et chiffres). Défaut : Petons.
  */
 
 /** Message renvoyé quand il faut se (re)connecter : la page le reconnaît et affiche l'écran de connexion. */
@@ -30,53 +32,44 @@ const CONNEXION = {
   essaisMax: 5,
   envoisParHeure: 3,
   dureeJetonJours: 60,
-  expediteur: 'Les Petons dans l’Herbe',
 } as const;
 
 // ---------------------------------------------------------------------------
 // Fonctions appelées depuis le navigateur
 // ---------------------------------------------------------------------------
 
-/** Étape 1 : envoie un code si l'adresse est connue. Réponse identique dans tous les cas. */
-function demanderCodeConnexion(emailSaisi: string): boolean {
-  const email = normaliserEmail_(emailSaisi);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Cette adresse e-mail ne semble pas complète.');
+/** Étape 1 : envoie un code si le numéro est connu. Réponse identique dans tous les cas. */
+function demanderCodeConnexion(telephoneSaisi: string): boolean {
+  const telephone = normaliserTelephone_(telephoneSaisi);
+  if (!telephone) throw new Error('Ce numéro ne semble pas complet. Ajoutez l’indicatif, par exemple +33.');
 
-  // Pas plus de 3 envois par adresse et par heure, connue ou non.
+  // Pas plus de 3 envois par numéro et par heure, connu ou non.
   const cache = CacheService.getScriptCache();
-  const cleEnvois = `envois|${empreinte_(email)}`;
+  const cleEnvois = `envois|${empreinte_(telephone)}`;
   const envois = Number(cache.get(cleEnvois) || 0);
-  if (envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés pour cette adresse. Réessayez dans une heure.');
+  if (envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
   cache.put(cleEnvois, String(envois + 1), 3600);
 
-  // Quota d'e-mails de Google épuisé : vérifié AVANT de regarder l'adresse, pour répondre pareil à tout le monde.
-  if (MailApp.getRemainingDailyQuota() < 1) {
-    throw new Error('Trop de codes envoyés aujourd’hui. Réessayez demain, ou contactez le bureau.');
-  }
-  if (!parentsDeLEmail_(email).length) return true; // adresse inconnue ou inactive : on ne dit rien
+  // Réglage Brevo vérifié AVANT de regarder le numéro, pour répondre pareil à tout le monde.
+  const sms = reglageSms_();
 
   const code = nouveauCode_();
   const expire = Date.now() + CONNEXION.dureeCodeMinutes * 60 * 1000;
-  cache.put(`code|${empreinte_(email)}`, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
-  MailApp.sendEmail({
-    to: email,
-    name: CONNEXION.expediteur,
-    subject: `${code} : votre code pour l’Espace parents`,
-    body:
-      `Bonjour,\n\nVoici votre code pour l’Espace parents des Petons dans l’Herbe : ${code}\n\n` +
-      `Il est valable ${CONNEXION.dureeCodeMinutes} minutes. Ensuite, votre téléphone restera connecté.\n\n` +
-      'Si vous n’avez rien demandé, ignorez simplement ce message.',
-  });
+  const cle = `code|${empreinte_(telephone)}`;
+  // Numéro inconnu : le code est rangé mais jamais envoyé, pour que les essais répondent pareil.
+  // La lecture ouvre le classeur et l'onglet : ceux-là lèvent s'ils manquent.
+  cache.put(cle, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
+  if (parentDuTelephone_(telephone) && !envoyerSms_(telephone, code, sms)) cache.remove(cle);
   return true;
 }
 
-/** Étape 2 : vérifie le code et renvoie le jeton à garder sur le téléphone. */
-function validerCodeConnexion(emailSaisi: string, codeSaisi: string): { jeton: string } {
-  const email = normaliserEmail_(emailSaisi);
+/** Étape 2 : vérifie le code et renvoie le JWT à garder sur l'appareil. */
+function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeton: string } {
+  const telephone = normaliserTelephone_(telephoneSaisi);
   const cache = CacheService.getScriptCache();
-  const cle = `code|${empreinte_(email)}`;
+  const cle = `code|${empreinte_(telephone)}`;
   const garde = cache.get(cle);
-  if (!garde) throw new Error('Ce code a expiré ou n’existe pas. Demandez-en un nouveau.');
+  if (!garde) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
   const attente = JSON.parse(garde) as { code: string; essais: number; expire: number };
 
   if (!egaux_(String(codeSaisi || '').replace(/\D/g, ''), attente.code)) {
@@ -87,12 +80,12 @@ function validerCodeConnexion(emailSaisi: string, codeSaisi: string): { jeton: s
     }
     const reste = Math.max(1, Math.floor((attente.expire - Date.now()) / 1000));
     cache.put(cle, JSON.stringify(attente), reste);
-    throw new Error('Ce code n’est pas le bon. Vérifiez-le et réessayez.');
+    throw new Error('Ce code n’est pas le bon, ou il a expiré.');
   }
 
   cache.remove(cle); // un code ne sert qu'une fois
-  if (!parentsDeLEmail_(email).length) throw new Error('Cette adresse n’a plus accès à l’Espace parents. Contactez le bureau.');
-  return { jeton: signerJeton_(email) };
+  if (!parentDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
+  return { jeton: signerJeton_(telephone) };
 }
 
 // ---------------------------------------------------------------------------
@@ -100,38 +93,35 @@ function validerCodeConnexion(emailSaisi: string, codeSaisi: string): { jeton: s
 // ---------------------------------------------------------------------------
 
 interface Identite {
-  email: string;
-  personnes: Personne[]; // les personnes liées à cette adresse (souvent une seule)
-  moi: Personne | null; // celle qui est là, si on le sait
+  telephone: string;
+  moi: Personne;
 }
 
 /**
- * Vérifie le jeton et retrouve les parents liés à l'adresse, avec leurs droits :
- *  - bénévole (missions) : case « benevole_valide » cochée dans app_parents ;
- *  - parent (périscolaire) : son id figure dans la colonne « parents » d'un enfant actif de app_enfants.
- * « nom » ne sert qu'à choisir parmi eux (adresse partagée par un couple) : on ne peut pas
- * se faire passer pour quelqu'un d'autre.
+ * Vérifie le JWT et retrouve le parent lié au numéro, avec ses droits :
+ *  - bénévole (missions) : case « benevole_valide » cochée dans l'onglet parents ;
+ *  - parent (périscolaire) : son id figure dans la colonne « parents » d'un enfant actif.
+ * Un numéro égale un parent (le nom envoyé par la page est ignoré).
  */
-function identifier_(jeton: string, nom: string): Identite {
-  const email = verifierJeton_(jeton);
-  const parents = parentsDeLEmail_(email);
-  if (!parents.length) throw new Error(ERREUR_CONNEXION); // adresse retirée ou désactivée depuis
+function identifier_(jeton: string, _nom: string): Identite {
+  const telephone = verifierJeton_(jeton);
+  const p = parentDuTelephone_(telephone);
+  if (!p) throw new Error(ERREUR_CONNEXION); // numéro retiré ou désactivé depuis
   const enfants = lireEnfants_().filter((e) => e.actif);
-  const personnes: Personne[] = parents.map((p) => ({
-    id: p.id,
-    nom: p.nom,
-    benevole: p.benevoleValide,
-    parent: enfants.some((e) => e.parents.indexOf(p.id) !== -1),
-  }));
-  const moi = personnes.length === 1 ? personnes[0] : personnes.find((p) => p.nom === nom) || null;
-  return { email, personnes, moi };
+  return {
+    telephone,
+    moi: {
+      id: p.id,
+      nom: p.nom,
+      benevole: p.benevoleValide,
+      parent: enfants.some((e) => e.parents.indexOf(p.id) !== -1),
+    },
+  };
 }
 
-/** Comme identifier_, mais il faut savoir qui est là (pour toute action qui écrit). */
+/** Comme identifier_, pour toute action qui écrit. */
 function personneConnectee_(jeton: string, nom: string): Personne {
-  const id = identifier_(jeton, nom);
-  if (!id.moi) throw new Error('Choisissez d’abord votre nom.');
-  return id.moi;
+  return identifier_(jeton, nom).moi;
 }
 
 /** Pour les missions : il faut en plus que la case « benevole_valide » soit cochée. */
@@ -142,35 +132,39 @@ function benevoleConnecte_(jeton: string, nom: string): Personne {
 }
 
 // ---------------------------------------------------------------------------
-// Jeton signé : base64(données).base64(signature HMAC-SHA256)
+// JWT signé HS256 : base64url(en-tête).base64url(charge).base64url(signature)
 // ---------------------------------------------------------------------------
 
-function signerJeton_(email: string): string {
-  const donnees = {
-    e: email,
+function signerJeton_(telephone: string): string {
+  const entete = base64Url_(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const corps = base64Url_(JSON.stringify({
+    sub: telephone,
     g: generationJetons_(),
-    x: Date.now() + CONNEXION.dureeJetonJours * 24 * 3600 * 1000,
-  };
-  const partie = Utilities.base64EncodeWebSafe(JSON.stringify(donnees), Utilities.Charset.UTF_8);
-  return `${partie}.${signature_(partie)}`;
+    exp: Math.floor(Date.now() / 1000) + CONNEXION.dureeJetonJours * 24 * 3600,
+  }));
+  return `${entete}.${corps}.${signature_(`${entete}.${corps}`)}`;
 }
 
-/** Renvoie l'adresse e-mail du jeton, ou lève ERREUR_CONNEXION s'il est faux, expiré ou d'une ancienne génération. */
+/** Renvoie le numéro du JWT, ou lève ERREUR_CONNEXION s'il est faux, expiré ou d'une ancienne génération. */
 function verifierJeton_(jeton: string): string {
-  const [partie, sig] = String(jeton || '').split('.');
-  if (!partie || !sig || !egaux_(sig, signature_(partie))) throw new Error(ERREUR_CONNEXION);
-  let donnees: { e: string; g: string; x: number };
+  const morceaux = String(jeton || '').split('.');
+  const [entete, corps, sig] = morceaux;
+  if (morceaux.length !== 3 || !entete || !corps || !sig || !egaux_(sig, signature_(`${entete}.${corps}`))) {
+    throw new Error(ERREUR_CONNEXION);
+  }
+  let donnees: { sub: string; g: string; exp: number };
   try {
-    donnees = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partie, Utilities.Charset.UTF_8)).getDataAsString('UTF-8'));
+    const pad = '='.repeat((4 - (corps.length % 4)) % 4);
+    donnees = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(corps + pad, Utilities.Charset.UTF_8)).getDataAsString('UTF-8'));
   } catch (e) {
     throw new Error(ERREUR_CONNEXION);
   }
-  if (!donnees.e || donnees.x < Date.now() || donnees.g !== generationJetons_()) throw new Error(ERREUR_CONNEXION);
-  return donnees.e;
+  if (!donnees.sub || !(donnees.exp > Date.now() / 1000) || donnees.g !== generationJetons_()) throw new Error(ERREUR_CONNEXION);
+  return donnees.sub;
 }
 
 function signature_(texte: string): string {
-  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(texte, secretJeton_(), Utilities.Charset.UTF_8));
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(texte, secretJeton_(), Utilities.Charset.UTF_8)).replace(/=+$/, '');
 }
 
 /** Le secret est créé tout seul au premier usage, sous verrou (deux premiers appels simultanés). */
@@ -192,6 +186,44 @@ function generationJetons_(): string {
 }
 
 // ---------------------------------------------------------------------------
+// SMS Brevo
+// ---------------------------------------------------------------------------
+
+/** Clé API et nom d'expéditeur (11 lettres ou chiffres, limite Brevo). */
+function reglageSms_(): { cle: string; expediteur: string } {
+  const props = PropertiesService.getScriptProperties();
+  const cle = (props.getProperty('CLE_API_BREVO') || '').trim();
+  const expediteur = (props.getProperty('EXPEDITEUR_SMS') || 'Petons').trim();
+  if (!cle || !/^[A-Za-z0-9]{1,11}$/.test(expediteur)) throw new Error('L’envoi de codes est momentanément indisponible.');
+  return { cle, expediteur };
+}
+
+/** Envoie le code. false si Brevo refuse : l'appelant retire alors le code du cache et répond quand même oui. */
+function envoyerSms_(telephone: string, code: string, sms: { cle: string; expediteur: string }): boolean {
+  try {
+    const reponse = UrlFetchApp.fetch('https://api.brevo.com/v3/transactionalSMS/sms', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'api-key': sms.cle, accept: 'application/json' },
+      payload: JSON.stringify({
+        type: 'transactional',
+        unicodeEnabled: false,
+        sender: sms.expediteur,
+        recipient: telephone.replace(/^\+/, ''),
+        content: `Votre code Espace parents : ${code}. Valable ${CONNEXION.dureeCodeMinutes} minutes.`,
+      }),
+      muteHttpExceptions: true,
+    });
+    const statut = reponse.getResponseCode();
+    if (statut >= 200 && statut < 300) return true;
+    console.error(`Envoi SMS refusé (HTTP ${statut}).`);
+  } catch (e) {
+    console.error('Envoi SMS impossible.');
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // Petits utilitaires
 // ---------------------------------------------------------------------------
 
@@ -199,7 +231,26 @@ function normaliserEmail_(email: string): string {
   return String(email || '').trim().toLowerCase();
 }
 
-/** Empreinte de l'adresse pour les clés du cache (on n'y range pas l'adresse en clair). */
+/**
+ * Numéro en E.164 (+ et 8 à 15 chiffres), ou chaîne vide si la saisie est illisible.
+ * 06…, +33…, 0033… et « +33 (0)6… » deviennent +33….
+ * Un 06 collé dans une cellule nombre perd son 0 : 685604825, ou « 685 604 825 »
+ * avec les espaces de milliers du tableur. Ces 9 chiffres commençant par 6 ou 7
+ * sont un mobile français.
+ */
+function normaliserTelephone_(saisi: string): string {
+  const brut = String(saisi || '').trim();
+  if (!brut || /e\s*[+-]/i.test(brut)) return '';
+  let tel = brut.replace(/[.,]0+$/, '').replace(/\D/g, '');
+  if (tel.startsWith('00')) tel = tel.slice(2);
+  // « +33 (0)6… » : le 0 national ne fait pas partie du numéro international.
+  if (/^330\d{9}$/.test(tel)) tel = `33${tel.slice(3)}`;
+  else if (/^0\d{9}$/.test(tel)) tel = `33${tel.slice(1)}`;
+  else if (/^[67]\d{8}$/.test(tel)) tel = `33${tel}`;
+  return /^[1-9]\d{7,14}$/.test(tel) ? `+${tel}` : '';
+}
+
+/** Empreinte du numéro pour les clés du cache (on n'y range pas le numéro en clair). */
 function empreinte_(texte: string): string {
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texte, Utilities.Charset.UTF_8));
 }
@@ -216,4 +267,9 @@ function egaux_(a: string, b: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+/** base64url sans le « = » final, comme l'attend un JWT. */
+function base64Url_(texte: string): string {
+  return Utilities.base64EncodeWebSafe(texte, Utilities.Charset.UTF_8).replace(/=+$/, '');
 }
