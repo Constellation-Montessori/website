@@ -122,9 +122,11 @@
     .message { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: var(--vert-pale); }
     .message.erreur { background: #fbeae7; color: var(--rouge); }
     .vide { color: var(--gris); text-align: center; padding: 24px 0; }
-    .code { display: flex; gap: 8px; }
-    .code input { flex: 1; min-width: 0; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
-                  border: 1px solid var(--bord); background: var(--carte); color: inherit; }
+    /* Écran de connexion */
+    .champ { width: 100%; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
+             border: 1px solid var(--bord); background: var(--carte); color: inherit; }
+    .champ:focus { outline: 2px solid var(--encre); outline-offset: 1px; }
+    .code-chiffres { font-size: 1.5rem; letter-spacing: .4em; text-align: center; font-weight: 700; }
     .lien { background: none; border: none; color: var(--gris); text-decoration: underline;
             font-family: inherit; font-size: .85rem; padding: 0; margin-top: 32px; }
     /* Deux écrans : 1. qui êtes-vous ? 2. les missions. */
@@ -184,14 +186,21 @@
   <img class="logo" src="{{LOGO}}" alt="Les Petons dans l’Herbe" width="68" height="68">
   <h1>Espace parents</h1>
 
-  <form id="ecran-code" hidden>
-    <label for="code">Code de l’école</label>
-    <div class="code">
-      <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      <button class="action" type="submit">Entrer</button>
-    </div>
-    <p class="aide">Le code a été communiqué aux familles (Slack, e-mail). Il ne sera demandé qu’une fois sur ce téléphone.</p>
-  </form>
+  <section id="ecran-connexion" hidden>
+    <form id="form-email">
+      <label for="email">Votre adresse e-mail</label>
+      <input class="champ" id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>
+      <p class="aide">Celle que vous avez donnée à l’école. Vous allez recevoir un code à 6 chiffres. Ensuite, ce téléphone restera connecté.</p>
+      <button class="action continuer" id="bouton-email" type="submit">Recevoir un code</button>
+    </form>
+    <form id="form-code" hidden>
+      <label for="code-recu">Code reçu par e-mail</label>
+      <input class="champ code-chiffres" id="code-recu" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required>
+      <p class="aide" id="code-envoye-a"></p>
+      <button class="action continuer" id="bouton-code" type="submit">Valider</button>
+      <button class="lien" id="changer-email" type="button">Pas reçu ? Changer d’adresse ou redemander un code</button>
+    </form>
+  </section>
 
   <div id="app" hidden>
   <div id="message" role="status" aria-live="polite"></div>
@@ -205,13 +214,13 @@
     <button class="bouton-aide" id="bouton-aide" type="button" aria-label="Aide sur le choix du nom"
             aria-expanded="false" aria-controls="bulle-aide">?</button>
     <div class="bulle" id="bulle-aide" role="tooltip" hidden>
-      <p>Choisissez votre nom pour pouvoir vous inscrire. Il sera mémorisé sur ce téléphone.</p>
-      <p>Vous n’êtes pas dans la liste ? Pour les missions, remplissez d’abord le formulaire de recensement des bénévoles. Pour le périscolaire, contactez le bureau.</p>
+      <p>Plusieurs personnes utilisent cette adresse e-mail. Choisissez qui vous êtes : ce sera mémorisé sur ce téléphone.</p>
+      <p>Il manque un nom ? Contactez le bureau.</p>
     </div>
   </div>
   <ul class="liste-noms" id="liste-noms" role="listbox" aria-label="Personnes"><li class="aucun">Chargement…</li></ul>
   <button class="action continuer" id="continuer" type="button">Continuer</button>
-  <button class="lien" id="oublier" type="button">Changer de code école</button>
+  <button class="lien" id="oublier" type="button">Se déconnecter</button>
   </section>
 
   <section id="page-missions" hidden>
@@ -289,9 +298,10 @@
 
 <script>
   const CLE_NOM = 'petons.benevole';
-  const CLE_CODE = 'petons.code';
-  const ERREUR_CODE = 'CODE_INCORRECT'; // même valeur que dans Code.ts
-  let code = '';
+  const CLE_JETON = 'petons.jeton';
+  const CLE_EMAIL = 'petons.email';
+  const ERREUR_CONNEXION = 'CONNEXION_REQUISE'; // même valeur que dans Connexion.ts
+  let jeton = '';
   let missions = [];
   const CLE_TYPES_EXCLUS = 'petons.typesExclus';
   const CLE_MANQUANTES = 'petons.manquantes';
@@ -532,7 +542,7 @@
     const trouves = nomsTrouves();
     liste.innerHTML = '';
     if (!trouves.length) {
-      liste.innerHTML = '<li class="aucun">Aucun nom trouvé. Vérifiez l’orthographe, ou remplissez d’abord le formulaire de recensement des bénévoles.</li>';
+      liste.innerHTML = '<li class="aucun">Aucun nom trouvé. Vérifiez l’orthographe, ou contactez le bureau.</li>';
       return;
     }
     for (const n of trouves) {
@@ -558,24 +568,78 @@
 
   function effacer(cle) { try { localStorage.removeItem(cle); } catch (e) {} }
 
-  /** Appelle le serveur en ajoutant le code école. Code refusé : on revient à l'écran du code. */
-  function appeler(fonction, ...args) {
+  /** Appel brut au serveur, sans jeton (écran de connexion). */
+  function appelerServeur(fonction, ...args) {
     return new Promise((ok, ko) => {
-      google.script.run.withSuccessHandler(ok).withFailureHandler((e) => {
-        if (String(e && e.message).indexOf(ERREUR_CODE) !== -1) {
-          demanderCode();
-          ko(new Error('Ce code n’est pas le bon. Vérifiez-le, ou demandez-le au bureau.'));
-        } else ko(e);
-      })[fonction](code, ...args);
+      google.script.run.withSuccessHandler(ok).withFailureHandler(ko)[fonction](...args);
     });
   }
 
-  function demanderCode(erreur) {
-    code = ''; effacer(CLE_CODE); effacer('petons.instantane');
-    $('app').hidden = true; $('ecran-code').hidden = false;
+  /** Appelle le serveur en ajoutant le jeton de connexion. Jeton refusé (expiré, adresse retirée) : écran de connexion. */
+  function appeler(fonction, ...args) {
+    return appelerServeur(fonction, jeton, ...args).catch((e) => {
+      if (String(e && e.message).indexOf(ERREUR_CONNEXION) !== -1) {
+        seDeconnecter('Votre connexion a expiré. Reconnectez-vous avec votre adresse e-mail.');
+        throw new Error('Connexion expirée.');
+      }
+      throw e;
+    });
+  }
+
+  /** Oublie tout ce qui est gardé sur ce téléphone (sauf l'adresse e-mail, pour la pré-remplir) et revient à l'écran de connexion. */
+  function seDeconnecter(erreur) {
+    jeton = ''; effacer(CLE_JETON); effacer(CLE_NOM); effacer(CLE_INSTANTANE);
+    nomChoisi = ''; personnes = []; missions = []; peri = null; periEnfant = '';
+    afficherConnexion(erreur);
+  }
+
+  /** Écran de connexion, étape 1 (adresse e-mail). */
+  function afficherConnexion(erreur) {
+    $('app').hidden = true; $('ecran-connexion').hidden = false;
+    $('form-email').hidden = false; $('form-code').hidden = true;
+    $('ecran-connexion').after($('message'));
     afficherMessage(erreur || '', !!erreur);
-    $('ecran-code').after($('message'));
-    $('code').focus();
+    $('email').value = lire(CLE_EMAIL) || '';
+    $('email').focus();
+  }
+
+  async function envoyerEmail(e) {
+    e.preventDefault();
+    const email = $('email').value.trim();
+    if (!email) return;
+    const bouton = $('bouton-email');
+    bouton.disabled = true; bouton.textContent = 'Envoi…';
+    afficherMessage('');
+    try {
+      await appelerServeur('demanderCodeConnexion', email);
+      ecrire(CLE_EMAIL, email);
+      $('form-email').hidden = true; $('form-code').hidden = false;
+      $('code-envoye-a').textContent = 'Si cette adresse est connue de l’école, un code vient d’y être envoyé (' + email +
+        '). Pensez à regarder dans les indésirables. Il est valable 10 minutes.';
+      $('code-recu').value = '';
+      $('code-recu').focus();
+    } catch (err) { afficherMessage(err.message || 'Une erreur est survenue.', true); }
+    bouton.disabled = false; bouton.textContent = 'Recevoir un code';
+  }
+
+  async function validerCode(e) {
+    if (e) e.preventDefault();
+    const code = $('code-recu').value.replace(/\D/g, '');
+    if (code.length !== 6) { afficherMessage('Le code fait 6 chiffres.', true); return; }
+    const bouton = $('bouton-code');
+    if (bouton.disabled) return;
+    bouton.disabled = true; bouton.textContent = 'Vérification…';
+    afficherMessage('');
+    try {
+      const res = await appelerServeur('validerCodeConnexion', lire(CLE_EMAIL) || $('email').value, code);
+      jeton = res.jeton;
+      ecrire(CLE_JETON, jeton);
+      demarrer();
+    } catch (err) {
+      afficherMessage(err.message || 'Une erreur est survenue.', true);
+      $('code-recu').select();
+    }
+    bouton.disabled = false; bouton.textContent = 'Valider';
   }
 
   // Même règle que côté serveur : « Lise MAROT (16h15-17h15) » compte pour « Lise MAROT ».
@@ -764,7 +828,7 @@
   async function agir(action, m, bouton) {
     bouton.disabled = true; bouton.textContent = '…'; afficherMessage('');
     try {
-      const maj = await appeler(action, m.cle, nom());
+      const maj = await appeler(action, nom(), m.cle);
       missions = missions.map((x) => (x.cle === maj.cle ? maj : x));
       const c = { cle: maj.cle, texte: action === 'inscrire' ? 'Inscrit·e ✓' : 'Retiré·e ✓' };
       confirmation = c;
@@ -778,7 +842,7 @@
   }
 
   async function charger() {
-    try { missions = await appeler('getMissions'); rendreFiltres(); rendre(); }
+    try { missions = await appeler('getMissions', nom()); rendreFiltres(); rendre(); }
     catch (e) { afficherMessage(e.message, true); $('liste').innerHTML = ''; }
   }
 
@@ -791,6 +855,11 @@
     $('page-missions').hidden = page !== 'missions';
     if (page === 'missions') {
       $('bonjour-nom').textContent = nom();
+      // Plusieurs personnes derrière l'adresse : on peut changer de personne ; sinon, on se déconnecte.
+      $('changer-nom').textContent = personnes.length > 1 ? 'Ce n’est pas moi' : 'Se déconnecter';
+      if (!moi().benevole && !moi().parent) {
+        afficherMessage('Votre adresse est bien reconnue, mais aucune mission ni aucun enfant n’y est encore rattaché. Contactez le bureau.', true);
+      }
       rendre();
       // Missions pas encore chargées (ex. : la personne précédente n'était pas bénévole) : on les demande.
       if (moi().benevole && !missions.length) charger();
@@ -822,11 +891,11 @@
   }
 
   async function demarrer() {
-    $('ecran-code').hidden = true; $('app').hidden = false;
+    $('ecran-connexion').hidden = true; $('app').hidden = false;
     $('page-nom').before($('message'));
     afficherMessage('');
     $('page-nom').hidden = true; $('page-missions').hidden = true;
-    const memo = lire(CLE_NOM) || '';
+    let memo = lire(CLE_NOM) || '';
 
     // 1. Affichage immédiat avec l'instantané, s'il correspond au nom mémorisé.
     const inst = lireInstantane();
@@ -844,10 +913,14 @@
     try {
       const frais = await appeler('chargerTout', memo);
       dernierChargement = Date.now();
+      garderJeton(frais.jeton);
       personnes = frais.personnes;
       missions = frais.missions;
+      // Une seule personne derrière cette adresse : pas besoin de demander qui est là.
+      if (personnes.length === 1) memo = personnes[0].nom;
       if (memo && personnes.some((p) => p.nom === memo)) {
-        if (!dejaAffiche) { choisirNom(memo); afficherPage('missions', frais.peri); }
+        ecrire(CLE_NOM, memo);
+        if (!dejaAffiche || nom() !== memo) { choisirNom(memo); afficherPage('missions', frais.peri); }
         else if (periEnvois === 0 && (!peri || !frais.peri || peri.lundi === frais.peri.lundi)) appliquerPeri(frais.peri);
         rendreFiltres();
         rendre();
@@ -869,7 +942,7 @@
     ecrire(CLE_MANQUANTES, seulementManquantes ? '1' : '0');
     rendreFiltres(); rendre();
   };
-  $('oublier').onclick = () => demanderCode();
+  $('oublier').onclick = () => seDeconnecter();
   $('continuer').onclick = () => {
     if (!nom()) { afficherMessage('Choisissez d’abord votre nom dans la liste.', true); $('recherche-nom').focus(); return; }
     ecrire(CLE_NOM, nom());
@@ -889,9 +962,10 @@
     const trouves = nomsTrouves();
     if (trouves.length === 1) choisirNom(trouves[0]);
   };
-  // « Ce n'est pas moi » : on oublie le nom (et les données de cette personne gardées sur le téléphone),
-  // puis on revient à la liste complète avec la recherche vide.
+  // « Ce n'est pas moi » : plusieurs personnes derrière l'adresse → on revient au choix du nom ;
+  // une seule → on se déconnecte (quelqu'un d'autre veut se connecter avec son adresse).
   $('changer-nom').onclick = () => {
+    if (personnes.length < 2) { seDeconnecter(); return; }
     nomChoisi = '';
     effacer(CLE_NOM);
     effacer(CLE_INSTANTANE);
@@ -940,14 +1014,21 @@
     ecrire(CLE_MANQUANTES, '1');
     changerFiltres();
   };
-  $('ecran-code').onsubmit = (e) => {
-    e.preventDefault();
-    code = $('code').value.trim();
-    if (!code) return;
-    ecrire(CLE_CODE, code);
-    demarrer();
-  };
-  code = lire(CLE_CODE) || '';
+  $('form-email').onsubmit = envoyerEmail;
+  $('form-code').onsubmit = validerCode;
+  // Les 6 chiffres tapés (ou collés depuis l'e-mail) : on valide tout de suite.
+  $('code-recu').oninput = () => { if ($('code-recu').value.replace(/\D/g, '').length === 6) validerCode(); };
+  $('changer-email').onclick = () => afficherConnexion();
+
+  /** Le serveur renvoie un jeton renouvelé à chaque chargement : on reste connecté tant qu'on revient. */
+  function garderJeton(nouveau) {
+    if (!nouveau) return;
+    jeton = nouveau;
+    ecrire(CLE_JETON, jeton);
+  }
+
+  effacer('petons.code'); // ancien code école, plus utilisé
+  jeton = lire(CLE_JETON) || '';
   // ----- Mise à jour automatique -----
   // La page peut rester ouverte longtemps sur un téléphone (en arrière-plan, par exemple).
   // Quand on y revient, et toutes les 2 minutes tant qu'elle est affichée, on relit le classeur :
@@ -964,6 +1045,7 @@
     try {
       const frais = await appeler('chargerTout', nom());
       dernierChargement = Date.now();
+      garderJeton(frais.jeton);
       personnes = frais.personnes;
       if (moi().benevole) missions = frais.missions;
       if (periEnvois === 0 && moi().parent) {
@@ -981,7 +1063,7 @@
   window.addEventListener('focus', rafraichir);
   setInterval(rafraichir, 2 * 60 * 1000);
 
-  if (code) demarrer(); else demanderCode();
+  if (jeton) demarrer(); else afficherConnexion();
 </script>
 </body>
 </html>

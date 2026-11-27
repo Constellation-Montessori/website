@@ -1,15 +1,17 @@
 /**
  * Installation des onglets du périscolaire dans un classeur.
  *
- * Deux fonctions, à lancer à la main depuis l'éditeur Apps Script
+ * Fonctions à lancer à la main depuis l'éditeur Apps Script
  * (choisir la fonction dans la liste en haut, puis « Exécuter ») :
  *
  *  - installerPeriscolaire     → pour le VRAI classeur : crée les onglets vides,
  *                                avec leurs en-têtes et les 3 créneaux par défaut.
  *  - installerDemoPeriscolaire → pour un classeur de TEST : même chose, avec en plus
  *                                des enfants fictifs, des inscriptions et les vacances de Noël.
+ *  - installerConnexion, puis importerParents (Parents.ts) → l'onglet app_parents ;
+ *    verifierParents pour repérer les incohérences ; deconnecterTout en cas de besoin.
  *
- * Dans les deux cas :
+ * Pour les installations :
  *  - seuls les onglets absents sont créés : relancer ne casse rien, aucune donnée n'est écrasée ;
  *  - le classeur visé est celui de la propriété de script SHEET_ID ;
  *  - la fonction refuse de tourner si elle est appelée depuis la page web.
@@ -45,15 +47,23 @@ function installerPeriscolaire(): string {
   return bilanInstallation_(ss, crees, 'Remplissez maintenant app_enfants (un enfant par ligne) et app_fermetures (vacances).');
 }
 
-/** Classeur de test : structure + enfants fictifs rattachés aux premiers noms de l'onglet Bénévoles. */
+/**
+ * Classeur de test : structure + enfants fictifs rattachés aux premiers parents de app_parents.
+ * Lancer d'abord importerParents. Ajoute aussi un parent fictif non bénévole (P900).
+ */
 function installerDemoPeriscolaire(): string {
   verifierLanceDepuisEditeur_();
   const ss = classeur_();
   const crees: string[] = [];
-  const parents = listeBenevoles_().slice(0, 6);
-  if (parents.length < 3) throw new Error('Il faut au moins 3 noms dans l’onglet Bénévoles pour rattacher les enfants fictifs.');
+  const presents = lireParentsSansCache_().filter((p) => p.actif);
+  if (presents.length < 3) throw new Error('Il faut au moins 3 parents actifs dans app_parents : lancez d’abord importerParents.');
+  const parents = presents.slice(0, 6).map((p) => p.id);
+  if (!presents.some((p) => p.id === 'P900')) {
+    ajouterLignesParents_(ss.getSheetByName(ONGLET_PARENTS)!, [{ id: 'P900', nom: 'Parent DÉMO', email: 'parent.demo@example.invalid', actif: true, benevoleValide: false }]);
+    viderClesCache_(['parents']);
+  }
 
-  // 1. Enfants fictifs, rattachés à un ou deux parents (noms de l'onglet Bénévoles).
+  // 1. Enfants fictifs, rattachés à un ou deux parents (ids de app_parents).
   const enfants = [
     ['E01', 'Léon', 'Abeille', 'Ambiance 3-6 ans', parents[0], true],
     ['E02', 'Rose', 'Abeille', 'Ambiance 6-12 ans', parents[0], true],
@@ -65,7 +75,7 @@ function installerDemoPeriscolaire(): string {
     ['E08', 'Lou', 'Loutre', 'Ambiance 6-12 ans', parents[5] || parents[2], true],
     ['E09', 'Gabin', 'Mésange', 'Ambiance 3-6 ans', parents[3] || parents[0], false],
     // Un parent qui n'est pas bénévole : il ne verra que le périscolaire.
-    ['E10', 'Jade', 'Renard', 'Ambiance 6-12 ans', 'Parent Démo (non bénévole)', true],
+    ['E10', 'Jade', 'Renard', 'Ambiance 6-12 ans', 'P900', true],
   ];
   if (creerOnglet_(ss, ONGLETS_PERI.enfants, ENTETES_PERI.enfants, enfants)) crees.push(ONGLETS_PERI.enfants);
 
@@ -90,7 +100,7 @@ function installerDemoPeriscolaire(): string {
   ];
   for (const [enfant, creneau, indexJours] of exemples) {
     for (const i of indexJours) {
-      if (jours[i]) inscriptions.push([maintenant, jours[i], creneau, enfant, 'present', parents[0], '']);
+      if (jours[i]) inscriptions.push([maintenant, jours[i], creneau, enfant, 'present', `${parents[0]} (démo)`, '']);
     }
   }
   if (creerOnglet_(ss, ONGLETS_PERI.inscriptions, ENTETES_PERI.inscriptions, inscriptions, [2])) crees.push(ONGLETS_PERI.inscriptions);
@@ -101,6 +111,36 @@ function installerDemoPeriscolaire(): string {
 
   protegerInscriptions_(ss);
   return bilanInstallation_(ss, crees, `Enfants fictifs rattachés à : ${parents.join(', ')}.`);
+}
+
+/**
+ * Connexion par e-mail : crée l'onglet app_parents (id | nom | email | actif | benevole_valide) s'il est absent,
+ * ou le met à niveau (colonnes manquantes, ids), et crée le secret de signature des jetons. Relancer ne casse rien.
+ * Ensuite : lancer importerParents pour le pré-remplir à partir de l'onglet Bénévoles.
+ */
+function installerConnexion(): string {
+  verifierLanceDepuisEditeur_();
+  const ss = classeur_();
+  const preparation = preparerOngletParents_(ss);
+  secretJeton_();
+  const bilan = `Classeur « ${ss.getName()} » : ` + (preparation || `onglet ${ONGLET_PARENTS} déjà à jour. `) +
+    'Le secret des jetons est en place. Lancez maintenant importerParents.';
+  console.log(bilan);
+  return bilan;
+}
+
+/**
+ * Déconnecte TOUS les téléphones (ex. : secret divulgué, changement d'équipe).
+ * Chacun devra redemander un code par e-mail. Les données du classeur ne bougent pas.
+ */
+function deconnecterTout(): string {
+  verifierLanceDepuisEditeur_();
+  const props = PropertiesService.getScriptProperties();
+  const suivante = String(Number(props.getProperty('GENERATION_JETONS') || '1') + 1);
+  props.setProperty('GENERATION_JETONS', suivante);
+  const bilan = `Tous les téléphones sont déconnectés (génération ${suivante}).`;
+  console.log(bilan);
+  return bilan;
 }
 
 /**

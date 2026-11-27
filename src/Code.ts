@@ -11,11 +11,12 @@
  * chaque inscription ou désinscription faite depuis l'appli.
  *
  * Réglages (Paramètres du projet › Propriétés du script) :
- *  - SHEET_ID   : ID du classeur visé. Sans lui, on prend le classeur auquel
- *                 le script est rattaché.
- *  - CODE_ECOLE : code partagé avec les familles. La page est ouverte à tous
- *                 (pas besoin de compte Google), donc rien n'est montré ni
- *                 modifié sans ce code. Le changer suffit à couper l'accès.
+ *  - SHEET_ID : ID du classeur visé. Sans lui, on prend le classeur auquel
+ *               le script est rattaché.
+ *
+ * La page est ouverte à tous (pas besoin de compte Google), mais rien n'est montré
+ * ni modifié sans connexion : code reçu par e-mail, puis jeton signé (voir Connexion.ts).
+ * Chaque fonction publique reçoit ce jeton en premier argument.
  */
 
 const TZ = 'Europe/Paris';
@@ -73,64 +74,34 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 // Fonctions appelées depuis le navigateur (google.script.run)
 // ---------------------------------------------------------------------------
 
-/** Message renvoyé quand le code est faux : la page le reconnaît pour redemander le code. */
-const ERREUR_CODE = 'CODE_INCORRECT';
-
 /**
  * Tout ce qu'il faut pour afficher la page, en UN seul appel (chaque appel au serveur coûte cher) :
- * bénévoles, missions, et le périscolaire si le nom est déjà connu.
+ * les personnes liées à l'adresse connectée, les missions, le périscolaire si on sait qui est là,
+ * et un jeton renouvelé (on reste connecté tant qu'on revient régulièrement).
  */
-function chargerTout(code: string, nom: string): { personnes: Personne[]; missions: MissionVue[]; peri: PeriVue | null } {
-  verifierCode_(code);
-  const personnes = listePersonnes_();
-  const moi = personnes.find((p) => p.nom === nom);
+function chargerTout(jeton: string, nom: string): { jeton: string; personnes: Personne[]; missions: MissionVue[]; peri: PeriVue | null } {
+  const { email, personnes, moi } = identifier_(jeton, nom);
   return {
+    jeton: signerJeton_(email),
     personnes,
     // Missions : pour les bénévoles (et tant qu'on ne sait pas encore qui est là).
-    missions: !moi || moi.benevole ? missionsAVenir_() : [],
+    missions: (moi ? moi.benevole : personnes.some((p) => p.benevole)) ? missionsAVenir_() : [],
     // Périscolaire : pour les parents.
-    peri: moi && moi.parent ? vuePeri_(nom, '') : null,
+    peri: moi && moi.parent ? vuePeri_(moi.id, '') : null,
   };
 }
 
-/**
- * Deux listes de personnes :
- *  - les BÉNÉVOLES (onglet Bénévoles, rempli par le formulaire de recensement) → accès aux missions ;
- *  - les PARENTS (colonne « parents » de app_enfants, enfants actifs) → accès au périscolaire.
- * L'écran « Qui êtes-vous ? » affiche la réunion des deux, sans doublon. Un même nom écrit avec
- * d'autres majuscules ou accents est reconnu comme la même personne ; l'orthographe de l'onglet
- * Bénévoles est alors celle qui s'affiche.
- */
-interface Personne { nom: string; benevole: boolean; parent: boolean }
-
-function listePersonnes_(): Personne[] {
-  const parCle: Record<string, Personne> = {};
-  for (const nom of listeBenevoles_()) parCle[clePersonne_(nom)] = { nom, benevole: true, parent: false };
-  for (const e of lireEnfants_()) {
-    if (!e.actif) continue;
-    for (const nom of e.parents) {
-      const cle = clePersonne_(nom);
-      if (parCle[cle]) parCle[cle].parent = true;
-      else parCle[cle] = { nom, benevole: false, parent: true };
-    }
-  }
-  return Object.keys(parCle).map((k) => parCle[k]).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-}
+/** Une personne connectée et ses droits (calculés par identifier_, voir Connexion.ts). */
+interface Personne { id: string; nom: string; benevole: boolean; parent: boolean }
 
 /** « Mégane  LE PALUD » et « megane le palud » donnent la même clé. */
 function clePersonne_(nom: string): string {
   return String(nom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/** Liste des bénévoles recensés (onglet Bénévoles, colonne « Nom affiché »). */
-function getBenevoles(code: string): string[] {
-  verifierCode_(code);
-  return listeBenevoles_();
-}
-
 /** Missions d'aujourd'hui et des jours suivants, triées par date et heure. */
-function getMissions(code: string): MissionVue[] {
-  verifierCode_(code);
+function getMissions(jeton: string, nom: string): MissionVue[] {
+  identifier_(jeton, nom);
   return missionsAVenir_();
 }
 
@@ -145,8 +116,8 @@ function missionsAVenir_(): MissionVue[] {
   return res.sort((a, b) => (a.date + a.debut).localeCompare(b.date + b.debut));
 }
 
-function inscrire(code: string, cle: string, nom: string): MissionVue {
-  verifierCode_(code);
+function inscrire(jeton: string, nomChoisi: string, cle: string): MissionVue {
+  const nom = benevoleConnecte_(jeton, nomChoisi).nom;
   return modifierMission_(cle, nom, (cases) => {
     if (cases.some((c) => memeNom_(c, nom))) throw new Error('Vous êtes déjà inscrit·e sur cette mission.');
     const libre = cases.findIndex((c) => c.trim() === '');
@@ -155,8 +126,8 @@ function inscrire(code: string, cle: string, nom: string): MissionVue {
   });
 }
 
-function desinscrire(code: string, cle: string, nom: string): MissionVue {
-  verifierCode_(code);
+function desinscrire(jeton: string, nomChoisi: string, cle: string): MissionVue {
+  const nom = benevoleConnecte_(jeton, nomChoisi).nom;
   return modifierMission_(cle, nom, (cases) => {
     const index = cases.findIndex((c) => memeNom_(c, nom));
     if (index === -1) throw new Error('Votre nom n’apparaît pas sur cette mission.');
@@ -167,14 +138,6 @@ function desinscrire(code: string, cle: string, nom: string): MissionVue {
 // ---------------------------------------------------------------------------
 // Utilitaires internes (le suffixe _ les rend invisibles depuis le navigateur)
 // ---------------------------------------------------------------------------
-
-/** Compare au code école, sans tenir compte des majuscules ni des espaces autour. */
-function verifierCode_(code: string): void {
-  const attendu = PropertiesService.getScriptProperties().getProperty('CODE_ECOLE');
-  if (!attendu || !attendu.trim()) throw new Error('Le code école n’est pas encore configuré (propriété CODE_ECOLE).');
-  const normaliser = (t: unknown) => String(t ?? '').trim().toLowerCase();
-  if (normaliser(code) !== normaliser(attendu)) throw new Error(ERREUR_CODE);
-}
 
 /** Mise en cache 10 minutes : la liste ne change que quand quelqu'un remplit le formulaire de recensement. */
 function listeBenevoles_(): string[] {
@@ -263,7 +226,9 @@ function modifierMission_(
   nom: string,
   choisir: (cases: string[]) => { index: number; valeur: string; action: string },
 ): MissionVue {
-  if (listeBenevoles_().indexOf(nom) === -1) throw new Error('Nom inconnu : choisissez-le dans la liste.');
+  if (listeBenevoles_().indexOf(nom) === -1) {
+    throw new Error('Votre nom n’est pas dans la liste des bénévoles du planning. Contactez le bureau.');
+  }
   const ligne = Number(String(cle).split('|')[0]);
   if (!(ligne > CLASSEUR.ligneEntetes)) throw new Error('Mission introuvable.');
 
@@ -357,6 +322,7 @@ function enCache_<T>(cle: string, secondes: number, lire: () => T): T {
 function clesCachePourOnglet_(onglet: string): string[] {
   // L'onglet Bénévoles est calculé à partir des réponses au formulaire (via l'onglet Calcul).
   if (onglet === CLASSEUR.benevoles || onglet === 'Calcul' || onglet.indexOf('Réponses au formulaire') === 0) return ['benevoles'];
+  if (onglet === ONGLET_PARENTS) return ['parents'];
   // Les parents viennent de app_enfants : la liste des personnes dépend donc aussi de cet onglet.
   if (onglet === ONGLETS_PERI.enfants) return [`onglet|${onglet}`];
   if (onglet === ONGLETS_PERI.creneaux || onglet === ONGLETS_PERI.fermetures) return [`onglet|${onglet}`];
@@ -364,7 +330,7 @@ function clesCachePourOnglet_(onglet: string): string[] {
 }
 
 function toutesLesClesCache_(): string[] {
-  return ['benevoles', `onglet|${ONGLETS_PERI.enfants}`, `onglet|${ONGLETS_PERI.creneaux}`, `onglet|${ONGLETS_PERI.fermetures}`];
+  return ['benevoles', 'parents', `onglet|${ONGLETS_PERI.enfants}`, `onglet|${ONGLETS_PERI.creneaux}`, `onglet|${ONGLETS_PERI.fermetures}`];
 }
 
 function viderClesCache_(cles: string[]): void {

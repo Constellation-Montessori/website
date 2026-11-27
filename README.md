@@ -9,7 +9,7 @@ Une page web toute simple, ouverte depuis le site de l'école ou le QR code de l
 ## Ce que fait l'appli
 
 - Elle liste les lignes de `Missions` à partir d'aujourd'hui, groupées par jour, avec un filtre par type et un filtre « il manque du monde ».
-- Les noms proposés viennent de l'onglet `Bénévoles` (colonne « Nom affiché »), comme la liste déroulante du classeur. Pour y apparaître, il faut avoir rempli le formulaire de recensement.
+- Chaque parent se connecte avec son e-mail. Il est reconnu grâce à l'onglet `app_parents` : son nom, ses droits, ses enfants.
 - **Je m'inscris** écrit le nom dans la première case Bénévole libre. **Me retirer** vide la case.
 - Une mission complète accepte encore du **renfort** tant qu'il reste une case libre.
 - On ne peut plus s'inscrire ni se retirer **une fois l'heure de début passée** (heure de Paris).
@@ -34,7 +34,7 @@ Active ensuite l'API Apps Script sur https://script.google.com/home/usersettings
 
 1. Sur https://script.google.com, avec le compte de l'association : **Nouveau projet**, nommé « Espace parents ».
 2. **⚙️ Paramètres du projet** : copie l'**ID du script**.
-3. Toujours dans les paramètres, en bas : **Propriétés du script** → ajouter `SHEET_ID` avec l'ID du classeur (la partie de l'URL entre `/d/` et `/edit`) et `CODE_ECOLE` avec le code à donner aux familles.
+3. Toujours dans les paramètres, en bas : **Propriétés du script** → ajouter `SHEET_ID` avec l'ID du classeur (la partie de l'URL entre `/d/` et `/edit`) (le secret de connexion, `SECRET_JETON`, se crée tout seul).
 4. En local :
 
 ```sh
@@ -51,7 +51,7 @@ La première fois, dans l'éditeur Apps Script : **Déployer → Nouveau déploi
 - **Exécuter en tant que : Moi**, c'est-à-dire le compte de l'association, qui doit pouvoir **modifier** le classeur. Les parents, eux, n'ont pas besoin d'accéder au classeur.
 - **Qui a accès** : voir le choix plus bas.
 
-Google demande d'autoriser l'accès aux feuilles de calcul : c'est normal. Copie ensuite l'URL `…/exec`. C'est elle qu'il faut mettre derrière le bouton « Espace parents » du site et dans le QR code.
+Google demande d'autoriser l'accès aux feuilles de calcul et l'envoi d'e-mails (pour les codes de connexion) : c'est normal. Copie ensuite l'URL `…/exec`. C'est elle qu'il faut mettre derrière le bouton « Espace parents » du site et dans le QR code.
 
 Pour les mises à jour, il faut garder la même URL. Une seule fois, note l'ID du déploiement dans `.clasp.json` :
 
@@ -67,19 +67,40 @@ npm run deploy -- "v0.26 ce qui a changé"   # compile, envoie, puis met à jour
 
 Sans `deploymentId`, `npm run deploy` s'arrête sans rien publier, pour ne jamais créer une nouvelle URL par erreur.
 
-### Accès : sans compte Google, avec un code école
+### Accès : sans compte Google, avec un code reçu par e-mail
 
 La page est ouverte à **tout le monde** (`appsscript.json` → `webapp.access` : `ANYONE_ANONYMOUS`), pour que les parents sans compte Google puissent s'en servir. Au déploiement, choisis donc **Qui a accès : Tout le monde**.
 
-Pour qu'un passant qui scanne le QR code ne voie rien, la page demande un **code école** :
+Rien n'est montré sans **connexion** :
 
-- il se règle dans **Propriétés du script** → `CODE_ECOLE` ; tant qu'il est vide, la page refuse tout ;
-- majuscules et espaces autour ne comptent pas ;
-- il est demandé une seule fois par téléphone, puis mémorisé ;
-- le serveur le vérifie à chaque appel ; pour couper l'accès, il suffit de le changer, sans redéployer ;
-- on le communique aux familles par Slack ou e-mail, **jamais sur la porte**.
+1. Le parent tape son **adresse e-mail**. Si elle est connue, il reçoit un **code à 6 chiffres**, valable 10 minutes, envoyé par le compte de l'association.
+2. Il tape le code. Le téléphone garde alors un **jeton signé** : il reste connecté 60 jours, renouvelés à chaque visite.
+3. À chaque action, le serveur vérifie le jeton et en déduit **qui** est connecté : on ne peut plus choisir le nom de quelqu'un d'autre.
 
-L'appli **ne vérifie pas qui est réellement connecté** : chacun choisit son nom dans la liste, comme dans le classeur actuel. Chaque action est horodatée dans `app_journal`. L'appli n'affiche **ni e-mail ni téléphone**.
+**Qui peut se connecter ? L'onglet `app_parents`**, une ligne par parent :
+
+| Colonne | Rôle |
+|---|---|
+| `id` | Identifiant court et unique : `P001`, `P002`… C'est lui qu'on écrit dans `app_enfants`. |
+| `nom` | Nom affiché. Pour un bénévole, **exactement** le « Nom affiché » de l'onglet `Bénévoles`, car c'est ce nom qui est écrit dans les cases de `Missions` et qui compte les heures. |
+| `email` | L'adresse qui reçoit le code de connexion. |
+| `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
+| `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par le bureau). |
+
+- On peut ajouter d'autres colonnes (téléphone, remarques…) : l'appli les ignore.
+- Une même adresse peut servir à **deux parents** (un couple) : la page demande alors « Qui êtes-vous ? » parmi ces deux noms seulement.
+- Pour **déconnecter tous les téléphones** (secret divulgué, par exemple) : fonction `deconnecterTout` dans l'éditeur.
+
+**Mise en place**, dans l'éditeur Apps Script, fichier **Installation** ou **Parents** :
+
+1. `installerConnexion` : crée l'onglet `app_parents` (avec les cases à cocher) et le secret de signature.
+2. `importerParents` : ajoute chaque bénévole de l'onglet `Bénévoles` avec un nouvel id et son e-mail du recensement, `actif` et `benevole_valide` cochés. Elle remplace aussi les noms de parents déjà écrits dans `app_enfants` par leurs ids. Relancer n'ajoute que les nouveaux bénévoles.
+3. Compléter à la main : les parents qui ne sont pas bénévoles, les cases `benevole_valide` à décocher.
+4. `verifierParents` : liste les incohérences (id en double, e-mail manquant, enfant rattaché à un id inconnu ou inactif, bénévole validé dont le nom n'est pas dans `Bénévoles`). À relancer après chaque gros changement.
+
+**Protections :** au plus 3 codes par adresse et par heure, 5 essais par code, et la même réponse que l'adresse soit connue ou non (on ne peut pas tester qui est à l'école). Le secret de signature est dans **Propriétés du script** → `SECRET_JETON` : ne jamais le partager. L'appli n'affiche **ni e-mail ni téléphone**, et chaque action est horodatée dans `app_journal`.
+
+Quota d'e-mails de Google : environ 100 par jour avec un compte Gmail, 1 500 avec Google Workspace. Comme chacun ne se reconnecte que tous les 60 jours au plus, c'est largement suffisant.
 
 ### Le message « Google n'a pas validé cette application »
 
@@ -91,23 +112,23 @@ Un parent qui a des enfants rattachés voit un onglet **🧒 Périscolaire** : u
 
 ### Qui voit quoi ?
 
-L'écran « Qui êtes-vous ? » réunit deux listes :
+Une fois connecté, chacun a des accès selon `app_parents` et `app_enfants` :
 
-| Liste | D'où elle vient | Donne accès à |
-|---|---|---|
-| **Bénévoles** | onglet `Bénévoles` (formulaire de recensement) | 🙋 Missions |
-| **Parents** | colonne `parents` de `app_enfants` (enfants actifs) | 🧒 Périscolaire |
+| Condition | Donne accès à |
+|---|---|
+| `benevole_valide` coché dans `app_parents` | 🙋 Missions |
+| Son id figure dans la colonne `parents` d'un enfant actif de `app_enfants` | 🧒 Périscolaire |
 
-Une personne présente dans les deux listes voit les deux onglets. Un parent non bénévole ne voit que le périscolaire, un bénévole sans enfant ne voit que les missions. Pour un parent qui est aussi bénévole, écrivez son nom dans `app_enfants` comme dans l'onglet `Bénévoles` : les majuscules et les accents ne comptent pas.
+Un parent qui remplit les deux conditions voit les deux onglets. Un parent non bénévole ne voit que le périscolaire, un bénévole sans enfant ne voit que les missions.
 
 ### Mettre en place (une seule fois)
 
 1. Dans **Propriétés du script**, vérifier que `SHEET_ID` est bien l'ID du classeur visé.
 2. Dans l'éditeur Apps Script, fichier **Installation**, choisir la fonction puis **Exécuter** :
    - `installerPeriscolaire` pour le **vrai** classeur : crée les onglets vides et les 3 créneaux ;
-   - `installerDemoPeriscolaire` pour un classeur **de test** : ajoute des enfants fictifs.
+   - `installerDemoPeriscolaire` pour un classeur **de test** : ajoute des enfants fictifs, rattachés aux premiers parents de `app_parents` (lancer `importerParents` avant), et un parent fictif non bénévole `P900`.
    Ces fonctions ne créent que les onglets absents et refusent de tourner depuis la page web.
-3. Remplir `app_enfants` : un enfant par ligne, et dans `parents` le ou les noms de l'onglet Bénévoles, séparés par « ; ».
+3. Remplir `app_enfants` : un enfant par ligne, et dans `parents` le ou les **ids** de `app_parents`, séparés par « ; » (ex. `P001 ; P014`). Puis lancer `verifierParents`.
 4. Remplir `app_fermetures` : une ligne par période de vacances ou de fermeture (`debut`, `fin`, `motif`).
 
 | Onglet | Qui le remplit |
@@ -125,7 +146,8 @@ Ce vidage automatique s'active **une seule fois** depuis l'éditeur Apps Script 
 
 | Onglet modifié | Effet |
 |---|---|
-| `Bénévoles`, `Calcul`, réponses au formulaire | La liste des bénévoles est relue |
+| `Bénévoles`, `Calcul`, réponses au formulaire | La liste des noms de bénévoles est relue |
+| `app_parents` | Les parents, leurs e-mails et leurs droits sont relus |
 | `app_enfants` | Les enfants et la liste des parents sont relus |
 | `app_peri_creneaux`, `app_fermetures` | Les créneaux ou les fermetures sont relus |
 | Ligne ou colonne ajoutée ou supprimée, onglet renommé | Tout est relu |
@@ -142,7 +164,9 @@ npm run typecheck   # vérifie le TypeScript
 npm run push        # compile et envoie
 ```
 
-- `src/Code.ts` contient le code serveur. Les fonctions sans `_` final (`getBenevoles`, `getMissions`, `inscrire`, `desinscrire`) sont appelables depuis la page : elles prennent toutes le code école en premier argument et le vérifient. Les autres sont privées.
+- `src/Code.ts` contient le code serveur. Les fonctions sans `_` final (`chargerTout`, `getMissions`, `inscrire`, `desinscrire`…) sont appelables depuis la page : elles prennent toutes le **jeton de connexion** puis le nom choisi en premiers arguments, et vérifient que ce nom est bien lié à l'adresse du jeton. Les autres sont privées.
+- `src/Connexion.ts` contient la connexion : code par e-mail, jeton signé.
+- `src/Parents.ts` lit l'onglet `app_parents` et contient `importerParents` et `verifierParents`.
 - `src/index.html` contient la page, avec son style et son script.
 - Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps.
 

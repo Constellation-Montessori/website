@@ -52,11 +52,14 @@
 
 ```
 src/Code.ts         # serveur : doGet, chargerTout, missions (inscrire, desinscrire), cache, verrou
-                    # propriétés de script : SHEET_ID, CODE_ECOLE
+                    # propriétés de script : SHEET_ID
+src/Connexion.ts    # connexion : code par e-mail (demanderCodeConnexion, validerCodeConnexion), jeton signé HMAC, identifier_
+src/Parents.ts      # onglet app_parents (lireParents_, parentsDeLEmail_), importerParents, verifierParents (éditeur)
+                    # propriétés de script : SECRET_JETON (créé tout seul), GENERATION_JETONS
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
-src/Installation.ts # à lancer depuis l'éditeur : installerPeriscolaire (prod), installerDemoPeriscolaire (test), activerViderCacheAuto, viderCache
+src/Installation.ts # à lancer depuis l'éditeur : installerPeriscolaire (prod), installerDemoPeriscolaire (test), installerConnexion, deconnecterTout (+ importerParents, verifierParents dans Parents.ts), activerViderCacheAuto, viderCache
 src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
-appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
+appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.send_mail, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist (.clasp.json est ignoré par git)
 apercu/             # aperçu local avec données fictives (ignoré par git)
 ```
@@ -68,7 +71,7 @@ apercu/             # aperçu local avec données fictives (ignoré par git)
 L'appli se branche **directement** sur le classeur que les parents utilisent déjà. Pas d'onglets `app_*` de données, pas de migration.
 
 - **`Missions`** : en-têtes en **ligne 5**, une ligne par mission datée. Colonnes utiles : `Date` (format `ddd dd/mm/yyyy`), `Type` (Périscolaire, Ménage, Entretien, Tâches administratives…), `Mission`, `Début`, `Fin`, `Lieu`, `Bénévoles nécessaires`, `Bénévole 1` à `Bénévole 4` (cases jaunes, liste déroulante sur `Bénévoles!D6:D`), `Remarques`. Le reste (statut 🟢🟠🔴, inscrits, durée, calendrier, échéance) est calculé par formules. L'onglet est protégé sauf les cases Bénévole et Remarques. Les lignes ne sont **pas triées** (ajoutées via un Google Form « Saisie Mission »).
-- **`Bénévoles`** : en-têtes en ligne 5, alimenté par le formulaire de recensement. Contient e-mails et téléphones : **ne jamais les exposer dans l'appli**. Colonne utilisée : `Nom affiché`.
+- **`Bénévoles`** : en-têtes en ligne 5, alimenté par le formulaire de recensement. Contient e-mails et téléphones : **ne jamais les exposer dans l'appli**. Colonne utilisée : `Nom affiché` (vérifie qu'un bénévole validé peut écrire son nom dans `Missions`). Ses e-mails ne servent qu'à `importerParents`.
 - **`Périscolaire`** : semaine type de l'encadrement régulier (matin, soir 1, soir 2), liée à un autre classeur de recensement périscolaire. Hors périmètre de l'appli pour l'instant.
 - Le classeur a **son propre script lié** (menu « Bénévolat », création de formulaires, synchro Google Agenda, protections). **Ne jamais faire `clasp push` dans ce script lié** : l'appli est un projet Apps Script **autonome** qui ouvre le classeur via la propriété de script `SHEET_ID`.
 - Seul ajout de l'appli : l'onglet `app_journal` (horodatage, action, bénévole, mission), créé au premier usage.
@@ -81,25 +84,30 @@ L'appli se branche **directement** sur le classeur que les parents utilisent dé
 - Inscription : première case Bénévole vide. Renfort possible quand c'est complet, tant qu'il reste une case. Désinscription : on vide la case.
 - Une case peut contenir un nom annoté (« Lise MAROT (16h15-17h15) ») : elle compte pour ce nom.
 - Plus de modification à partir de l'heure de début, heure de Paris.
-- **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par un **code école** (propriété de script `CODE_ECOLE`) : chaque fonction publique le reçoit en premier argument et le vérifie (`verifierCode_`). Code faux : erreur `CODE_INCORRECT`, la page redemande le code.
-- **L'identité est déclarative** : le parent choisit son nom, mémorisé en `localStorage`.
+- **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par e-mail** (`src/Connexion.ts`, remplace l'ancien code école) :
+  - le parent tape son e-mail → code à 6 chiffres envoyé par `MailApp`, gardé 10 min dans `CacheService` (5 essais, 3 envois par adresse et par heure, même réponse que l'adresse soit connue ou non) ;
+  - code bon → **jeton** `base64(données).base64(HMAC-SHA256)` avec e-mail, expiration (60 jours) et `GENERATION_JETONS` ; gardé en `localStorage` (`petons.jeton`) et renouvelé par chaque `chargerTout` ;
+  - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` / `personneConnectee_` vérifient le jeton et que le nom est lié à l'adresse. Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion ;
+  - **une seule liste de parents** : onglet `app_parents` (`id` · `nom` · `email` · `actif` · `benevole_valide`, colonnes trouvées par en-tête en ligne 1, cases à cocher ; cache 10 min, clé `parents`). Seuls les parents `actif` se connectent ; `benevole_valide` donne les missions (`benevoleConnecte_`) ; le `nom` d'un bénévole doit être identique au « Nom affiché » de `Bénévoles`.
+- **L'identité vient de l'adresse e-mail** : si plusieurs noms partagent l'adresse, le parent choisit parmi eux seulement (mémorisé en `localStorage`).
 - Les fonctions dont le nom finit par `_` sont privées.
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
-**Deux listes de personnes** (`listePersonnes_`, `Code.ts`) : les **bénévoles** (onglet `Bénévoles`) ont accès aux missions ; les **parents** (noms de la colonne `parents` de `app_enfants`, enfants actifs) ont accès au périscolaire. L'écran « Qui êtes-vous ? » affiche la réunion sans doublon ; les noms sont comparés sans accents ni majuscules (`clePersonne_`), l'orthographe de `Bénévoles` l'emporte. `chargerTout` renvoie `personnes: { nom, benevole, parent }[]` ; les onglets Missions/Périscolaire n'apparaissent que pour une personne qui a les deux rôles.
+**Droits** (`identifier_`, `Connexion.ts`) : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif de `app_enfants`. `chargerTout` renvoie `jeton` renouvelé et `personnes: { id, nom, benevole, parent }[]` (seulement celles de l'adresse connectée) ; les onglets Missions/Périscolaire n'apparaissent que pour une personne qui a les deux rôles.
 
 Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi, jeudi, vendredi ; colonnes = Matin 8h15–8h45, Soir 1 16h15–17h15, Soir 2 17h15–18h15), plus un bouton « Recopier cette semaine sur les N semaines suivantes ». Le parent voit l'onglet « Périscolaire » seulement s'il a au moins un enfant rattaché.
 
 | Onglet | Colonnes |
 |---|---|
-| `app_enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (noms de l'onglet Bénévoles, séparés par « ; ») · `actif` |
+| `app_parents` | `id` (`P001`…) · `nom` · `email` · `actif` ☑ · `benevole_valide` ☑ — voir `src/Parents.ts` |
+| `app_enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (**ids** de `app_parents`, séparés par « ; ») · `actif` |
 | `app_peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` · `places` (inutilisé) |
-| `app_peri_inscriptions` | `horodatage` · `date` · `creneau` · `enfant_id` · `statut` (`present` / `absent`) · `par` · `maj`. **Écrit uniquement par l'appli ; la dernière ligne gagne.** |
+| `app_peri_inscriptions` | `horodatage` · `date` · `creneau` · `enfant_id` · `statut` (`present` / `absent`) · `par` (« P001 Nom ») · `maj`. **Écrit uniquement par l'appli ; la dernière ligne gagne.** |
 | `app_fermetures` | `debut` · `fin` · `motif` (vacances, ponts) |
 
 - **Règle : modifiable jusqu'à midi le jour même** (heure de Paris). Pas de limite de places.
-- Le serveur revérifie : enfant rattaché au parent, jour à venir et ouvert, avant midi, créneau existant ce jour-là.
+- Le serveur revérifie : enfant rattaché à l'id du parent, jour à venir et ouvert, avant midi, créneau existant ce jour-là.
 - Dates et heures stockées en **texte** (`yyyy-MM-dd`, `HH:mm`) ; calculs de dates en UTC à midi.
 - **Installation** : `installerPeriscolaire` (structure seule, pour la prod) et `installerDemoPeriscolaire` (enfants fictifs) ne créent que les onglets absents. Elles refusent de tourner hors de l'éditeur (`verifierLanceDepuisEditeur_`, d'où le scope `userinfo.email`).
 
@@ -113,7 +121,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Interface
 
-- Deux écrans : « Qui êtes-vous ? » (recherche du nom, sans accents, dans n'importe quel ordre) puis les missions, avec « Bonjour … · Ce n'est pas moi ».
+- Écran de connexion (e-mail, puis code à 6 chiffres validé dès qu'il est complet), « Qui êtes-vous ? » seulement si l'adresse a plusieurs noms, puis les missions avec « Bonjour … · Se déconnecter » (ou « Ce n'est pas moi » si plusieurs noms).
 - Filtres derrière un bouton « Filtres » qui ouvre un panneau par le bas (types à cocher, interrupteur « il manque du monde » activé par défaut).
 - Pas de message de succès : la confirmation se fait **sur le bouton** (« Inscrit·e ✓ », « Retiré·e ✓ », « Recopié ✓ » pendant 2 s). Seules les erreurs s'affichent en message.
 - Toutes les tailles de police des boutons à `1rem`. Éviter le raccourci `font: … inherit` : il est invalide et ignoré par les navigateurs.
