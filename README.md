@@ -1,179 +1,148 @@
 # Espace parents · Les Petons — Web App Google Apps Script
 
-Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent choisit son nom, voit les **missions à venir** (périscolaire, ménage, entretien…) et **s'inscrit ou se retire en un clic**.
+Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent se connecte avec son e-mail, voit les **missions à venir** (périscolaire, ménage, entretien…), **s'inscrit ou se retire en un clic**, et inscrit ses **enfants au périscolaire**.
 
-**Le classeur « Planning des bénévoles » reste la source de vérité.** L'appli écrit le nom du parent dans une case « Bénévole 1 à 4 » de l'onglet `Missions`, exactement comme on le ferait à la main. Statuts, heures, calendrier et agenda continuent de se calculer comme avant. Si l'appli s'arrête, on continue dans le classeur, rien n'est perdu.
+**Le classeur Google Sheets reste la source de vérité.** L'appli écrit le nom du parent dans une case `benevole_1` à `benevole_4` de l'onglet `missions`, exactement comme on le ferait à la main. Si l'appli s'arrête, on continue dans le classeur, rien n'est perdu.
 
 ---
 
+## Le classeur
+
+Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de prod ») et appartient au compte de l'association. Tous les onglets ont leurs **en-têtes en ligne 1, en minuscules avec des `_`**. Les colonnes sont retrouvées par leur en-tête : on peut en ajouter ou les déplacer, mais pas renommer celles ci-dessous.
+
+| Onglet | Colonnes | Qui le remplit |
+|---|---|---|
+| `missions` | `date` · `type` · `mission` · `debut` · `fin` · `lieu` · `benevoles_necessaires` · `benevole_1` … `benevole_4` · `remarques` | Le bureau ajoute les missions ; l'appli écrit les noms dans `benevole_N` |
+| `parents` | `id` · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques` | Le bureau, et le formulaire de recensement une fois rebranché |
+| `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` · `actif` ☑ | Le bureau |
+| `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` | Le bureau (3 créneaux par défaut) |
+| `peri_inscriptions` | `horodatage` · `date` · `creneau` · `enfant_id` · `statut` · `par` | **L'appli uniquement** : une ligne par changement, la dernière compte |
+| `fermetures` | `debut` · `fin` · `motif` | Le bureau (vacances, ponts) |
+| `peri_encadrement` | `jour` · `creneau` · `horaires` · `adultes_necessaires` · `adulte_1` … `adulte_3` · `duree_h` | **Importé** du classeur de recensement périscolaire ; seule `duree_h` se remplit à la main |
+| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h` (20), `semaines_periscolaire` (36), `url_recensement_periscolaire` | Le bureau |
+| `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` | **Calculé** par formules, rien à remplir |
+| `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` | **L'appli uniquement** |
+
+### L'onglet `parents`
+
+| Colonne | Rôle |
+|---|---|
+| `id` | Identifiant court et unique : `P001`, `P002`… C'est lui qu'on écrit dans la colonne `parents` de l'onglet `enfants` (ex. `P001 ; P014`) : pas de faute de frappe possible. |
+| `nom` | Nom affiché. C'est ce nom qui est écrit dans les missions et qui compte les heures. La liste déroulante des cases `benevole_N` vient de cette colonne. |
+| `email` | L'adresse qui reçoit le code de connexion. |
+| `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
+| `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par le bureau). |
+
+- Seules `id`, `nom`, `email`, `actif` et `benevole_valide` servent à l'appli. Les autres (famille, téléphone, infos du recensement) sont pour le bureau : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
+- Une même adresse peut servir à **deux parents** (un couple) : la page demande alors « Qui êtes-vous ? » parmi ces deux noms seulement.
+
+### Qui voit quoi ?
+
+| Condition | Donne accès à |
+|---|---|
+| `benevole_valide` coché | 🙋 Missions |
+| Son id figure dans la colonne `parents` d'un enfant actif | 🧒 Périscolaire |
+
+### L'onglet `heures`
+
+Une ligne par parent actif, calculée automatiquement, comme dans l'ancien « Planning des bénévoles » :
+- `heures_missions` : durée des missions de l'année scolaire (depuis le 1er septembre, passées et à venir) où figure le nom. Un nom annoté (« Lise MAROT (16h15-17h15) ») compte pour la durée complète ;
+- `heures_periscolaire` : durée hebdomadaire des créneaux d'encadrement (`peri_encadrement`) où figure le nom × `semaines_periscolaire` ;
+- `total_benevole`, `total_famille` (somme des parents de la même `famille`), `engagement_famille` (paramètre), `reste_a_faire_famille` (0 au minimum).
+
+`peri_encadrement` est importé avec `IMPORTRANGE` : la première fois, ouvrez l'onglet et cliquez sur **Autoriser l'accès** dans la case A2. Le compte de l'école doit pouvoir lire le classeur de recensement périscolaire.
+
+### Le formulaire de recensement
+
+Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **Réponses → ⋮ → Sélectionner la destination des réponses → Classeur existant** → le nouveau classeur. Ensuite, chaque réponse met à jour la ligne du parent (même « Prénom FAMILLE ») ou ajoute un nouveau parent, `actif` coché et `benevole_valide` **décoché** : le bureau valide. Les questions doivent rester dans cet ordre : Famille, Prénom, E-mail, Téléphone, Missions souhaitées, Disponibilités, Compétences, Fréquence, Remarques.
+
 ## Ce que fait l'appli
 
-- Elle liste les lignes de `Missions` à partir d'aujourd'hui, groupées par jour, avec un filtre par type et un filtre « il manque du monde ».
-- Chaque parent se connecte avec son e-mail. Il est reconnu grâce à l'onglet `app_parents` : son nom, ses droits, ses enfants.
-- **Je m'inscris** écrit le nom dans la première case Bénévole libre. **Me retirer** vide la case.
-- Une mission complète accepte encore du **renfort** tant qu'il reste une case libre.
+- Elle liste les missions à partir d'aujourd'hui, groupées par jour, avec un filtre par type et un filtre « il manque du monde ».
+- **Je m'inscris** écrit le nom dans la première case `benevole_N` libre. **Me retirer** vide la case. Une mission complète accepte encore du **renfort** tant qu'il reste une case libre.
 - On ne peut plus s'inscrire ni se retirer **une fois l'heure de début passée** (heure de Paris).
-- Chaque action est tracée dans l'onglet `app_journal`, créé automatiquement au premier usage.
-- Les colonnes sont retrouvées **par leur en-tête** (ligne 5) : on peut en ajouter ou en déplacer sans casser l'appli. Il ne faut pas renommer « Date », « Type », « Mission », « Début », « Fin », « Bénévoles nécessaires », « Bénévole 1 à 4 ». Ces noms sont réglables en haut de `src/Code.ts`.
+- Le **périscolaire** : une grille par semaine et par enfant (lundi, mardi, jeudi, vendredi × Matin, Soir 1, Soir 2). On touche une case pour inscrire ou désinscrire, jusqu'à **midi le jour même**. Un bouton recopie la semaine sur les suivantes.
 - Si quelqu'un trie ou modifie le classeur pendant qu'un parent a la page ouverte, l'appli le détecte, recharge la liste et lui demande de réessayer.
 
-## 1. Installer l'outillage (une seule fois)
+## Connexion : sans compte Google, avec un code reçu par e-mail
+
+La page est ouverte à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOUS`), mais rien n'est montré sans connexion :
+
+1. Le parent tape son **adresse e-mail**. Si elle est dans `parents` et `actif`, il reçoit un **code à 6 chiffres**, valable 10 minutes, envoyé par le compte de l'association.
+2. Il tape le code. Le téléphone garde alors un **jeton signé** : il reste connecté 60 jours, renouvelés à chaque visite.
+3. À chaque action, le serveur vérifie le jeton et en déduit **qui** est connecté : on ne peut pas choisir le nom de quelqu'un d'autre.
+
+**Protections :** au plus 3 codes par adresse et par heure, 5 essais par code, et la même réponse que l'adresse soit connue ou non. Le secret de signature est dans **Propriétés du script** → `SECRET_JETON` (créé tout seul) : ne jamais le partager. Quota d'e-mails de Google : environ 100 par jour (Gmail) ou 1 500 (Workspace), largement suffisant.
+
+## Les fonctions de l'éditeur Apps Script
+
+On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. Le résultat s'affiche dans le journal d'exécution. Ces fonctions refusent de tourner depuis la page web.
+
+| Fonction | Quand |
+|---|---|
+| `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, e-mail manquant, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`…). Ne modifie rien. |
+| `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
+| `deconnecterTout` | En cas de problème : tous les téléphones devront redemander un code. |
+| `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
+
+Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont appelées par la page : il ne sert à rien de les lancer à la main.
+
+## Passer au classeur de prod
+
+À faire **avec le compte Google de l'association** : le classeur créé lui appartiendra.
+
+1. **Créer le classeur** : lancer `creerClasseurProd`. Le journal donne son adresse. Il est privé et son ID est noté dans la propriété `CLASSEUR_ID`.
+2. **Indiquer les anciens fichiers** dans **Propriétés du script** :
+   - `ANCIEN_CLASSEUR_ID` : l'ID du « Planning des bénévoles » actuel (la partie de l'URL entre `/d/` et `/edit`). On y prend les missions de l'année scolaire et les bénévoles ;
+   - `SHEET_ID` : le classeur du pilote, déjà en place. On y prend `app_parents`, `app_enfants`, les créneaux, les fermetures et les inscriptions à venir.
+3. **Copier les données** : lancer `migrerDonnees`. Elle **remplace** le contenu du nouveau classeur à chaque lancement : on peut la relancer autant qu'on veut, et il faut la relancer juste avant la mise en ligne pour avoir les dernières missions. Elle reprend : tous les bénévoles de `Bénévoles` avec leurs infos du recensement (nouvel id, `actif` et `benevole_valide` cochés), les missions de l'année scolaire, les réglages de `Paramètres` et les durées des créneaux de `Périscolaire`. Le bilan liste les points à vérifier.
+4. **Tester** : **Déployer → Tester les déploiements** ouvre la nouvelle version sur le nouveau classeur, sans toucher à l'appli publique.
+5. **Mettre en ligne** :
+   - relancer `migrerDonnees`, puis `terminerMigration` (elle bloque `migrerDonnees` pour ne jamais écraser les vraies données) ;
+   - déployer la nouvelle version : `npm run deploy -- "description"`, ou **Déployer → Gérer les déploiements → ✏️ → Nouvelle version** ;
+   - supprimer les propriétés `SHEET_ID`, `ANCIEN_CLASSEUR_ID` et `CODE_ECOLE` si elle existe encore.
+
+Ce qui n'est **pas** repris de l'ancien classeur : le formulaire « Saisie Mission » (on ajoute les missions directement dans l'onglet `missions`), la synchronisation Google Agenda et les statuts 🟢🟠🔴. Le formulaire de recensement, lui, se rebranche (voir plus haut).
+
+## Mises à jour et cache
+
+Pour aller vite, la page garde en mémoire `parents`, `enfants`, `peri_creneaux` et `fermetures`. **Dès qu'on modifie le classeur à la main, cette mémoire est vidée automatiquement** (déclencheur installé par `creerClasseurProd`). Les missions et les inscriptions sont toujours lues en direct.
+
+Une mission ajoutée ou une inscription faite directement dans le fichier apparaît dans la page à la prochaine ouverture, au retour sur la page (au plus une fois toutes les 30 secondes), et toutes les 2 minutes tant que la page est affichée.
+
+## Développer
 
 Il faut **Node.js 20 ou plus récent**.
 
 ```sh
 npm install
-npx clasp login     # se connecter avec le compte Google de l'association
+npx clasp login                      # avec le compte Google de l'association
+cp .clasp.json.example .clasp.json   # puis y mettre l'ID du script et l'ID du déploiement
+npm run typecheck                    # vérifie le TypeScript
+npm run push                         # compile et envoie le code (sans toucher à l'appli publique)
+npm run deploy -- "v0.30 ce qui a changé"   # envoie et met à jour l'appli publique, même URL
 ```
 
-Active ensuite l'API Apps Script sur https://script.google.com/home/usersettings (« Google Apps Script API » sur **On**).
+Active l'API Apps Script sur https://script.google.com/home/usersettings. L'ID du déploiement s'obtient avec `npx clasp list-deployments` (celui qui n'est **pas** `@HEAD`). Sans lui, `npm run deploy` s'arrête sans rien publier, pour ne jamais créer une nouvelle URL par erreur.
 
-## 2. Créer le projet Apps Script
+Première publication, dans l'éditeur : **Déployer → Nouveau déploiement → Application Web**, **Exécuter en tant que : Moi** (le compte de l'association), **Qui a accès : Tout le monde**. Google demande d'autoriser l'accès aux feuilles de calcul et l'envoi d'e-mails. Le message « Google n'a pas validé cette application » ne s'affiche qu'à la personne qui publie : **Paramètres avancés → Accéder à Espace parents → Autoriser**.
 
-> ⚠️ **Ne pas passer par Extensions → Apps Script du classeur.** Le classeur a déjà son propre script (menu « Bénévolat », formulaires, agenda). `clasp push` remplacerait tout son code. L'appli vit donc dans un **projet séparé**, qui ouvre le classeur par son ID.
-
-1. Sur https://script.google.com, avec le compte de l'association : **Nouveau projet**, nommé « Espace parents ».
-2. **⚙️ Paramètres du projet** : copie l'**ID du script**.
-3. Toujours dans les paramètres, en bas : **Propriétés du script** → ajouter `SHEET_ID` avec l'ID du classeur (la partie de l'URL entre `/d/` et `/edit`) (le secret de connexion, `SECRET_JETON`, se crée tout seul).
-4. En local :
-
-```sh
-cp .clasp.json.example .clasp.json   # puis ouvre .clasp.json et remplace le texte par l'ID du script
-npm run push                         # compile et envoie le code
-```
-
-Pour une **démo**, mets dans `SHEET_ID` l'ID d'une **copie** du classeur : les essais n'écriront pas dans le vrai planning.
-
-## 3. Publier la Web App
-
-La première fois, dans l'éditeur Apps Script : **Déployer → Nouveau déploiement → Type : Application Web**.
-
-- **Exécuter en tant que : Moi**, c'est-à-dire le compte de l'association, qui doit pouvoir **modifier** le classeur. Les parents, eux, n'ont pas besoin d'accéder au classeur.
-- **Qui a accès** : voir le choix plus bas.
-
-Google demande d'autoriser l'accès aux feuilles de calcul et l'envoi d'e-mails (pour les codes de connexion) : c'est normal. Copie ensuite l'URL `…/exec`. C'est elle qu'il faut mettre derrière le bouton « Espace parents » du site et dans le QR code.
-
-Pour les mises à jour, il faut garder la même URL. Une seule fois, note l'ID du déploiement dans `.clasp.json` :
-
-```sh
-npx clasp list-deployments   # l'ID utile est celui qui n'est PAS marqué @HEAD
-```
-
-puis ajoute dans `.clasp.json` la ligne `"deploymentId": "<ID_DEPLOIEMENT>"` (voir `.clasp.json.example`). Ensuite, à chaque mise à jour :
-
-```sh
-npm run deploy -- "v0.26 ce qui a changé"   # compile, envoie, puis met à jour ce même déploiement
-```
-
-Sans `deploymentId`, `npm run deploy` s'arrête sans rien publier, pour ne jamais créer une nouvelle URL par erreur.
-
-### Accès : sans compte Google, avec un code reçu par e-mail
-
-La page est ouverte à **tout le monde** (`appsscript.json` → `webapp.access` : `ANYONE_ANONYMOUS`), pour que les parents sans compte Google puissent s'en servir. Au déploiement, choisis donc **Qui a accès : Tout le monde**.
-
-Rien n'est montré sans **connexion** :
-
-1. Le parent tape son **adresse e-mail**. Si elle est connue, il reçoit un **code à 6 chiffres**, valable 10 minutes, envoyé par le compte de l'association.
-2. Il tape le code. Le téléphone garde alors un **jeton signé** : il reste connecté 60 jours, renouvelés à chaque visite.
-3. À chaque action, le serveur vérifie le jeton et en déduit **qui** est connecté : on ne peut plus choisir le nom de quelqu'un d'autre.
-
-**Qui peut se connecter ? L'onglet `app_parents`**, une ligne par parent :
-
-| Colonne | Rôle |
+| Fichier | Contenu |
 |---|---|
-| `id` | Identifiant court et unique : `P001`, `P002`… C'est lui qu'on écrit dans `app_enfants`. |
-| `nom` | Nom affiché. Pour un bénévole, **exactement** le « Nom affiché » de l'onglet `Bénévoles`, car c'est ce nom qui est écrit dans les cases de `Missions` et qui compte les heures. |
-| `email` | L'adresse qui reçoit le code de connexion. |
-| `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
-| `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par le bureau). |
+| `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le cache, le verrou, les dates |
+| `src/Code.ts` | `doGet`, `chargerTout`, les missions (`inscrire`, `desinscrire`) |
+| `src/Connexion.ts` | Code par e-mail, jeton signé, identification à chaque appel |
+| `src/Parents.ts` | Lecture de l'onglet `parents` |
+| `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
+| `src/Outils.ts` | Fonctions du bureau : `verifierClasseur`, `viderCache`, `deconnecterTout` |
+| `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
+| `src/index.html` | La page, avec son style et son script |
 
-- On peut ajouter d'autres colonnes (téléphone, remarques…) : l'appli les ignore.
-- Une même adresse peut servir à **deux parents** (un couple) : la page demande alors « Qui êtes-vous ? » parmi ces deux noms seulement.
-- Pour **déconnecter tous les téléphones** (secret divulgué, par exemple) : fonction `deconnecterTout` dans l'éditeur.
+Les fonctions dont le nom finit par `_` sont privées : la page ne peut pas les appeler. Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps. Pour suivre les erreurs : **Exécutions** dans l'éditeur.
 
-**Mise en place**, dans l'éditeur Apps Script, fichier **Installation** ou **Parents** :
-
-1. `installerConnexion` : crée l'onglet `app_parents` (avec les cases à cocher) et le secret de signature.
-2. `importerParents` : ajoute chaque bénévole de l'onglet `Bénévoles` avec un nouvel id et son e-mail du recensement, `actif` et `benevole_valide` cochés. Elle remplace aussi les noms de parents déjà écrits dans `app_enfants` par leurs ids. Relancer n'ajoute que les nouveaux bénévoles.
-3. Compléter à la main : les parents qui ne sont pas bénévoles, les cases `benevole_valide` à décocher.
-4. `verifierParents` : liste les incohérences (id en double, e-mail manquant, enfant rattaché à un id inconnu ou inactif, bénévole validé dont le nom n'est pas dans `Bénévoles`). À relancer après chaque gros changement.
-
-**Protections :** au plus 3 codes par adresse et par heure, 5 essais par code, et la même réponse que l'adresse soit connue ou non (on ne peut pas tester qui est à l'école). Le secret de signature est dans **Propriétés du script** → `SECRET_JETON` : ne jamais le partager. L'appli n'affiche **ni e-mail ni téléphone**, et chaque action est horodatée dans `app_journal`.
-
-Quota d'e-mails de Google : environ 100 par jour avec un compte Gmail, 1 500 avec Google Workspace. Comme chacun ne se reconnecte que tous les 60 jours au plus, c'est largement suffisant.
-
-### Le message « Google n'a pas validé cette application »
-
-Il ne s'affiche **qu'à la personne qui publie**, une fois, quand elle autorise le script : **Paramètres avancés → Accéder à Espace parents → Autoriser**. Les parents ne le voient jamais, car la page tourne avec le compte de celle ou celui qui l'a publiée.
-
-## Le périscolaire des enfants
-
-Un parent qui a des enfants rattachés voit un onglet **🧒 Périscolaire** : une grille par semaine et par enfant (lundi, mardi, jeudi, vendredi × Matin, Soir 1, Soir 2). Il touche une case pour inscrire ou désinscrire, jusqu'à **midi le jour même**. Un bouton recopie la semaine sur les suivantes.
-
-### Qui voit quoi ?
-
-Une fois connecté, chacun a des accès selon `app_parents` et `app_enfants` :
-
-| Condition | Donne accès à |
-|---|---|
-| `benevole_valide` coché dans `app_parents` | 🙋 Missions |
-| Son id figure dans la colonne `parents` d'un enfant actif de `app_enfants` | 🧒 Périscolaire |
-
-Un parent qui remplit les deux conditions voit les deux onglets. Un parent non bénévole ne voit que le périscolaire, un bénévole sans enfant ne voit que les missions.
-
-### Mettre en place (une seule fois)
-
-1. Dans **Propriétés du script**, vérifier que `SHEET_ID` est bien l'ID du classeur visé.
-2. Dans l'éditeur Apps Script, fichier **Installation**, choisir la fonction puis **Exécuter** :
-   - `installerPeriscolaire` pour le **vrai** classeur : crée les onglets vides et les 3 créneaux ;
-   - `installerDemoPeriscolaire` pour un classeur **de test** : ajoute des enfants fictifs, rattachés aux premiers parents de `app_parents` (lancer `importerParents` avant), et un parent fictif non bénévole `P900`.
-   Ces fonctions ne créent que les onglets absents et refusent de tourner depuis la page web.
-3. Remplir `app_enfants` : un enfant par ligne, et dans `parents` le ou les **ids** de `app_parents`, séparés par « ; » (ex. `P001 ; P014`). Puis lancer `verifierParents`.
-4. Remplir `app_fermetures` : une ligne par période de vacances ou de fermeture (`debut`, `fin`, `motif`).
-
-| Onglet | Qui le remplit |
-|---|---|
-| `app_enfants` | Le bureau |
-| `app_peri_creneaux` | Le bureau (horaires et jours modifiables) |
-| `app_peri_inscriptions` | **L'appli uniquement** : une ligne par changement, la dernière ligne compte |
-| `app_fermetures` | Le bureau |
-
-### Mises à jour et cache
-
-Pour aller vite, la page garde en mémoire les bénévoles, les enfants, les créneaux et les fermetures. **Dès qu'on modifie l'un de ces onglets à la main, cette mémoire est vidée automatiquement** et la page voit le changement au chargement suivant. Les missions et les inscriptions ne sont jamais mises en mémoire : elles sont toujours lues en direct.
-
-Ce vidage automatique s'active **une seule fois** depuis l'éditeur Apps Script : fichier **Installation**, fonction **`activerViderCacheAuto`**, puis **Exécuter**. Relancez-la si vous changez `SHEET_ID`. Sans elle, la mémoire se vide quand même toute seule au bout de 10 minutes, ou avec **`viderCache`**.
-
-| Onglet modifié | Effet |
-|---|---|
-| `Bénévoles`, `Calcul`, réponses au formulaire | La liste des noms de bénévoles est relue |
-| `app_parents` | Les parents, leurs e-mails et leurs droits sont relus |
-| `app_enfants` | Les enfants et la liste des parents sont relus |
-| `app_peri_creneaux`, `app_fermetures` | Les créneaux ou les fermetures sont relus |
-| Ligne ou colonne ajoutée ou supprimée, onglet renommé | Tout est relu |
-
-**Missions et inscriptions** (`Missions`, `app_peri_inscriptions`) ne sont jamais mises en mémoire côté serveur. Une mission ajoutée ou une inscription faite directement dans le fichier apparaît :
-- à la prochaine ouverture de la page ;
-- quand on revient sur la page laissée ouverte (téléphone en veille, autre appli…), au plus une fois toutes les 30 secondes ;
-- et toutes les 2 minutes tant que la page est affichée.
-
-## 4. Développer
-
-```sh
-npm run typecheck   # vérifie le TypeScript
-npm run push        # compile et envoie
-```
-
-- `src/Code.ts` contient le code serveur. Les fonctions sans `_` final (`chargerTout`, `getMissions`, `inscrire`, `desinscrire`…) sont appelables depuis la page : elles prennent toutes le **jeton de connexion** puis le nom choisi en premiers arguments, et vérifient que ce nom est bien lié à l'adresse du jeton. Les autres sont privées.
-- `src/Connexion.ts` contient la connexion : code par e-mail, jeton signé.
-- `src/Parents.ts` lit l'onglet `app_parents` et contient `importerParents` et `verifierParents`.
-- `src/index.html` contient la page, avec son style et son script.
-- Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps.
-
-Pour suivre les erreurs : dans l'éditeur Apps Script, ouvre **Exécutions**.
-
-## 5. Pistes pour la suite
+## Pistes pour la suite
 
 - Intégrer la page dans le site de l'école : adresse courte pour le QR code, et en général plus de bandeau « créée par un utilisateur de Google Apps Script ».
-- Un rappel par e-mail la veille d'une mission (`MailApp` et un déclencheur horaire). Le classeur sait déjà inviter les bénévoles dans un Google Agenda.
-- Afficher ses heures et son reste à faire (colonnes déjà calculées dans `Bénévoles`).
+- Afficher à chaque parent ses heures (déjà dans l'onglet `heures`).
+- Un rappel par e-mail la veille d'une mission (`MailApp` et un déclencheur horaire).
+- Saisir les missions depuis l'appli, à la place de l'ancien formulaire.

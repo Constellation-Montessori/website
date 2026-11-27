@@ -5,3 +5,4 @@ dist/
 .DS_Store
 apercu/
 .claude/launch.json
+.clasp.perso.json

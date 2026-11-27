@@ -1,27 +1,19 @@
 /**
  * Inscription des enfants au périscolaire : une grille par semaine et par enfant.
  *
- * Onglets (ligne 1 = en-têtes) :
- *  - app_enfants           : id | prenom | nom | ambiance | parents | actif
- *                            « parents » = un ou plusieurs ids de app_parents, séparés par « ; » (ex. « P001 ; P002 »).
- *                            Un parent voit le périscolaire dès qu'un enfant actif porte son id.
- *  - app_peri_creneaux     : code | libelle | debut | fin | jours | places
- *                            « jours » = « lundi, mardi, jeudi, vendredi ». « places » : inutilisé pour l'instant.
- *  - app_peri_inscriptions : horodatage | date | creneau | enfant_id | statut | par | maj
- *                            Écrit uniquement par l'appli. statut = « present » ou « absent ».
- *                            Pour un même enfant, une même date et un même créneau, la DERNIÈRE ligne gagne :
- *                            rien n'est effacé, l'historique reste lisible.
- *  - app_fermetures        : debut | fin | motif   (facultatif : vacances, ponts, jours fériés)
+ * Onglets (ligne 1 = en-têtes, voir Classeur.ts) :
+ *  - enfants           : id | prenom | nom | ambiance | parents | actif
+ *                        « parents » = un ou plusieurs ids de l'onglet parents, séparés par « ; » (ex. « P001 ; P002 »).
+ *                        Un parent voit le périscolaire dès qu'un enfant actif porte son id.
+ *  - peri_creneaux     : code | libelle | debut | fin | jours      (« jours » = « lundi, mardi, jeudi, vendredi »)
+ *  - peri_inscriptions : horodatage | date | creneau | enfant_id | statut | par
+ *                        Écrit uniquement par l'appli. statut = « present » ou « absent ».
+ *                        Pour un même enfant, une même date et un même créneau, la DERNIÈRE ligne gagne :
+ *                        rien n'est effacé, l'historique reste lisible.
+ *  - fermetures        : debut | fin | motif   (vacances, ponts, jours fériés)
  *
  * Règle : un jour est modifiable jusqu'à MIDI LE JOUR MÊME (heure de Paris). Pas de limite de places.
  */
-
-const ONGLETS_PERI = {
-  enfants: 'app_enfants',
-  creneaux: 'app_peri_creneaux',
-  inscriptions: 'app_peri_inscriptions',
-  fermetures: 'app_fermetures',
-} as const;
 
 const HEURE_LIMITE_PERI = '12:00';
 const NB_SEMAINES_PERI_MAX = 12; // jusqu'où on peut avancer dans le calendrier
@@ -52,7 +44,6 @@ interface PeriJour {
 /** La semaine du lundi donné (vide = semaine en cours) pour le parent « nom ». null si le périscolaire n'est pas installé. */
 function getPeri(jeton: string, nomChoisi: string, lundi: string): PeriVue | null {
   const moi = personneConnectee_(jeton, nomChoisi);
-  if (!classeur_().getSheetByName(ONGLETS_PERI.enfants)) return null;
   return vuePeri_(moi.id, lundi);
 }
 
@@ -148,17 +139,13 @@ function verifierCreneauModifiable_(date: string, creneau: string): void {
   if (!modifiablePeri_(d)) throw new Error('Trop tard : ce jour n’est plus modifiable depuis midi. Prévenez l’équipe du périscolaire.');
 }
 
-/** Ajoute une ligne par changement dans app_peri_inscriptions. « par » = « P001 Lise MAROT », lisible et sans ambiguïté. */
+/** Ajoute une ligne par changement dans peri_inscriptions. « par » = « P001 Lise MAROT », lisible et sans ambiguïté. */
 function ecrirePresences_(changements: [string, string, string, boolean][], moi: Personne): void {
-  const par = `${moi.id} ${moi.nom}`;
   if (!changements.length) return;
-  const sh = feuille_(ONGLETS_PERI.inscriptions);
   const maintenant = new Date();
-  const debut = sh.getLastRow() + 1;
-  sh.getRange(debut, 2, changements.length, 1).setNumberFormat('@'); // dates en texte : pas de conversion par Sheets
-  sh.getRange(debut, 1, changements.length, 7).setValues(
-    changements.map(([date, creneau, enfant, present]) => [maintenant, date, creneau, enfant, present ? 'present' : 'absent', par, '']),
-  );
+  ajouterLignes_(ONGLETS.inscriptions, changements.map(([date, creneau, enfant, present]) => ({
+    horodatage: maintenant, date, creneau, enfant_id: enfant, statut: present ? 'present' : 'absent', par: `${moi.id} ${moi.nom}`,
+  })));
   SpreadsheetApp.flush();
 }
 
@@ -167,78 +154,53 @@ function modifiablePeri_(date: string): boolean {
   return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') < `${date} ${HEURE_LIMITE_PERI}`;
 }
 
-function aujourdhui_(): string {
-  return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-}
-
-/** Calcul de dates en UTC à midi : pas de souci de changement d'heure. */
-function ajouterJours_(iso: string, n: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function lundiDe_(iso: string): string {
-  const jour = new Date(`${iso}T12:00:00Z`).getUTCDay(); // 0 = dimanche
-  return ajouterJours_(iso, jour === 0 ? -6 : 1 - jour);
-}
-
 // ---------------------------------------------------------------------------
 // Lecture des onglets (toujours en texte affiché, comme pour les missions)
 // ---------------------------------------------------------------------------
 
-/** Onglets remplis à la main par le bureau, qui changent rarement : gardés 10 minutes en cache. */
-function lignesTexteEnCache_(onglet: string): string[][] {
-  return enCache_(`onglet|${onglet}`, 600, () => lignesTexte_(onglet));
-}
+interface Enfant { id: string; prenom: string; nom: string; ambiance: string; parents: string[]; actif: boolean }
 
-function lignesTexte_(onglet: string): string[][] {
-  const sh = classeur_().getSheetByName(onglet);
-  if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).filter((l) => l.some((x) => x.trim() !== ''));
-}
-
-function lireEnfants_(): { id: string; prenom: string; nom: string; ambiance: string; parents: string[]; actif: boolean }[] {
-  return lignesTexteEnCache_(ONGLETS_PERI.enfants)
-    .filter((l) => l[0].trim())
+function lireEnfants_(): Enfant[] {
+  return lignesEnCache_(ONGLETS.enfants)
+    .filter((l) => l.id)
     .map((l) => ({
-      id: l[0].trim(),
-      prenom: l[1].trim(),
-      nom: l[2].trim(),
-      ambiance: l[3].trim(),
-      parents: l[4].split(/[;,]/).map(normaliserId_).filter(Boolean), // ids de app_parents
-      actif: estVrai_(l[5]),
+      id: l.id,
+      prenom: l.prenom,
+      nom: l.nom,
+      ambiance: l.ambiance,
+      parents: l.parents.split(/[;,]/).map(normaliserId_).filter(Boolean), // ids de l'onglet parents
+      actif: estVrai_(l.actif),
     }));
 }
 
 function lireCreneauxPeri_(): { code: string; libelle: string; debut: string; fin: string; jours: number[] }[] {
-  return lignesTexteEnCache_(ONGLETS_PERI.creneaux)
-    .filter((l) => l[0].trim())
+  return lignesEnCache_(ONGLETS.creneaux)
+    .filter((l) => l.code)
     .map((l) => ({
-      code: l[0].trim(),
-      libelle: l[1].trim() || l[0].trim(),
-      debut: heure_(l[2]),
-      fin: heure_(l[3]),
-      jours: l[4].split(/[,;\s]+/).map(jourNumero_).filter((j) => j > 0),
+      code: l.code,
+      libelle: l.libelle || l.code,
+      debut: heure_(l.debut),
+      fin: heure_(l.fin),
+      jours: l.jours.split(/[,;\s]+/).map(jourNumero_).filter((j) => j > 0),
     }))
     .sort((a, b) => a.debut.localeCompare(b.debut));
 }
 
-/** presences["date|creneau|enfant"] = true si présent. La dernière ligne gagne. */
+/** presences["date|creneau|enfant"] = true si présent. La dernière ligne gagne. Toujours lu en direct. */
 function lirePresences_(): Record<string, boolean> {
   const res: Record<string, boolean> = {};
-  for (const l of lignesTexte_(ONGLETS_PERI.inscriptions)) {
-    const statut = l[4].trim().toLowerCase();
-    const cle = `${dateIso_(l[1])}|${l[2].trim()}|${l[3].trim()}`;
-    if (statut === 'present' || statut === 'active') res[cle] = true; // « active » : ancien nom de « present »
-    else if (statut === 'absent' || statut === 'annulee') res[cle] = false;
+  for (const l of lireLignes_(ONGLETS.inscriptions)) {
+    const statut = l.statut.toLowerCase();
+    const cle = `${dateIso_(l.date)}|${l.creneau}|${l.enfant_id}`;
+    if (statut === 'present') res[cle] = true;
+    else if (statut === 'absent') res[cle] = false;
   }
   return res;
 }
 
 function lireFermetures_(): { debut: string; fin: string; motif: string }[] {
-  return lignesTexteEnCache_(ONGLETS_PERI.fermetures)
-    .map((l) => ({ debut: dateIso_(l[0]), fin: dateIso_(l[1]) || dateIso_(l[0]), motif: (l[2] || '').trim() }))
+  return lignesEnCache_(ONGLETS.fermetures)
+    .map((l) => ({ debut: dateIso_(l.debut), fin: dateIso_(l.fin) || dateIso_(l.debut), motif: l.motif }))
     .filter((f) => f.debut);
 }
 
@@ -254,9 +216,4 @@ function jourNumero_(texte: string): number {
   const t = String(texte).trim().toLowerCase().slice(0, 3);
   const i = NOMS_JOURS.findIndex((n) => n.slice(0, 3) === t);
   return i <= 0 ? 0 : i;
-}
-
-function estVrai_(v: unknown): boolean {
-  const t = String(v).trim().toLowerCase();
-  return v === true || t === 'true' || t === 'vrai' || t === 'oui';
 }

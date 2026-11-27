@@ -842,7 +842,12 @@
   }
 
   async function charger() {
-    try { missions = await appeler('getMissions', nom()); rendreFiltres(); rendre(); }
+    try {
+      const frais = await appeler('chargerTout', nom());
+      garderJeton(frais.jeton);
+      missions = frais.missions;
+      rendreFiltres(); rendre();
+    }
     catch (e) { afficherMessage(e.message, true); $('liste').innerHTML = ''; }
   }
 
