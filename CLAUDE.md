@@ -61,7 +61,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 apercu/             # aperçu local avec données fictives (ignoré par git)
 ```
 
-**Scripts** : `npm run typecheck` · `npm run build` · `npm run push` · `npm run deploy`.
+**Scripts** : `npm run typecheck` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer.
 
 ### Le classeur existant : « Planning des bénévoles »
 

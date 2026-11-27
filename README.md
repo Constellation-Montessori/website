@@ -53,14 +53,19 @@ La première fois, dans l'éditeur Apps Script : **Déployer → Nouveau déploi
 
 Google demande d'autoriser l'accès aux feuilles de calcul : c'est normal. Copie ensuite l'URL `…/exec`. C'est elle qu'il faut mettre derrière le bouton « Espace parents » du site et dans le QR code.
 
-Pour les mises à jour, garde la même URL :
+Pour les mises à jour, il faut garder la même URL. Une seule fois, note l'ID du déploiement dans `.clasp.json` :
 
 ```sh
-npx clasp deployments                                     # récupère l'ID du déploiement
-npm run push && npx clasp deploy -i <ID_DEPLOIEMENT>
+npx clasp list-deployments   # l'ID utile est celui qui n'est PAS marqué @HEAD
 ```
 
-`npm run deploy` crée un **nouveau** déploiement, donc une nouvelle URL. Il ne sert que pour tester.
+puis ajoute dans `.clasp.json` la ligne `"deploymentId": "<ID_DEPLOIEMENT>"` (voir `.clasp.json.example`). Ensuite, à chaque mise à jour :
+
+```sh
+npm run deploy -- "v0.26 ce qui a changé"   # compile, envoie, puis met à jour ce même déploiement
+```
+
+Sans `deploymentId`, `npm run deploy` s'arrête sans rien publier, pour ne jamais créer une nouvelle URL par erreur.
 
 ### Accès : sans compte Google, avec un code école
 
