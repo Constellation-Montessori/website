@@ -54,7 +54,7 @@
 src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
 src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMission_)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
-                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS
+                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS, MODE_DEV
 src/Parents.ts      # onglet parents (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
 src/Outils.ts       # éditeur : verifierClasseur, viderCache, deconnecterTout ; déclencheur surModificationClasseur

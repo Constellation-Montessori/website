@@ -75,7 +75,7 @@ La page est ouverte à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOU
 
 **Protections :** au plus 3 codes par numéro et par heure, 5 essais par code (ensuite, il faut en redemander un), et la même réponse que le numéro soit connu ou non.
 
-**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part) et `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut).
+**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut) et `MODE_DEV` (si elle est présente : aucun SMS, le code `000000` connecte ; à ne pas laisser en production).
 
 ## Les fonctions de l'éditeur Apps Script
 

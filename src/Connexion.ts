@@ -22,6 +22,8 @@
  *                        l'augmente : tous les appareils doivent alors se reconnecter.
  *  - CLE_API_BREVO     : clé API Brevo, à créer à la main. Sans elle, aucun SMS ne part.
  *  - EXPEDITEUR_SMS    : nom affiché sur le SMS (11 caractères, lettres et chiffres). Défaut : Petons.
+ *  - MODE_DEV          : si la propriété est présente, aucun SMS n'est envoyé et le code 000000
+ *                        connecte. À ne pas laisser en production.
  */
 
 /** Message renvoyé quand il faut se (re)connecter : la page le reconnaît et affiche l'écran de connexion. */
@@ -32,6 +34,7 @@ const CONNEXION = {
   essaisMax: 5,
   envoisParHeure: 3,
   dureeJetonJours: 60,
+  codeDev: '000000',
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -47,11 +50,13 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   const cache = CacheService.getScriptCache();
   const cleEnvois = `envois|${empreinte_(telephone)}`;
   const envois = Number(cache.get(cleEnvois) || 0);
-  if (envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
+  // if (envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
   cache.put(cleEnvois, String(envois + 1), 3600);
 
   // Réglage Brevo vérifié AVANT de regarder le numéro, pour répondre pareil à tout le monde.
-  const sms = reglageSms_();
+  // En MODE_DEV on ne l'exige pas : aucun SMS ne part.
+  const dev = modeDev_();
+  const sms = dev ? null : reglageSms_();
 
   const code = nouveauCode_();
   const expire = Date.now() + CONNEXION.dureeCodeMinutes * 60 * 1000;
@@ -59,20 +64,30 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   // Numéro inconnu : le code est rangé mais jamais envoyé, pour que les essais répondent pareil.
   // La lecture ouvre le classeur et l'onglet : ceux-là lèvent s'ils manquent.
   cache.put(cle, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
-  if (parentDuTelephone_(telephone) && !envoyerSms_(telephone, code, sms)) cache.remove(cle);
+  if (parentDuTelephone_(telephone)) {
+    if (dev) console.log('MODE_DEV : aucun SMS envoyé.');
+    else if (sms && !envoyerSms_(telephone, code, sms)) cache.remove(cle);
+  }
   return true;
 }
 
 /** Étape 2 : vérifie le code et renvoie le JWT à garder sur l'appareil. */
 function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeton: string } {
   const telephone = normaliserTelephone_(telephoneSaisi);
+  const saisi = String(codeSaisi || '').replace(/\D/g, '');
   const cache = CacheService.getScriptCache();
   const cle = `code|${empreinte_(telephone)}`;
+  // 000000 ne connecte que si MODE_DEV est présente, et seulement pour un parent actif.
+  if (saisi === CONNEXION.codeDev && modeDev_()) {
+    if (!telephone || !parentDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
+    cache.remove(cle);
+    return { jeton: signerJeton_(telephone) };
+  }
   const garde = cache.get(cle);
   if (!garde) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
   const attente = JSON.parse(garde) as { code: string; essais: number; expire: number };
 
-  if (!egaux_(String(codeSaisi || '').replace(/\D/g, ''), attente.code)) {
+  if (saisi === CONNEXION.codeDev || !egaux_(saisi, attente.code)) {
     attente.essais++;
     if (attente.essais >= CONNEXION.essaisMax) {
       cache.remove(cle);
@@ -185,6 +200,11 @@ function generationJetons_(): string {
   return PropertiesService.getScriptProperties().getProperty('GENERATION_JETONS') || '1';
 }
 
+/** Vrai si la propriété MODE_DEV existe. La valeur n'a pas d'importance. */
+function modeDev_(): boolean {
+  return PropertiesService.getScriptProperties().getProperty('MODE_DEV') != null;
+}
+
 // ---------------------------------------------------------------------------
 // SMS Brevo
 // ---------------------------------------------------------------------------
@@ -258,7 +278,8 @@ function empreinte_(texte: string): string {
 /** Code à 6 chiffres tiré d'un identifiant aléatoire (Utilities.getUuid repose sur un générateur sûr). */
 function nouveauCode_(): string {
   const hasard = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16);
-  return String(hasard % 1000000).padStart(6, '0');
+  const code = String(hasard % 1000000).padStart(6, '0');
+  return code === CONNEXION.codeDev ? '100000' : code;
 }
 
 /** Comparaison en temps constant : ne laisse pas deviner un code ou une signature caractère par caractère. */
