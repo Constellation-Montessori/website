@@ -53,14 +53,14 @@
 ```
 src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
 src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMission_)
-src/Connexion.ts    # code par e-mail (demanderCodeConnexion, validerCodeConnexion), jeton HMAC, identifier_ / personneConnectee_ / benevoleConnecte_
-                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS
-src/Parents.ts      # onglet parents (lireParents_, parentsDeLEmail_)
+src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
+                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS, MODE_DEV
+src/Parents.ts      # onglet parents (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
 src/Outils.ts       # éditeur : verifierClasseur, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
 src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
-appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.send_mail, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
+appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.external_request, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist + deploymentId (.clasp.json est ignoré par git)
 ```
 
@@ -77,7 +77,7 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | Onglet | Colonnes |
 |---|---|
 | `missions` | `date` (vraie date, format `ddd dd/mm/yyyy`) · `type` · `mission` · `debut` · `fin` (texte `HH:mm`) · `lieu` · `benevoles_necessaires` · `benevole_1`…`benevole_4` (liste déroulante sur `parents!B2:B`, saisie libre acceptée) · `remarques` |
-| `parents` | `id` (`P001`…) · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques`. Seules `id`, `nom`, `email`, `actif`, `benevole_valide` sont requises (`COLONNES_REQUISES`) ; le reste vient du recensement et n'est jamais montré dans l'appli |
+| `parents` | `id` (`P001`…) · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques`. `telephone` (E.164) est la clé de connexion. Sont requises (`COLONNES_REQUISES`) : `id`, `nom`, `telephone`, `actif`, `benevole_valide`. L'e-mail et le reste viennent du recensement et ne sont jamais montrés |
 | `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (**ids**, séparés par « ; ») · `actif` ☑ |
 | `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` |
 | `peri_inscriptions` | `horodatage` · `date` (texte `yyyy-MM-dd`) · `creneau` · `enfant_id` · `statut` (`present` / `absent`) · `par` (« P001 Nom »). **Écrit uniquement par l'appli ; la dernière ligne gagne.** |
@@ -101,11 +101,12 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 - Inscription : première case `benevole_N` vide. Renfort possible quand c'est complet, tant qu'il reste une case. Désinscription : on vide la case. Chaque action va dans `journal`.
 - Une case peut contenir un nom annoté (« Lise MAROT (16h15-17h15) ») : elle compte pour ce nom.
 - Plus de modification à partir de l'heure de début, heure de Paris.
-- **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par e-mail** (`src/Connexion.ts`) :
-  - le parent tape son e-mail → code à 6 chiffres envoyé par `MailApp`, gardé 10 min dans `CacheService` (5 essais, 3 envois par adresse et par heure, même réponse que l'adresse soit connue ou non) ;
-  - code bon → **jeton** `base64(données).base64(HMAC-SHA256)` avec e-mail, expiration (60 jours) et `GENERATION_JETONS` ; gardé en `localStorage` (`petons.jeton`) et renouvelé par chaque `chargerTout` ;
-  - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` / `personneConnectee_` / `benevoleConnecte_` vérifient le jeton, que le nom est lié à l'adresse et, pour les missions, `benevole_valide`. Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
-- **Droits** : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `chargerTout` renvoie `jeton` renouvelé et `personnes: { id, nom, benevole, parent }[]` (seulement celles de l'adresse connectée) ; les onglets Missions/Périscolaire n'apparaissent que pour une personne qui a les deux rôles.
+- **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par SMS** (`src/Connexion.ts`, Brevo) :
+  - le parent tape son numéro → code à 6 chiffres envoyé par Brevo (`UrlFetchApp`), gardé 10 min dans `CacheService` (5 essais puis il faut en redemander un, 3 envois par numéro et par heure, même réponse que le numéro soit connu ou non) ;
+  - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; gardé en `localStorage` (`petons.jeton`) et renouvelé par chaque `chargerTout` ;
+  - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` vérifie le jeton et retrouve le parent actif du numéro (le `nom` envoyé par la page est ignoré). Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
+- **Un numéro égale un parent.** `verifierClasseur` signale les numéros en double.
+- **Droits** : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `chargerTout` renvoie `jeton` renouvelé et une seule personne `{ id, nom, benevole, parent }` ; les onglets Missions/Périscolaire n'apparaissent que si elle a les deux rôles.
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
@@ -126,7 +127,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Interface
 
-- Écran de connexion (e-mail, puis code à 6 chiffres validé dès qu'il est complet), « Qui êtes-vous ? » seulement si l'adresse a plusieurs noms, puis les missions avec « Bonjour … · Se déconnecter » (ou « Ce n'est pas moi » si plusieurs noms).
+- Écran de connexion (numéro de mobile, puis code à 6 chiffres validé dès qu'il est complet), puis les missions avec « Bonjour … · Se déconnecter ».
 - Filtres derrière un bouton « Filtres » qui ouvre un panneau par le bas (types à cocher, interrupteur « il manque du monde » activé par défaut).
 - **Chaque attente du serveur montre une roue** (`.roue`) : plein écran à l'ouverture (`afficherChargement`), dans le bouton (`boutonEnAttente` / `boutonPret` : envoi et vérification du code, inscription, recopie), sur la grille du périscolaire (`grilleEnAttente` : changement de semaine, recopie), dans la liste des missions (`charger`), et sur chaque case cochée avec la ligne « Enregistrement de N modifications… » puis « Enregistré ✓ » (`afficherEnregistrement`).
 - Pas de message de succès : la confirmation se fait **sur le bouton** (« Inscrit·e ✓ », « Retiré·e ✓ », « Recopié ✓ » pendant 2 s). Seules les erreurs s'affichent en message.

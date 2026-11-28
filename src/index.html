@@ -23,30 +23,6 @@
     .logo { position: absolute; top: 8px; right: 16px; width: 68px; height: 68px; mix-blend-mode: multiply; pointer-events: none; }
     label { font-weight: 700; display: block; margin-bottom: 6px; }
     .aide { color: var(--gris); font-size: .9rem; margin: 8px 0 0; }
-    /* Champ « Votre nom » + bouton « ? » qui ouvre une bulle d'aide. */
-    .champ-nom { display: flex; gap: 8px; align-items: center; position: relative; }
-    .champ-nom input { flex: 1; min-width: 0; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
-                       border: 1px solid var(--bord); background: var(--carte); color: inherit; }
-    .champ-nom input:focus { outline: 2px solid var(--encre); outline-offset: 1px; }
-    .liste-noms { list-style: none; margin: 8px 0 0; padding: 4px; max-height: 45vh; overflow-y: auto;
-                  border: 1px solid var(--bord); border-radius: 12px; background: var(--carte); }
-    .liste-noms button { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 8px 12px;
-                         border: none; border-radius: 8px; background: none; color: var(--encre);
-                         font-weight: 400; font-size: 1rem; font-family: inherit; text-align: left; cursor: pointer; }
-    .liste-noms button:active { background: var(--vert-pale); }
-    .liste-noms [aria-selected="true"] button { background: var(--encre); color: #fff; font-weight: 700; }
-    .liste-noms [aria-selected="true"] button::after { content: "✓"; margin-left: auto; }
-    .liste-noms .aucun { padding: 12px; color: var(--gris); font-size: .9rem; }
-    .bouton-aide { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bord);
-                   background: var(--carte); color: var(--encre); font-weight: 700; font-size: 1.1rem; line-height: 1; font-family: inherit; cursor: pointer; }
-    .bouton-aide[aria-expanded="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
-    .bulle { position: absolute; top: calc(100% + 10px); left: 0; right: 0; z-index: 10;
-             background: var(--encre); color: #fff; border-radius: 12px; padding: 12px 14px;
-             font-size: .9rem; line-height: 1.4; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
-    .bulle::before { content: ""; position: absolute; top: -6px; right: 16px; width: 12px; height: 12px;
-                     background: var(--encre); transform: rotate(45deg); }
-    .bulle p { margin: 0; }
-    .bulle p + p { margin-top: 6px; }
     .mes { background: var(--vert-pale); border-radius: 14px; padding: 12px 14px; margin-top: 16px; }
     .mes strong { display: block; margin-bottom: 4px; }
     .mes ul { margin: 0; padding-left: 18px; }
@@ -142,8 +118,6 @@
     .code-chiffres { font-size: 1.5rem; letter-spacing: .4em; text-align: center; font-weight: 700; }
     .lien { background: none; border: none; color: var(--gris); text-decoration: underline;
             font-family: inherit; font-size: .85rem; padding: 0; margin-top: 32px; }
-    /* Deux écrans : 1. qui êtes-vous ? 2. les missions. */
-    .page-nom label { font-size: 1.1rem; margin-bottom: 10px; }
     .continuer { width: 100%; min-height: 52px; margin-top: 16px; font-size: 1rem; }
     .bonjour { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: 1rem; }
     .bonjour button { border: none; background: none; padding: 6px 0; color: var(--gris); font-size: .85rem;
@@ -206,18 +180,18 @@
   <h1>Espace parents</h1>
 
   <section id="ecran-connexion" hidden>
-    <form id="form-email">
-      <label for="email">Votre adresse e-mail</label>
-      <input class="champ" id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>
-      <p class="aide">Celle que vous avez donnée à l’école. Vous allez recevoir un code à 6 chiffres. Ensuite, ce téléphone restera connecté.</p>
-      <button class="action continuer" id="bouton-email" type="submit">Recevoir un code</button>
+    <form id="form-telephone">
+      <label for="telephone">Votre numéro de mobile</label>
+      <input class="champ" id="telephone" type="tel" inputmode="tel" autocomplete="tel" required>
+      <p class="aide">Celui que vous avez donné à l’école. Vous allez recevoir un code à 6 chiffres par SMS. Ensuite, cet appareil restera connecté.</p>
+      <button class="action continuer" id="bouton-telephone" type="submit">Recevoir un code</button>
     </form>
     <form id="form-code" hidden>
-      <label for="code-recu">Code reçu par e-mail</label>
+      <label for="code-recu">Code reçu par SMS</label>
       <input class="champ code-chiffres" id="code-recu" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required>
       <p class="aide" id="code-envoye-a"></p>
       <button class="action continuer" id="bouton-code" type="submit">Valider</button>
-      <button class="lien" id="changer-email" type="button">Pas reçu ? Changer d’adresse ou redemander un code</button>
+      <button class="lien" id="changer-telephone" type="button">Pas reçu ? Changer de numéro ou redemander un code</button>
     </form>
   </section>
 
@@ -228,28 +202,10 @@
     <span id="chargement-texte">Chargement…</span>
   </div>
 
-  <section class="page-nom" id="page-nom" hidden>
-  <label for="recherche-nom">Qui êtes-vous ?</label>
-  <div class="champ-nom">
-    <input id="recherche-nom" type="search" placeholder="Tapez votre prénom ou votre nom" autocomplete="off"
-           autocapitalize="words" spellcheck="false" role="combobox" aria-autocomplete="list"
-           aria-controls="liste-noms" aria-expanded="true">
-    <button class="bouton-aide" id="bouton-aide" type="button" aria-label="Aide sur le choix du nom"
-            aria-expanded="false" aria-controls="bulle-aide">?</button>
-    <div class="bulle" id="bulle-aide" role="tooltip" hidden>
-      <p>Plusieurs personnes utilisent cette adresse e-mail. Choisissez qui vous êtes : ce sera mémorisé sur ce téléphone.</p>
-      <p>Il manque un nom ? Contactez le bureau.</p>
-    </div>
-  </div>
-  <ul class="liste-noms" id="liste-noms" role="listbox" aria-label="Personnes"><li class="aucun">Chargement…</li></ul>
-  <button class="action continuer" id="continuer" type="button">Continuer</button>
-  <button class="lien" id="oublier" type="button">Se déconnecter</button>
-  </section>
-
   <section id="page-missions" hidden>
   <p class="bonjour">
     <span>Bonjour <strong id="bonjour-nom"></strong></span>
-    <button id="changer-nom" type="button">Ce n’est pas moi</button>
+    <button id="changer-nom" type="button">Se déconnecter</button>
   </p>
   <div class="onglets" id="onglets" role="tablist" hidden>
     <button type="button" role="tab" id="onglet-missions" aria-controls="vue-missions" aria-selected="true">🙋 Missions</button>
@@ -326,7 +282,7 @@
 <script>
   const CLE_NOM = 'petons.benevole';
   const CLE_JETON = 'petons.jeton';
-  const CLE_EMAIL = 'petons.email';
+  const CLE_TELEPHONE = 'petons.telephone';
   const ERREUR_CONNEXION = 'CONNEXION_REQUISE'; // même valeur que dans Connexion.ts
   let jeton = '';
   let missions = [];
@@ -345,8 +301,8 @@
   const moisCourt = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { month: 'short' });
   const heureCourte = (h) => h.replace(':', 'h');
 
-  /** La personne choisie et ses accès : bénévole → missions, parent → périscolaire. */
-  const moi = () => personnes.find((p) => p.nom === nom()) || { nom: '', benevole: false, parent: false };
+  /** La personne connectée et ses accès : bénévole → missions, parent → périscolaire. */
+  const moi = () => personne || { nom: '', benevole: false, parent: false };
 
   function choisirOnglet(onglet) {
     const m = moi();
@@ -585,46 +541,8 @@
   const manque = (m) => m.inscrits.length < m.necessaires;
 
   const $ = (id) => document.getElementById(id);
-  let personnes = []; // { nom, benevole, parent }
-  let nomChoisi = '';
-  const nom = () => nomChoisi;
-
-  /** Minuscules, sans accents : « Héloïse » se trouve en tapant « helo ». */
-  const sansAccents = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-  /** Noms dont chaque mot tapé apparaît quelque part (prénom ou nom, dans n'importe quel ordre). */
-  function nomsTrouves() {
-    const mots = sansAccents($('recherche-nom').value).split(/\s+/).filter(Boolean);
-    return personnes.map((p) => p.nom).filter((n) => mots.every((m) => sansAccents(n).indexOf(m) !== -1));
-  }
-
-  function choisirNom(n) {
-    nomChoisi = n;
-    $('recherche-nom').value = n;
-    afficherMessage('');
-    rendreNoms();
-  }
-
-  function rendreNoms() {
-    const liste = $('liste-noms');
-    const trouves = nomsTrouves();
-    liste.innerHTML = '';
-    if (!trouves.length) {
-      liste.innerHTML = '<li class="aucun">Aucun nom trouvé. Vérifiez l’orthographe, ou contactez le bureau.</li>';
-      return;
-    }
-    for (const n of trouves) {
-      const li = document.createElement('li');
-      li.setAttribute('role', 'option');
-      li.setAttribute('aria-selected', n === nomChoisi);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = n;
-      b.onclick = () => choisirNom(n);
-      li.appendChild(b);
-      liste.appendChild(li);
-    }
-  }
+  let personne = null; // { nom, benevole, parent }
+  const nom = () => (personne ? personne.nom : '');
 
   function lire(cle) { try { return localStorage.getItem(cle); } catch (e) { return null; } }
   function ecrire(cle, v) { try { localStorage.setItem(cle, v); } catch (e) {} }
@@ -643,47 +561,47 @@
     });
   }
 
-  /** Appelle le serveur en ajoutant le jeton de connexion. Jeton refusé (expiré, adresse retirée) : écran de connexion. */
+  /** Appelle le serveur en ajoutant le jeton de connexion. Jeton refusé (expiré, numéro retiré) : écran de connexion. */
   function appeler(fonction, ...args) {
     return appelerServeur(fonction, jeton, ...args).catch((e) => {
       if (String(e && e.message).indexOf(ERREUR_CONNEXION) !== -1) {
-        seDeconnecter('Votre connexion a expiré. Reconnectez-vous avec votre adresse e-mail.');
+        seDeconnecter('Votre connexion a expiré. Reconnectez-vous avec votre numéro de mobile.');
         throw new Error('Connexion expirée.');
       }
       throw e;
     });
   }
 
-  /** Oublie tout ce qui est gardé sur ce téléphone (sauf l'adresse e-mail, pour la pré-remplir) et revient à l'écran de connexion. */
+  /** Oublie tout ce qui est gardé sur cet appareil (sauf le numéro, pour le pré-remplir) et revient à l'écran de connexion. */
   function seDeconnecter(erreur) {
     jeton = ''; effacer(CLE_JETON); effacer(CLE_NOM); effacer(CLE_INSTANTANE);
-    nomChoisi = ''; personnes = []; missions = []; peri = null; periEnfant = '';
+    personne = null; missions = []; peri = null; periEnfant = '';
     afficherConnexion(erreur);
   }
 
-  /** Écran de connexion, étape 1 (adresse e-mail). */
+  /** Écran de connexion, étape 1 (numéro de mobile). */
   function afficherConnexion(erreur) {
     $('app').hidden = true; $('ecran-connexion').hidden = false;
-    $('form-email').hidden = false; $('form-code').hidden = true;
+    $('form-telephone').hidden = false; $('form-code').hidden = true;
     $('ecran-connexion').after($('message'));
     afficherMessage(erreur || '', !!erreur);
-    $('email').value = lire(CLE_EMAIL) || '';
-    $('email').focus();
+    $('telephone').value = lire(CLE_TELEPHONE) || '';
+    $('telephone').focus();
   }
 
-  async function envoyerEmail(e) {
+  async function envoyerTelephone(e) {
     e.preventDefault();
-    const email = $('email').value.trim();
-    if (!email) return;
-    const bouton = $('bouton-email');
+    const telephone = $('telephone').value.trim();
+    if (!telephone) return;
+    const bouton = $('bouton-telephone');
     boutonEnAttente(bouton, 'Envoi du code…');
     afficherMessage('');
     try {
-      await appelerServeur('demanderCodeConnexion', email);
-      ecrire(CLE_EMAIL, email);
-      $('form-email').hidden = true; $('form-code').hidden = false;
-      $('code-envoye-a').textContent = 'Si cette adresse est connue de l’école, un code vient d’y être envoyé (' + email +
-        '). Pensez à regarder dans les indésirables. Il est valable 10 minutes.';
+      await appelerServeur('demanderCodeConnexion', telephone);
+      ecrire(CLE_TELEPHONE, telephone);
+      $('form-telephone').hidden = true; $('form-code').hidden = false;
+      $('code-envoye-a').textContent = 'Si ce numéro est connu de l’école, un code vient d’y être envoyé (' + telephone +
+        '). Il est valable 10 minutes.';
       $('code-recu').value = '';
       $('code-recu').focus();
     } catch (err) { afficherMessage(err.message || 'Une erreur est survenue.', true); }
@@ -699,7 +617,7 @@
     boutonEnAttente(bouton, 'Vérification…');
     afficherMessage('');
     try {
-      const res = await appelerServeur('validerCodeConnexion', lire(CLE_EMAIL) || $('email').value, code);
+      const res = await appelerServeur('validerCodeConnexion', lire(CLE_TELEPHONE) || $('telephone').value, code);
       jeton = res.jeton;
       ecrire(CLE_JETON, jeton);
       demarrer();
@@ -806,7 +724,7 @@
     $('voile').hidden = !ouvrir;
     $('panneau-filtres').hidden = !ouvrir;
     document.body.style.overflow = ouvrir ? 'hidden' : '';
-    if (ouvrir) { basculerAide(false); $('panneau-filtres').focus(); } else $('ouvrir-filtres').focus();
+    if (ouvrir) $('panneau-filtres').focus(); else $('ouvrir-filtres').focus();
   }
 
   function changerFiltres() {
@@ -920,46 +838,39 @@
     catch (e) { afficherMessage(e.message, true); $('liste').innerHTML = ''; }
   }
 
-  /** Écran 1 « nom » : choisir qui l'on est. Écran 2 « missions » : la liste. */
   /** periConnu : vue périscolaire déjà reçue (undefined = à charger). */
-  function afficherPage(page, periConnu) {
-    basculerAide(false);
+  function afficherPage(periConnu) {
     afficherChargement(false);
     afficherMessage('');
-    $('page-nom').hidden = page !== 'nom';
-    $('page-missions').hidden = page !== 'missions';
-    if (page === 'missions') {
-      $('bonjour-nom').textContent = nom();
-      // Plusieurs personnes derrière l'adresse : on peut changer de personne ; sinon, on se déconnecte.
-      $('changer-nom').textContent = personnes.length > 1 ? 'Ce n’est pas moi' : 'Se déconnecter';
-      if (!moi().benevole && !moi().parent) {
-        afficherMessage('Votre adresse est bien reconnue, mais aucune mission ni aucun enfant n’y est encore rattaché. Contactez le bureau.', true);
-      }
-      rendre();
-      // Missions pas encore chargées (ex. : la personne précédente n'était pas bénévole) : on les demande.
-      if (moi().benevole && !missions.length) charger();
-      if (!moi().parent) appliquerPeri(null); // bénévole sans enfant : rien à charger
-      else if (periConnu !== undefined) appliquerPeri(periConnu);
-      else {
-        peri = null;
-        $('onglets').hidden = true;
-        $('peri-grille').innerHTML = '';
-        $('peri-enfants').innerHTML = '';
-        $('peri-semaine').textContent = 'Chargement…';
-        choisirOnglet(moi().benevole ? 'missions' : 'peri');
-        chargerPeri();
-      }
+    $('page-missions').hidden = false;
+    $('bonjour-nom').textContent = nom();
+    if (!moi().benevole && !moi().parent) {
+      afficherMessage('Vous êtes bien connecté·e, mais aucune mission ni aucun enfant n’est encore rattaché à votre nom. Contactez le bureau.', true);
+    }
+    rendre();
+    // Missions pas encore chargées : on les demande.
+    if (moi().benevole && !missions.length) charger();
+    if (!moi().parent) appliquerPeri(null); // bénévole sans enfant : rien à charger
+    else if (periConnu !== undefined) appliquerPeri(periConnu);
+    else {
+      peri = null;
+      $('onglets').hidden = true;
+      $('peri-grille').innerHTML = '';
+      $('peri-enfants').innerHTML = '';
+      $('peri-semaine').textContent = 'Chargement…';
+      choisirOnglet(moi().benevole ? 'missions' : 'peri');
+      chargerPeri();
     }
     window.scrollTo(0, 0);
   }
 
-  // ----- Instantané : les dernières données reçues, gardées sur le téléphone -----
+  // ----- Instantané : les dernières données reçues, gardées sur l'appareil -----
   // À l'ouverture, on les affiche tout de suite, puis on les remplace par les données fraîches.
   const CLE_INSTANTANE = 'petons.instantane';
 
   function sauverInstantane() {
     if (!nom()) return;
-    try { localStorage.setItem(CLE_INSTANTANE, JSON.stringify({ nom: nom(), personnes, missions, peri })); } catch (e) {}
+    try { localStorage.setItem(CLE_INSTANTANE, JSON.stringify({ personne, missions, peri })); } catch (e) {}
   }
   function lireInstantane() {
     try { return JSON.parse(localStorage.getItem(CLE_INSTANTANE) || 'null'); } catch (e) { return null; }
@@ -992,20 +903,18 @@
 
   async function demarrer() {
     $('ecran-connexion').hidden = true; $('app').hidden = false;
-    $('page-nom').before($('message'));
+    $('page-missions').before($('message'));
     afficherMessage('');
-    $('page-nom').hidden = true; $('page-missions').hidden = true;
-    let memo = lire(CLE_NOM) || '';
+    $('page-missions').hidden = true;
 
-    // 1. Affichage immédiat avec l'instantané, s'il correspond au nom mémorisé.
+    // 1. Affichage immédiat avec l'instantané, s'il décrit le parent connecté.
     const inst = lireInstantane();
     let dejaAffiche = false;
-    if (memo && inst && inst.nom === memo && Array.isArray(inst.missions) && Array.isArray(inst.personnes)) {
-      personnes = inst.personnes;
+    if (inst && inst.personne && Array.isArray(inst.missions)) {
+      personne = inst.personne;
       missions = inst.missions;
-      choisirNom(memo);
       rendreFiltres();
-      afficherPage('missions', inst.peri || null);
+      afficherPage(inst.peri || null);
       dejaAffiche = true;
     }
     // Rien à montrer en attendant (première ouverture, juste après la connexion) : la roue.
@@ -1013,26 +922,17 @@
 
     // 2. Données fraîches, en un seul appel au serveur.
     try {
-      const frais = await appeler('chargerTout', memo);
+      const frais = await appeler('chargerTout', nom());
       dernierChargement = Date.now();
       garderJeton(frais.jeton);
-      personnes = frais.personnes;
+      const autre = !dejaAffiche || nom() !== frais.personne.nom;
+      personne = frais.personne;
       missions = frais.missions;
-      // Une seule personne derrière cette adresse : pas besoin de demander qui est là.
-      if (personnes.length === 1) memo = personnes[0].nom;
-      if (memo && personnes.some((p) => p.nom === memo)) {
-        ecrire(CLE_NOM, memo);
-        if (!dejaAffiche || nom() !== memo) { choisirNom(memo); afficherPage('missions', frais.peri); }
-        else if (periEnvois === 0 && (!peri || !frais.peri || peri.lundi === frais.peri.lundi)) appliquerPeri(frais.peri);
-        rendreFiltres();
-        rendre();
-        sauverInstantane();
-      } else {
-        nomChoisi = '';
-        $('recherche-nom').value = '';
-        rendreNoms();
-        afficherPage('nom');
-      }
+      if (autre) afficherPage(frais.peri);
+      else if (periEnvois === 0 && (!peri || !frais.peri || peri.lundi === frais.peri.lundi)) appliquerPeri(frais.peri);
+      rendreFiltres();
+      rendre();
+      sauverInstantane();
     } catch (e) { afficherMessage(e.message, true); }
     afficherChargement(false);
   }
@@ -1045,39 +945,7 @@
     ecrire(CLE_MANQUANTES, seulementManquantes ? '1' : '0');
     rendreFiltres(); rendre();
   };
-  $('oublier').onclick = () => seDeconnecter();
-  $('continuer').onclick = () => {
-    if (!nom()) { afficherMessage('Choisissez d’abord votre nom dans la liste.', true); $('recherche-nom').focus(); return; }
-    ecrire(CLE_NOM, nom());
-    afficherPage('missions');
-  };
-  $('recherche-nom').oninput = () => {
-    // Taper à nouveau annule le choix, sauf si le texte est exactement un nom de la liste.
-    nomChoisi = personnes.some((p) => p.nom === $('recherche-nom').value) ? $('recherche-nom').value : '';
-    afficherMessage('');
-    rendreNoms();
-  };
-  $('recherche-nom').onkeydown = (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    // Nom déjà choisi : Entrée passe aux missions. Sinon, s'il ne reste qu'un nom, Entrée le choisit.
-    if (nom() && $('recherche-nom').value === nom()) { $('continuer').click(); return; }
-    const trouves = nomsTrouves();
-    if (trouves.length === 1) choisirNom(trouves[0]);
-  };
-  // « Ce n'est pas moi » : plusieurs personnes derrière l'adresse → on revient au choix du nom ;
-  // une seule → on se déconnecte (quelqu'un d'autre veut se connecter avec son adresse).
-  $('changer-nom').onclick = () => {
-    if (personnes.length < 2) { seDeconnecter(); return; }
-    nomChoisi = '';
-    effacer(CLE_NOM);
-    effacer(CLE_INSTANTANE);
-    peri = null;
-    periEnfant = '';
-    $('recherche-nom').value = '';
-    rendreNoms();
-    afficherPage('nom');
-  };
+  $('changer-nom').onclick = () => seDeconnecter();
   $('onglet-missions').onclick = () => choisirOnglet('missions');
   $('onglet-peri').onclick = () => choisirOnglet('peri');
   $('peri-precedente').onclick = async () => { await periFile; chargerPeri(ajouterJoursClient(peri.lundi, -7)); };
@@ -1089,18 +957,8 @@
     return d.toISOString().slice(0, 10);
   }
 
-  // Bulle d'aide du nom : s'ouvre et se ferme avec « ? », se ferme en touchant ailleurs ou avec Échap.
-  function basculerAide(ouvrir) {
-    $('bulle-aide').hidden = !ouvrir;
-    $('bouton-aide').setAttribute('aria-expanded', ouvrir);
-  }
-  $('bouton-aide').onclick = (e) => { e.stopPropagation(); basculerAide($('bulle-aide').hidden); };
-  $('bulle-aide').onclick = (e) => e.stopPropagation();
-  document.addEventListener('click', () => basculerAide(false));
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    basculerAide(false);
-    if (!$('panneau-filtres').hidden) ouvrirFiltres(false);
+    if (e.key === 'Escape' && !$('panneau-filtres').hidden) ouvrirFiltres(false);
   });
   $('ouvrir-filtres').onclick = (e) => { e.stopPropagation(); ouvrirFiltres(true); };
   $('fermer-filtres').onclick = () => ouvrirFiltres(false);
@@ -1117,11 +975,11 @@
     ecrire(CLE_MANQUANTES, '1');
     changerFiltres();
   };
-  $('form-email').onsubmit = envoyerEmail;
+  $('form-telephone').onsubmit = envoyerTelephone;
   $('form-code').onsubmit = validerCode;
-  // Les 6 chiffres tapés (ou collés depuis l'e-mail) : on valide tout de suite.
+  // Les 6 chiffres tapés (ou collés depuis le SMS) : on valide tout de suite.
   $('code-recu').oninput = () => { if ($('code-recu').value.replace(/\D/g, '').length === 6) validerCode(); };
-  $('changer-email').onclick = () => afficherConnexion();
+  $('changer-telephone').onclick = () => afficherConnexion();
 
   /** Le serveur renvoie un jeton renouvelé à chaque chargement : on reste connecté tant qu'on revient. */
   function garderJeton(nouveau) {
@@ -1133,7 +991,7 @@
   effacer('petons.code'); // ancien code école, plus utilisé
   jeton = lire(CLE_JETON) || '';
   // ----- Mise à jour automatique -----
-  // La page peut rester ouverte longtemps sur un téléphone (en arrière-plan, par exemple).
+  // La page peut rester ouverte longtemps sur un appareil (en arrière-plan, par exemple).
   // Quand on y revient, et toutes les 2 minutes tant qu'elle est affichée, on relit le classeur :
   // une mission ajoutée ou une inscription faite directement dans le fichier apparaît alors toute seule.
   let dernierChargement = 0;
@@ -1149,7 +1007,8 @@
       const frais = await appeler('chargerTout', nom());
       dernierChargement = Date.now();
       garderJeton(frais.jeton);
-      personnes = frais.personnes;
+      personne = frais.personne;
+      $('bonjour-nom').textContent = nom();
       if (moi().benevole) missions = frais.missions;
       if (periEnvois === 0 && moi().parent) {
         // Même semaine affichée : on remplace ; autre semaine choisie par le parent : on la relit.

@@ -4,7 +4,7 @@
  *
  *  - verifierClasseur : liste les incohérences (parents, enfants, missions). Ne modifie rien.
  *  - viderCache       : la page relit tout de suite le classeur (sinon : automatique, ou au bout de 10 minutes).
- *  - deconnecterTout  : déconnecte tous les téléphones (secret divulgué, changement d'équipe…).
+ *  - deconnecterTout  : déconnecte tous les appareils (secret divulgué, changement d'équipe…).
  *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
  *                       qui en ajoute un (ex. : masquer les missions passées à l'ouverture).
  *
@@ -22,8 +22,16 @@ function verifierClasseur(): string {
   for (const p of parents) vus[p.id] = (vus[p.id] || 0) + 1;
   for (const id of Object.keys(vus)) if (vus[id] > 1) problemes.push(`parents : l’id ${id} est utilisé ${vus[id]} fois.`);
   for (const p of parents) {
-    if (p.actif && !p.email) problemes.push(`parents : ${p.id} (${p.nom}) est actif mais n’a pas d’e-mail, il ne pourra pas se connecter.`);
+    if (p.actif && !p.telephone) problemes.push(`parents : ${p.id} (${p.nom}) est actif mais n’a pas de numéro, il ne pourra pas se connecter.`);
+    else if (p.telephone && !normaliserTelephone_(p.telephone)) problemes.push(`parents : ${p.id} (${p.nom}), le numéro « ${p.telephone} » semble incomplet.`);
     if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) problemes.push(`parents : ${p.id} (${p.nom}), l’e-mail « ${p.email} » semble incomplet.`);
+  }
+  const telsVus: Record<string, string> = {};
+  for (const p of parents) {
+    const tel = normaliserTelephone_(p.telephone);
+    if (!p.actif || !tel) continue;
+    if (telsVus[tel]) problemes.push(`parents : ${telsVus[tel]} et ${p.id} ont le même numéro (${tel}) : un numéro égale un parent.`);
+    telsVus[tel] = p.id;
   }
   const nomsVus: Record<string, string> = {};
   for (const p of parents) {
@@ -67,7 +75,7 @@ function viderCache(): string {
 }
 
 /**
- * Déconnecte TOUS les téléphones. Chacun devra redemander un code par e-mail.
+ * Déconnecte TOUS les appareils. Chacun devra redemander un code par SMS.
  * Les données du classeur ne bougent pas.
  */
 function deconnecterTout(): string {
@@ -75,7 +83,7 @@ function deconnecterTout(): string {
   const props = PropertiesService.getScriptProperties();
   const suivante = String(Number(props.getProperty('GENERATION_JETONS') || '1') + 1);
   props.setProperty('GENERATION_JETONS', suivante);
-  const bilan = `Tous les téléphones sont déconnectés (génération ${suivante}).`;
+  const bilan = `Tous les appareils sont déconnectés (génération ${suivante}).`;
   console.log(bilan);
   return bilan;
 }
@@ -108,7 +116,7 @@ function surReponseRecensement(e: GoogleAppsScript.Events.SheetsOnFormSubmit): v
   if (!famille || !prenom) return;
   const nom = `${prenom} ${famille.toUpperCase()}`;
   const infos: Record<string, unknown> = {
-    famille, prenom, email: normaliserEmail_(email), telephone, missions_souhaitees: missions,
+    famille, prenom, email: normaliserEmail_(email), telephone: normaliserTelephone_(telephone) || telephone, missions_souhaitees: missions,
     disponibilites, competences, frequence, remarques,
   };
   avecVerrou_(() => {

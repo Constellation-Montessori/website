@@ -8,7 +8,8 @@
  *  - en-têtes en LIGNE 1, en minuscules avec des _ (ex. benevole_valide) ;
  *  - les colonnes sont retrouvées par leur en-tête : on peut en ajouter ou les déplacer,
  *    mais pas renommer celles de la liste ci-dessous ;
- *  - tout est lu en texte affiché (getDisplayValues), comme on le voit à l'écran.
+ *  - tout est lu en texte affiché (getDisplayValues), comme on le voit à l'écran,
+ *    sauf le téléphone stocké comme nombre (voir lireLignes_).
  */
 
 const TZ = 'Europe/Paris';
@@ -49,7 +50,7 @@ const COLONNES: Record<string, string[]> = {
  * on peut les supprimer ou les renommer sans casser l'appli.
  */
 const COLONNES_REQUISES: Record<string, string[]> = {
-  parents: ['id', 'nom', 'email', 'actif', 'benevole_valide'],
+  parents: ['id', 'nom', 'telephone', 'actif', 'benevole_valide'],
 };
 const colonnesRequises_ = (onglet: string) => COLONNES_REQUISES[onglet] || COLONNES[onglet] || [];
 
@@ -67,7 +68,11 @@ function classeur_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
   if (classeurOuvert_) return classeurOuvert_;
   const id = PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID');
   if (!id) throw new Error('Aucun classeur configuré : lancez creerClasseurProd depuis l’éditeur (propriété CLASSEUR_ID).');
-  classeurOuvert_ = SpreadsheetApp.openById(id);
+  try {
+    classeurOuvert_ = SpreadsheetApp.openById(id);
+  } catch (e) {
+    throw new Error('Classeur introuvable : vérifiez la propriété CLASSEUR_ID.');
+  }
   return classeurOuvert_;
 }
 
@@ -99,21 +104,39 @@ function positions_(entetes: string[], onglet: string, attendues: string[]): Rec
 /** Une ligne de tableau : chaque colonne par son nom, plus son numéro de ligne dans l'onglet. */
 type Ligne = Record<string, string> & { _ligne: string };
 
-/** Toutes les lignes non vides d'un onglet, chaque valeur sous le nom de sa colonne. */
+/**
+ * Toutes les lignes non vides d'un onglet, chaque valeur sous le nom de sa colonne.
+ * On lit l'affichage (les heures restent « 16:15 », pas une date de 1899), sauf le téléphone :
+ * un 06 saisi dans une cellule nombre perd son 0. La barre de formule montre 685604825,
+ * l'affichage français « 685 604 825 ». On reprend le nombre brut.
+ */
 function lireLignes_(onglet: string): Ligne[] {
-  const sh = classeur_().getSheetByName(onglet);
-  if (!sh) return [];
-  const valeurs = sh.getDataRange().getDisplayValues();
+  const sh = feuille_(onglet);
+  const plage = sh.getDataRange();
+  const valeurs = plage.getDisplayValues();
+  const bruts = plage.getValues();
   const pos = positions_(valeurs[0] || [], onglet, colonnesRequises_(onglet));
   const res: Ligne[] = [];
   for (let i = 1; i < valeurs.length; i++) {
     const l = valeurs[i];
-    if (!l.some((x) => x.trim() !== '')) continue;
+    if (!l.some((x) => String(x).trim() !== '')) continue;
     const o = { _ligne: String(i + 1) } as Ligne;
-    for (const c of Object.keys(pos)) o[c] = (l[pos[c]] || '').trim();
+    for (const c of Object.keys(pos)) o[c] = celluleTexte_(c, l[pos[c]], bruts[i][pos[c]]);
     res.push(o);
   }
   return res;
+}
+
+/** Texte affiché de la cellule. Une case à cocher est lue comme booléen (pas le texte localisé).
+ *  Un téléphone stocké comme nombre est lu sans les espaces de milliers : 685604825. */
+function celluleTexte_(colonne: string, affiche: string, brut: unknown): string {
+  if ((colonne === 'actif' || colonne === 'benevole_valide') && typeof brut === 'boolean') {
+    return brut ? 'true' : 'false';
+  }
+  if (colonne === 'telephone' && typeof brut === 'number' && Number.isFinite(brut) && brut > 0) {
+    return String(Math.round(brut));
+  }
+  return String(affiche || '').trim();
 }
 
 /** Onglets remplis à la main par le bureau, qui changent rarement : gardés 10 minutes en cache. */
@@ -155,7 +178,7 @@ function enCache_<T>(cle: string, secondes: number, lire: () => T): T {
 
 /** Changer de classeur (CLASSEUR_ID) change de cache. */
 function cleCache_(cle: string): string {
-  return `v2|${PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID') || ''}|${cle}`;
+  return `v5|${PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID') || ''}|${cle}`;
 }
 
 function viderCacheClasseur_(): void {

@@ -1,6 +1,6 @@
 # Espace parents · Les Petons — Web App Google Apps Script
 
-Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent se connecte avec son e-mail, voit les **missions à venir** (périscolaire, ménage, entretien…), **s'inscrit ou se retire en un clic**, et inscrit ses **enfants au périscolaire**.
+Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent se connecte avec son numéro de mobile, voit les **missions à venir** (périscolaire, ménage, entretien…), **s'inscrit ou se retire en un clic**, et inscrit ses **enfants au périscolaire**.
 
 **Le classeur Google Sheets reste la source de vérité.** L'appli écrit le nom du parent dans une case `benevole_1` à `benevole_4` de l'onglet `missions`, exactement comme on le ferait à la main. Si l'appli s'arrête, on continue dans le classeur, rien n'est perdu.
 
@@ -29,12 +29,13 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 |---|---|
 | `id` | Identifiant court et unique : `P001`, `P002`… C'est lui qu'on écrit dans la colonne `parents` de l'onglet `enfants` (ex. `P001 ; P014`) : pas de faute de frappe possible. |
 | `nom` | Nom affiché. C'est ce nom qui est écrit dans les missions et qui compte les heures. La liste déroulante des cases `benevole_N` vient de cette colonne. |
-| `email` | L'adresse qui reçoit le code de connexion. |
+| `email` | Adresse du recensement, gardée pour le bureau. Elle ne sert pas à se connecter. |
+| `telephone` | Le numéro qui reçoit le code de connexion, en E.164 (`+336…`). |
 | `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
 | `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par le bureau). |
 
-- Seules `id`, `nom`, `email`, `actif` et `benevole_valide` servent à l'appli. Les autres (famille, téléphone, infos du recensement) sont pour le bureau : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
-- Une même adresse peut servir à **deux parents** (un couple) : la page demande alors « Qui êtes-vous ? » parmi ces deux noms seulement.
+- `id`, `nom`, `telephone`, `actif` et `benevole_valide` servent à l'appli. L'e-mail est gardé dans le classeur pour le bureau, comme le reste (famille, infos du recensement) : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
+- Un numéro égale un parent. `verifierClasseur` signale un numéro en double.
 
 ### Qui voit quoi ?
 
@@ -64,15 +65,17 @@ Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **R�
 - Le **périscolaire** : une grille par semaine et par enfant (lundi, mardi, jeudi, vendredi × Matin, Soir 1, Soir 2). On touche une case pour inscrire ou désinscrire, jusqu'à **midi le jour même**. Un bouton recopie la semaine sur les suivantes.
 - Si quelqu'un trie ou modifie le classeur pendant qu'un parent a la page ouverte, l'appli le détecte, recharge la liste et lui demande de réessayer.
 
-## Connexion : sans compte Google, avec un code reçu par e-mail
+## Connexion : sans compte Google, avec un code reçu par SMS
 
 La page est ouverte à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOUS`), mais rien n'est montré sans connexion :
 
-1. Le parent tape son **adresse e-mail**. Si elle est dans `parents` et `actif`, il reçoit un **code à 6 chiffres**, valable 10 minutes, envoyé par le compte de l'association.
-2. Il tape le code. Le téléphone garde alors un **jeton signé** : il reste connecté 60 jours, renouvelés à chaque visite.
+1. Le parent tape son **numéro de mobile**. S'il est dans `parents` et `actif`, il reçoit un **code à 6 chiffres**, valable 10 minutes, par SMS (Brevo).
+2. Il tape le code. L'appareil garde alors un **JWT signé** : il reste connecté 60 jours, renouvelés à chaque visite.
 3. À chaque action, le serveur vérifie le jeton et en déduit **qui** est connecté : on ne peut pas choisir le nom de quelqu'un d'autre.
 
-**Protections :** au plus 3 codes par adresse et par heure, 5 essais par code, et la même réponse que l'adresse soit connue ou non. Le secret de signature est dans **Propriétés du script** → `SECRET_JETON` (créé tout seul) : ne jamais le partager. Quota d'e-mails de Google : environ 100 par jour (Gmail) ou 1 500 (Workspace), largement suffisant.
+**Protections :** au plus 3 codes par numéro et par heure, 5 essais par code (ensuite, il faut en redemander un), et la même réponse que le numéro soit connu ou non.
+
+**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut) et `MODE_DEV` (si elle est présente : aucun SMS, le code `000000` connecte ; à ne pas laisser en production).
 
 ## Les fonctions de l'éditeur Apps Script
 
@@ -80,9 +83,9 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 
 | Fonction | Quand |
 |---|---|
-| `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, e-mail manquant, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`…). Ne modifie rien. |
+| `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, numéro manquant ou incomplet, numéro partagé, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`…). Ne modifie rien. |
 | `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
-| `deconnecterTout` | En cas de problème : tous les téléphones devront redemander un code. |
+| `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
 | `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 
@@ -130,13 +133,13 @@ npm run deploy -- "v0.30 ce qui a changé"   # envoie et met à jour l'appli pub
 
 Active l'API Apps Script sur https://script.google.com/home/usersettings. L'ID du déploiement s'obtient avec `npx clasp list-deployments` (celui qui n'est **pas** `@HEAD`). Sans lui, `npm run deploy` s'arrête sans rien publier, pour ne jamais créer une nouvelle URL par erreur.
 
-Première publication, dans l'éditeur : **Déployer → Nouveau déploiement → Application Web**, **Exécuter en tant que : Moi** (le compte de l'association), **Qui a accès : Tout le monde**. Google demande d'autoriser l'accès aux feuilles de calcul et l'envoi d'e-mails. Le message « Google n'a pas validé cette application » ne s'affiche qu'à la personne qui publie : **Paramètres avancés → Accéder à Espace parents → Autoriser**.
+Première publication, dans l'éditeur : **Déployer → Nouveau déploiement → Application Web**, **Exécuter en tant que : Moi** (le compte de l'association), **Qui a accès : Tout le monde**. Google demande d'autoriser l'accès aux feuilles de calcul et les requêtes vers l'extérieur (envoi des SMS). Le message « Google n'a pas validé cette application » ne s'affiche qu'à la personne qui publie : **Paramètres avancés → Accéder à Espace parents → Autoriser**.
 
 | Fichier | Contenu |
 |---|---|
 | `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le cache, le verrou, les dates |
 | `src/Code.ts` | `doGet`, `chargerTout`, les missions (`inscrire`, `desinscrire`) |
-| `src/Connexion.ts` | Code par e-mail, jeton signé, identification à chaque appel |
+| `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
 | `src/Outils.ts` | Fonctions du bureau : `verifierClasseur`, `viderCache`, `deconnecterTout` |

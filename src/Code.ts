@@ -7,7 +7,7 @@
  * tout lire et tout corriger à la main.
  *
  * La page est ouverte à tous (pas besoin de compte Google), mais rien n'est montré
- * ni modifié sans connexion : code reçu par e-mail, puis jeton signé (voir Connexion.ts).
+ * ni modifié sans connexion : code reçu par SMS, puis JWT signé (voir Connexion.ts).
  * Chaque fonction appelée par la page reçoit ce jeton en premier argument.
  *
  * Les fonctions dont le nom finit par _ sont privées : la page ne peut pas les appeler.
@@ -48,18 +48,17 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 
 /**
  * Tout ce qu'il faut pour afficher la page, en UN seul appel (chaque appel au serveur coûte cher) :
- * les personnes liées à l'adresse connectée, les missions, le périscolaire si on sait qui est là,
+ * le parent lié au numéro, les missions, le périscolaire,
  * et un jeton renouvelé (on reste connecté tant qu'on revient régulièrement).
  */
-function chargerTout(jeton: string, nom: string): { jeton: string; personnes: Personne[]; missions: MissionVue[]; peri: PeriVue | null } {
-  const { email, personnes, moi } = identifier_(jeton, nom);
+function chargerTout(jeton: string, nom: string): { jeton: string; personne: Personne; missions: MissionVue[]; peri: PeriVue | null } {
+  const { telephone, moi } = identifier_(jeton, nom);
   return {
-    jeton: signerJeton_(email),
-    personnes,
-    // Missions : pour les bénévoles (et tant qu'on ne sait pas encore qui est là).
-    missions: (moi ? moi.benevole : personnes.some((p) => p.benevole)) ? missionsAVenir_() : [],
-    // Périscolaire : pour les parents.
-    peri: moi && moi.parent ? vuePeri_(moi.id, '') : null,
+    jeton: signerJeton_(telephone),
+    personne: moi,
+    // Missions : pour les bénévoles. Périscolaire : pour les parents.
+    missions: moi.benevole ? missionsAVenir_() : [],
+    peri: moi.parent ? vuePeri_(moi.id, '') : null,
   };
 }
 
