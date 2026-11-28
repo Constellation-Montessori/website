@@ -66,7 +66,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 
 **Scripts** : `npm run typecheck` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `viderCache`, `deconnecterTout` et les trois de migration sont destinées au bureau. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou le bureau prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `viderCache`, `deconnecterTout` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 

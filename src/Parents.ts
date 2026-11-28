@@ -7,11 +7,11 @@
  *                      « parents » de l'onglet enfants : pas de faute de frappe possible sur un nom.
  *  - nom             : le nom affiché dans l'appli et écrit dans les cases benevole_N des missions.
  *                      Les heures de l'onglet heures sont comptées sur ce nom.
- *  - email           : adresse du recensement, gardée pour le bureau. Elle ne sert pas à se connecter.
+ *  - email           : adresse du recensement, gardée pour les administrateurs. Elle ne sert pas à se connecter.
  *  - telephone       : le numéro qui reçoit le code. +336…, 06…, ou 685604825 si le 0 a sauté
  *                      dans une cellule nombre. Un numéro égale un parent.
  *  - actif           : case cochée = peut se connecter. Décochée = accès coupé (en 10 minutes au plus).
- *  - benevole_valide : case cochée = peut s'inscrire aux missions (habilité par le bureau).
+ *  - benevole_valide : case cochée = peut s'inscrire aux missions (habilité par les administrateurs).
  *
  * On peut ajouter d'autres colonnes (remarques…) : l'appli les ignore et ne les montre jamais.
  */

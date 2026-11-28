@@ -3,7 +3,7 @@
  *
  * Web App Google Apps Script posée sur le classeur de l'appli (voir Classeur.ts).
  * Les parents s'inscrivent aux missions (onglet missions) et inscrivent leurs enfants
- * au périscolaire (Peri.ts). Le classeur reste la source de vérité : le bureau peut
+ * au périscolaire (Peri.ts). Le classeur reste la source de vérité : les administrateurs peuvent
  * tout lire et tout corriger à la main.
  *
  * La page est ouverte à tous (pas besoin de compte Google), mais rien n'est montré

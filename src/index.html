@@ -346,7 +346,7 @@
       if (!peri.enfants.some((e) => e.id === periEnfant)) periEnfant = peri.enfants[0].id;
       rendrePeri();
     } else if (m.parent && !m.benevole) {
-      afficherMessage('Aucun enfant n’est rattaché à votre nom pour le moment. Contactez le bureau.', true);
+      afficherMessage('Aucun enfant n’est rattaché à votre nom pour le moment. Contactez les administrateurs.', true);
     }
     choisirOnglet(!m.benevole || lire(CLE_ONGLET) === 'peri' ? 'peri' : 'missions');
     sauverInstantane();
@@ -845,7 +845,7 @@
     $('page-missions').hidden = false;
     $('bonjour-nom').textContent = nom();
     if (!moi().benevole && !moi().parent) {
-      afficherMessage('Vous êtes bien connecté·e, mais aucune mission ni aucun enfant n’est encore rattaché à votre nom. Contactez le bureau.', true);
+      afficherMessage('Vous êtes bien connecté·e, mais aucune mission ni aucun enfant n’est encore rattaché à votre nom. Contactez les administrateurs.', true);
     }
     rendre();
     // Missions pas encore chargées : on les demande.

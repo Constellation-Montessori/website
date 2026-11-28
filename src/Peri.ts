@@ -222,7 +222,7 @@ function lireFermetures_(): { debut: string; fin: string; motif: string }[] {
 function verifierEnfantDuParent_(parentId: string, enfantId: string): void {
   const enfant = lireEnfants_().find((e) => e.id === enfantId);
   if (!enfant || !enfant.actif || enfant.parents.indexOf(parentId) === -1) {
-    throw new Error('Cet enfant n’est pas rattaché à votre compte. Contactez le bureau si c’est une erreur.');
+    throw new Error('Cet enfant n’est pas rattaché à votre compte. Contactez les administrateurs si c’est une erreur.');
   }
 }
 

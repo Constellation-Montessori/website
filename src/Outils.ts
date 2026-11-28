@@ -1,5 +1,5 @@
 /**
- * Outils pour le bureau, à lancer depuis l'éditeur Apps Script :
+ * Outils pour les administrateurs, à lancer depuis l'éditeur Apps Script :
  * choisir la fonction dans la liste en haut, puis « Exécuter ». Le résultat s'affiche dans le journal.
  *
  *  - verifierClasseur : liste les incohérences (parents, enfants, missions). Ne modifie rien.
@@ -108,7 +108,7 @@ function surModificationClasseur(e: GoogleAppsScript.Events.SheetsOnChange): voi
  * Les questions du formulaire, dans l'ordre : Famille, Prénom, E-mail, Téléphone, Missions souhaitées,
  * Disponibilités, Compétences, Fréquence, Remarques (comme l'ancien « Planning des bénévoles »).
  *  - Parent déjà connu (même nom « Prénom FAMILLE ») : ses infos sont mises à jour, la dernière réponse compte.
- *  - Nouveau parent : ajouté avec un nouvel id, « actif » coché, « benevole_valide » DÉCOCHÉ (le bureau valide).
+ *  - Nouveau parent : ajouté avec un nouvel id, « actif » coché, « benevole_valide » DÉCOCHÉ (les administrateurs valident).
  */
 function surReponseRecensement(e: GoogleAppsScript.Events.SheetsOnFormSubmit): void {
   if (!e || !e.values) return;

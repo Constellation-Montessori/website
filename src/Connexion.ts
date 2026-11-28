@@ -142,7 +142,7 @@ function personneConnectee_(jeton: string, nom: string): Personne {
 /** Pour les missions : il faut en plus que la case « benevole_valide » soit cochée. */
 function benevoleConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
-  if (!moi.benevole) throw new Error('Les missions sont réservées aux bénévoles validés par le bureau.');
+  if (!moi.benevole) throw new Error('Les missions sont réservées aux bénévoles validés par les administrateurs.');
   return moi;
 }
 

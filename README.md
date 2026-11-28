@@ -12,14 +12,14 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 
 | Onglet | Colonnes | Qui le remplit |
 |---|---|---|
-| `missions` | `date` · `type` · `mission` · `debut` · `fin` · `lieu` · `benevoles_necessaires` · `benevole_1` … `benevole_4` · `remarques` | Le bureau ajoute les missions ; l'appli écrit les noms dans `benevole_N` |
-| `parents` | `id` · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques` | Le bureau, et le formulaire de recensement une fois rebranché |
-| `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` · `actif` ☑ | Le bureau |
-| `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` | Le bureau (3 créneaux par défaut) |
+| `missions` | `date` · `type` · `mission` · `debut` · `fin` · `lieu` · `benevoles_necessaires` · `benevole_1` … `benevole_4` · `remarques` | Les administrateurs ajoutent les missions ; l'appli écrit les noms dans `benevole_N` |
+| `parents` | `id` · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques` | Les administrateurs, et le formulaire de recensement une fois rebranché |
+| `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` · `actif` ☑ | Les administrateurs |
+| `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` | Les administrateurs (3 créneaux par défaut) |
 | `peri_inscriptions` | `horodatage` · `date` · `creneau` · `enfant_id` · `statut` · `par` | **L'appli uniquement** : une ligne par changement, la dernière compte |
-| `fermetures` | `debut` · `fin` · `motif` | Le bureau (vacances, ponts) |
+| `fermetures` | `debut` · `fin` · `motif` | Les administrateurs (vacances, ponts) |
 | `peri_encadrement` | `jour` · `creneau` · `horaires` · `adultes_necessaires` · `adulte_1` … `adulte_3` · `duree_h` | **Importé** du classeur de recensement périscolaire ; seule `duree_h` se remplit à la main |
-| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h` (20), `semaines_periscolaire` (36), `url_recensement_periscolaire` | Le bureau |
+| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h` (20), `semaines_periscolaire` (36), `url_recensement_periscolaire` | Les administrateurs |
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` | **Calculé** par formules, rien à remplir |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` | **L'appli uniquement** |
 
@@ -29,12 +29,12 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 |---|---|
 | `id` | Identifiant court et unique : `P001`, `P002`… C'est lui qu'on écrit dans la colonne `parents` de l'onglet `enfants` (ex. `P001 ; P014`) : pas de faute de frappe possible. |
 | `nom` | Nom affiché. C'est ce nom qui est écrit dans les missions et qui compte les heures. La liste déroulante des cases `benevole_N` vient de cette colonne. |
-| `email` | Adresse du recensement, gardée pour le bureau. Elle ne sert pas à se connecter. |
+| `email` | Adresse du recensement, gardée pour les administrateurs. Elle ne sert pas à se connecter. |
 | `telephone` | Le numéro qui reçoit le code de connexion, en E.164 (`+336…`). |
 | `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
-| `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par le bureau). |
+| `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par les administrateurs). |
 
-- `id`, `nom`, `telephone`, `actif` et `benevole_valide` servent à l'appli. L'e-mail est gardé dans le classeur pour le bureau, comme le reste (famille, infos du recensement) : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
+- `id`, `nom`, `telephone`, `actif` et `benevole_valide` servent à l'appli. L'e-mail est gardé dans le classeur pour les administrateurs, comme le reste (famille, infos du recensement) : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
 - Un numéro égale un parent. `verifierClasseur` signale un numéro en double.
 
 ### Qui voit quoi ?
@@ -55,7 +55,7 @@ Une ligne par parent actif, calculée automatiquement, comme dans l'ancien « Pl
 
 ### Le formulaire de recensement
 
-Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **Réponses → ⋮ → Sélectionner la destination des réponses → Classeur existant** → le nouveau classeur. Ensuite, chaque réponse met à jour la ligne du parent (même « Prénom FAMILLE ») ou ajoute un nouveau parent, `actif` coché et `benevole_valide` **décoché** : le bureau valide. Les questions doivent rester dans cet ordre : Famille, Prénom, E-mail, Téléphone, Missions souhaitées, Disponibilités, Compétences, Fréquence, Remarques.
+Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **Réponses → ⋮ → Sélectionner la destination des réponses → Classeur existant** → le nouveau classeur. Ensuite, chaque réponse met à jour la ligne du parent (même « Prénom FAMILLE ») ou ajoute un nouveau parent, `actif` coché et `benevole_valide` **décoché** : les administrateurs valident. Les questions doivent rester dans cet ordre : Famille, Prénom, E-mail, Téléphone, Missions souhaitées, Disponibilités, Compétences, Fréquence, Remarques.
 
 ## Ce que fait l'appli
 
@@ -142,7 +142,7 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 | `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
-| `src/Outils.ts` | Fonctions du bureau : `verifierClasseur`, `viderCache`, `deconnecterTout` |
+| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `viderCache`, `deconnecterTout` |
 | `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
 | `src/index.html` | La page, avec son style et son script |
 

@@ -46,7 +46,7 @@ const COLONNES: Record<string, string[]> = {
 };
 
 /**
- * Colonnes dont l'appli a vraiment besoin. Les autres (infos du recensement…) sont créées pour le bureau :
+ * Colonnes dont l'appli a vraiment besoin. Les autres (infos du recensement…) sont créées pour les administrateurs :
  * on peut les supprimer ou les renommer sans casser l'appli.
  */
 const COLONNES_REQUISES: Record<string, string[]> = {
@@ -139,7 +139,7 @@ function celluleTexte_(colonne: string, affiche: string, brut: unknown): string 
   return String(affiche || '').trim();
 }
 
-/** Onglets remplis à la main par le bureau, qui changent rarement : gardés 10 minutes en cache. */
+/** Onglets remplis à la main par les administrateurs, qui changent rarement : gardés 10 minutes en cache. */
 function lignesEnCache_(onglet: string): Ligne[] {
   return enCache_(`onglet|${onglet}`, 600, () => lireLignes_(onglet));
 }

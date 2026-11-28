@@ -212,7 +212,7 @@ function migrerDonnees(): string {
     const p: Record<string, unknown> = {
       id: 'P' + String(numero++).padStart(3, '0'), nom,
       email: colEmail ? normaliserEmail_(b[colEmail].split(/[;,\s]+/)[0]) : '', telephone: tel,
-      // Comme aujourd'hui : tout bénévole recensé peut s'inscrire. Le bureau décoche ensuite au cas par cas.
+      // Comme aujourd'hui : tout bénévole recensé peut s'inscrire. Les administrateurs décochent ensuite au cas par cas.
       actif: true, benevole_valide: true, ...recensement,
     };
     parNom[clePersonne_(nom)] = p;
