@@ -220,7 +220,7 @@ function estVrai_(v: unknown): boolean {
   return v === true || t === 'true' || t === 'vrai' || t === 'oui';
 }
 
-/** « Mégane  LE PALUD » et « megane le palud » donnent la même clé. */
+/** « Hélène  EXEMPLE » et « helene exemple » donnent la même clé. */
 function clePersonne_(nom: string): string {
   return String(nom).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }

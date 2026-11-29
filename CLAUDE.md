@@ -52,12 +52,12 @@
 
 ```
 src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
-src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMission_)
+src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMissions_)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
                     # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS, MODE_DEV
 src/Parents.ts      # onglet parents (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
-src/Outils.ts       # éditeur : verifierClasseur, viderCache, deconnecterTout ; déclencheur surModificationClasseur
+src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
 src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
 appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.external_request, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
@@ -66,7 +66,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 
 **Scripts** : `npm run typecheck` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `viderCache`, `deconnecterTout` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -99,7 +99,8 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 - **Tout est lu via `getDisplayValues()`** : sinon Sheets renvoie les heures comme des dates de 1899, décalées de quelques minutes par le fuseau de Paris de l'époque.
 - Chaque mission a une clé `ligne|date|début|intitulé`. Avant d'écrire, sous `LockService.getScriptLock()`, le serveur relit la ligne et vérifie que la clé correspond toujours (sinon : « le planning a été modifié »).
 - Inscription : première case `benevole_N` vide. Renfort possible quand c'est complet, tant qu'il reste une case. Désinscription : on vide la case. Chaque action va dans `journal`.
-- Une case peut contenir un nom annoté (« Lise MAROT (16h15-17h15) ») : elle compte pour ce nom.
+- Une case peut contenir un nom annoté (« Camille EXEMPLE (16h15-17h15) ») : elle compte pour ce nom.
+- **Soirée de périscolaire = deux lignes** (`16:15–17:15` et `17:15–18:15`, type « Périscolaire », même date), réunies sur une carte par la page (`grouperMissions`). `inscrire` / `desinscrire` reçoivent une ou plusieurs clés : tout est vérifié sous le même verrou avant d'écrire (tout ou rien). « Je m'inscris » prend les deux heures ; « Par créneau » ouvre le panneau pour une seule. `scinderMissionsPeriscolaire` (éditeur, relançable, aussi appelée par `migrerDonnees`) coupe les lignes 16:15–18:15 restantes ; `verifierClasseur` les signale.
 - Plus de modification à partir de l'heure de début, heure de Paris.
 - **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par SMS** (`src/Connexion.ts`, Brevo) :
   - le parent tape son numéro → code à 6 chiffres envoyé par Brevo (`UrlFetchApp`), gardé 10 min dans `CacheService` (5 essais puis il faut en redemander un, 3 envois par numéro et par heure, même réponse que le numéro soit connu ou non) ;

@@ -62,9 +62,10 @@ function chargerTout(jeton: string, nom: string): { jeton: string; personne: Per
   };
 }
 
-function inscrire(jeton: string, nomChoisi: string, cle: string): MissionVue {
+/** cles : une mission, ou les deux heures d'une soirée de périscolaire. */
+function inscrire(jeton: string, nomChoisi: string, ...cles: string[]): MissionVue[] {
   const nom = benevoleConnecte_(jeton, nomChoisi).nom;
-  return modifierMission_(cle, nom, (cases) => {
+  return modifierMissions_(cles, nom, (cases) => {
     if (cases.some((c) => memeNom_(c, nom))) throw new Error('Vous êtes déjà inscrit·e sur cette mission.');
     const libre = cases.findIndex((c) => c.trim() === '');
     if (libre === -1) throw new Error('Désolé, il n’y a plus de case libre sur cette mission.');
@@ -72,9 +73,9 @@ function inscrire(jeton: string, nomChoisi: string, cle: string): MissionVue {
   });
 }
 
-function desinscrire(jeton: string, nomChoisi: string, cle: string): MissionVue {
+function desinscrire(jeton: string, nomChoisi: string, ...cles: string[]): MissionVue[] {
   const nom = benevoleConnecte_(jeton, nomChoisi).nom;
-  return modifierMission_(cle, nom, (cases) => {
+  return modifierMissions_(cles, nom, (cases) => {
     const index = cases.findIndex((c) => memeNom_(c, nom));
     if (index === -1) throw new Error('Votre nom n’apparaît pas sur cette mission.');
     return { index, valeur: '', action: 'désinscription' };
@@ -137,41 +138,45 @@ function versMission_(l: string[], ligne: number, c: ColonnesMissions): MissionV
   };
 }
 
-/** Écrit dans une case benevole_N, après avoir revérifié la ligne sous verrou. */
-function modifierMission_(
-  cle: string,
+/** Écrit dans une case benevole_N de chaque mission, après avoir revérifié les lignes sous verrou. */
+function modifierMissions_(
+  cles: string[],
   nom: string,
   choisir: (cases: string[]) => { index: number; valeur: string; action: string },
-): MissionVue {
-  const ligne = Number(String(cle).split('|')[0]);
-  if (!(ligne > 1)) throw new Error('Mission introuvable.');
+): MissionVue[] {
+  const lignes = cles.map((cle) => Number(String(cle).split('|')[0]));
+  if (!lignes.length || lignes.some((ligne) => !(ligne > 1))) throw new Error('Mission introuvable.');
   const modifie = 'Le planning a été modifié entre-temps. La liste vient d’être rechargée, réessayez.';
 
   return avecVerrou_(() => {
     const sh = feuille_(ONGLETS.missions);
-    // On ne lit que la ligne des en-têtes et la ligne de la mission, pas tout l'onglet.
+    // On ne lit que la ligne des en-têtes et les lignes des missions, pas tout l'onglet.
     const largeur = sh.getLastColumn();
-    if (ligne > sh.getLastRow()) throw new Error(modifie);
+    const derniere = sh.getLastRow();
+    if (lignes.some((ligne) => ligne > derniere)) throw new Error(modifie);
     const colonnes = colonnesMissions_(sh.getRange(1, 1, 1, largeur).getDisplayValues()[0]);
-    const avant = sh.getRange(ligne, 1, 1, largeur).getDisplayValues()[0];
-    const mission = versMission_(avant, ligne, colonnes);
-    if (!mission || mission.cle !== cle) throw new Error(modifie);
-    if (!mission.modifiable) throw new Error('Cette mission a déjà commencé : elle n’est plus modifiable ici.');
+    const lire = (ligne: number) => sh.getRange(ligne, 1, 1, largeur).getDisplayValues()[0];
 
-    const choix = choisir(colonnes.cases.map((i) => avant[i]));
-    sh.getRange(ligne, colonnes.cases[choix.index] + 1).setValue(choix.valeur);
-    ajouterLignes_(ONGLETS.journal, [{
+    // Tout est vérifié avant la première écriture : si une mission refuse, rien n'est modifié.
+    const ecritures = lignes.map((ligne, i) => {
+      const avant = lire(ligne);
+      const mission = versMission_(avant, ligne, colonnes);
+      if (!mission || mission.cle !== cles[i]) throw new Error(modifie);
+      if (!mission.modifiable) throw new Error('Cette mission a déjà commencé : elle n’est plus modifiable ici.');
+      return { ligne, mission, choix: choisir(colonnes.cases.map((c) => avant[c])) };
+    });
+    for (const { ligne, choix } of ecritures) sh.getRange(ligne, colonnes.cases[choix.index] + 1).setValue(choix.valeur);
+    ajouterLignes_(ONGLETS.journal, ecritures.map(({ ligne, mission, choix }) => ({
       horodatage: new Date(), action: choix.action, parent: nom,
       date_mission: mission.date, debut: mission.debut, mission: mission.intitule, ligne,
-    }]);
+    })));
     SpreadsheetApp.flush();
 
-    const apres = sh.getRange(ligne, 1, 1, largeur).getDisplayValues()[0];
-    return versMission_(apres, ligne, colonnes)!;
+    return lignes.map((ligne) => versMission_(lire(ligne), ligne, colonnes)!);
   });
 }
 
-/** Une case peut contenir « Lise MAROT (16h15-17h15) » : on compare le début du texte. */
+/** Une case peut contenir « Camille EXEMPLE (16h15-17h15) » : on compare le début du texte. */
 function memeNom_(caseTexte: string, nom: string): boolean {
   const t = caseTexte.trim();
   return t === nom || t.indexOf(nom + ' ') === 0;

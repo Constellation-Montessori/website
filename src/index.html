@@ -87,6 +87,10 @@
     .detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
     .etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
     .manque .etat { color: #a35a14; }
+    .actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+    .lien-creneau { border: none; background: none; color: var(--gris); text-decoration: underline; cursor: pointer;
+                    font-family: inherit; font-size: 1rem; font-weight: 700; padding: 4px 0; }
+    .panneau-corps .choix { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
     .action { padding: 10px 14px; border-radius: 999px; border: none; font-weight: 700; font-family: inherit;
               font-size: 1rem; background: var(--orange); color: #2b1a08; white-space: nowrap; cursor: pointer; }
     .action.secondaire { background: transparent; border: 1px solid var(--encre); color: var(--encre); }
@@ -274,6 +278,19 @@
     <div class="panneau-pied">
       <button class="action secondaire" id="reinitialiser" type="button">Réinitialiser</button>
       <button class="action" id="voir-missions" type="button">Voir les missions</button>
+    </div>
+  </div>
+
+  <div class="voile" id="voile-creneau" hidden></div>
+  <div class="panneau" id="panneau-creneau" role="dialog" aria-modal="true" aria-labelledby="titre-creneau" tabindex="-1" hidden>
+    <div class="panneau-poignee" aria-hidden="true"></div>
+    <div class="panneau-tete">
+      <h2 id="titre-creneau">Un seul créneau</h2>
+      <button class="fermer" id="fermer-creneau" type="button" aria-label="Fermer">✕</button>
+    </div>
+    <div class="panneau-corps">
+      <p class="aide">Le bouton « Je m’inscris » couvre les deux heures. Ici, une seule.</p>
+      <div class="choix" id="choix-creneau"></div>
     </div>
   </div>
   </div>
@@ -628,8 +645,26 @@
     boutonPret(bouton, 'Valider');
   }
 
-  // Même règle que côté serveur : « Lise MAROT (16h15-17h15) » compte pour « Lise MAROT ».
+  // Même règle que côté serveur : « Camille EXEMPLE (16h15-17h15) » compte pour « Camille EXEMPLE ».
   const estInscrit = (m, n) => !!n && m.inscrits.some((x) => x === n || x.indexOf(n + ' ') === 0);
+
+  // Une soirée de périscolaire est faite de deux missions d'une heure, réunies sur une seule carte.
+  const DebutSoir = '16:15', MilieuSoir = '17:15', FinSoir = '18:15';
+  const estHeureSoir = (m, debut, fin) => m.debut === debut && m.fin === fin &&
+    m.type.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'periscolaire';
+
+  /** Une carte = une liste de missions : une seule, ou les deux heures d'une soirée. */
+  function grouperMissions(liste) {
+    const cartes = [];
+    for (const m of liste) {
+      const soiree = estHeureSoir(m, MilieuSoir, FinSoir) &&
+        cartes.find((ms) => ms.length === 1 && ms[0].date === m.date && estHeureSoir(ms[0], DebutSoir, MilieuSoir));
+      if (soiree) soiree.push(m); else cartes.push([m]);
+    }
+    return cartes;
+  }
+  const horaireCarte = (ms) => horaire({ debut: ms[0].debut, fin: ms[ms.length - 1].fin });
+  const confirmeCarte = (ms) => !!confirmation && ms.some((m) => confirmation.cles.indexOf(m.cle) !== -1);
 
   /** Libellé court d'un lien collé dans les remarques, à la place de l'URL complète. */
   function libelleLien(url) {
@@ -680,7 +715,7 @@
 
   function rendreFiltres() {
     const types = typesPresents();
-    const base = missions.filter((m) => !seulementManquantes || manque(m));
+    const base = grouperMissions(missions).filter((ms) => !seulementManquantes || ms.some(manque));
     const coches = types.filter(typeAffiche);
     const tout = coches.length === types.length;
 
@@ -699,7 +734,7 @@
     const liste = $('types');
     liste.innerHTML = '';
     for (const t of types) {
-      const nb = base.filter((m) => m.type === t).length;
+      const nb = base.filter((ms) => ms[0].type === t).length;
       const l = document.createElement('label');
       l.className = 'option' + (nb === 0 ? ' zero' : '');
       l.innerHTML = '<input type="checkbox"><span class="emoji" aria-hidden="true"></span><span class="libelle"></span><span class="nb"></span>';
@@ -716,7 +751,7 @@
       l.querySelector('.nb').textContent = nb;
       liste.appendChild(l);
     }
-    const visibles = base.filter((m) => typeAffiche(m.type)).length;
+    const visibles = base.filter((ms) => typeAffiche(ms[0].type)).length;
     $('voir-missions').textContent = 'Voir ' + visibles + ' mission' + (visibles > 1 ? 's' : '');
   }
 
@@ -736,14 +771,14 @@
   function rendreMes() {
     const n = nom();
     $('mes').innerHTML = '';
-    const miennes = missions.filter((m) => estInscrit(m, n));
+    const miennes = grouperMissions(missions).map((ms) => ms.filter((m) => estInscrit(m, n))).filter((ms) => ms.length);
     if (!miennes.length) return;
     const bloc = document.createElement('div');
     bloc.className = 'mes';
     bloc.innerHTML = '<strong>Mes prochaines missions</strong><ul></ul>';
-    for (const m of miennes) {
+    for (const ms of miennes) {
       const li = document.createElement('li');
-      li.textContent = formatJour(m.date) + ', ' + horaire(m) + ' · ' + m.intitule;
+      li.textContent = formatJour(ms[0].date) + ', ' + horaireCarte(ms) + ' · ' + ms[0].intitule;
       bloc.querySelector('ul').appendChild(li);
     }
     $('mes').appendChild(bloc);
@@ -754,8 +789,8 @@
     const liste = $('liste');
     liste.innerHTML = '';
     // La mission qu'on vient de remplir reste visible le temps de la confirmation, même si un filtre la cache.
-    const visibles = missions.filter((m) =>
-      (confirmation && confirmation.cle === m.cle) || (typeAffiche(m.type) && (!seulementManquantes || manque(m))));
+    const visibles = grouperMissions(missions).filter((ms) =>
+      confirmeCarte(ms) || (typeAffiche(ms[0].type) && (!seulementManquantes || ms.some(manque))));
     if (!visibles.length) {
       liste.innerHTML = '<p class="vide">' +
         (missions.some((m) => typeAffiche(m.type)) ? 'Aucune mission à venir ici. Essayez d’élargir les filtres.' : 'Aucun type de mission choisi dans les filtres.') + '</p>';
@@ -763,60 +798,88 @@
     }
 
     let jourCourant = '';
-    for (const m of visibles) {
+    for (const ms of visibles) {
+      const m = ms[0];
       if (m.date !== jourCourant) {
         jourCourant = m.date;
         const h = document.createElement('div');
         h.className = 'jour'; h.textContent = formatJour(m.date);
         liste.appendChild(h);
       }
-      const inscrit = estInscrit(m, nom());
-      const manque = m.necessaires - m.inscrits.length;
+      const places = Math.max(...ms.map((x) => x.necessaires - x.inscrits.length));
+      // Soirée dont une seule heure est incomplète : on détaille heure par heure.
+      const parHeure = ms.length === 2 && manque(ms[0]) !== manque(ms[1]);
       const carte = document.createElement('div');
-      carte.className = 'mission ' + (manque > 0 ? 'manque' : 'complet');
+      carte.className = 'mission ' + (places > 0 ? 'manque' : 'complet');
       carte.innerHTML =
         '<div class="infos"><div class="titre"></div><div class="detail"></div>' +
-        '<div class="noms"></div><div class="etat"></div></div><button class="action"></button>';
-      carte.querySelector('.titre').textContent = horaire(m) + ' · ' + m.intitule;
+        '<div class="noms"></div><div class="etat"></div></div><div class="actions"></div>';
+      carte.querySelector('.titre').textContent = horaireCarte(ms) + ' · ' + m.intitule;
       carte.style.setProperty('--type', infosType(m.type).couleur);
       if (m.type) carte.querySelector('.infos').prepend(pastilleType(m.type));
       remplirAvecLiens(carte.querySelector('.detail'), [m.lieu, m.remarques].filter(Boolean).join(' · '));
-      carte.querySelector('.noms').textContent = m.inscrits.join(', ');
-      carte.querySelector('.etat').textContent =
-        manque > 0 ? 'Il manque ' + manque + (manque > 1 ? ' personnes' : ' personne') : 'Complet ✓';
-
-      const bouton = carte.querySelector('.action');
-      if (inscrit) {
-        bouton.textContent = 'Me retirer'; bouton.classList.add('secondaire');
-        bouton.onclick = () => agir('desinscrire', m, bouton);
-      } else if (manque > 0) {
-        bouton.textContent = 'Je m’inscris';
-        bouton.onclick = () => agir('inscrire', m, bouton);
+      if (parHeure) {
+        for (const x of ms) {
+          const ligne = document.createElement('div');
+          const libres = Array(Math.max(0, x.necessaires - x.inscrits.length)).fill('libre');
+          ligne.textContent = horaire(x) + ' : ' + x.inscrits.concat(libres).join(', ');
+          carte.querySelector('.noms').appendChild(ligne);
+        }
       } else {
-        // Complet, mais s'il reste une case on peut venir en renfort.
-        bouton.textContent = m.casesLibres > 0 ? 'En renfort' : 'Complet';
-        bouton.classList.add('secondaire');
-        bouton.onclick = () => agir('inscrire', m, bouton);
+        carte.querySelector('.noms').textContent = [...new Set(ms.flatMap((x) => x.inscrits))].join(', ');
       }
-      bouton.disabled = !m.modifiable || !nom() || (!inscrit && m.casesLibres <= 0);
-      if (confirmation && confirmation.cle === m.cle) {
-        bouton.textContent = confirmation.texte;
-        bouton.className = 'action confirme';
-        bouton.disabled = true; // évite un second toucher pendant la confirmation
+      const incomplete = ms.find(manque);
+      carte.querySelector('.etat').textContent = places > 0
+        ? 'Il manque ' + places + (places > 1 ? ' personnes' : ' personne') + (parHeure ? ' de ' + incomplete.debut + ' à ' + incomplete.fin : '')
+        : 'Complet ✓';
+
+      // Pendant la confirmation, le bouton désactivé évite un second toucher.
+      const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : boutonsCarte(ms);
+      for (const b of boutons) {
+        const bouton = document.createElement('button');
+        bouton.className = b.classe || 'action';
+        bouton.textContent = b.texte;
+        bouton.disabled = !nom() || !b.lancer;
+        bouton.onclick = () => b.lancer(bouton);
+        carte.querySelector('.actions').appendChild(bouton);
       }
       liste.appendChild(carte);
     }
   }
 
-  /** Bouton qui affiche « Inscrit·e ✓ » ou « Retiré·e ✓ » pendant 2 secondes. */
+  /** Boutons d'une carte. Sur une soirée, « Je m’inscris » vaut pour les deux heures. */
+  function boutonsCarte(ms) {
+    const n = nom();
+    const miennes = ms.filter((m) => estInscrit(m, n));
+    const libres = ms.filter((m) => !estInscrit(m, n) && m.modifiable && m.casesLibres > 0);
+    const retirables = miennes.filter((m) => m.modifiable);
+    const boutons = [];
+    if (miennes.length) {
+      if (libres.length) boutons.push({ texte: 'Faire aussi l’autre créneau', lancer: (b) => agir('inscrire', libres, b) });
+      boutons.push({ texte: 'Me retirer', classe: 'action secondaire', lancer: retirables.length ? (b) => agir('desinscrire', retirables, b) : null });
+    } else if (libres.length === ms.length) {
+      // Complet, mais s'il reste une case on peut venir en renfort.
+      const renfort = !ms.some(manque);
+      boutons.push({ texte: renfort ? 'En renfort' : 'Je m’inscris', classe: renfort ? 'action secondaire' : 'action', lancer: (b) => agir('inscrire', ms, b) });
+      if (ms.length > 1) boutons.push({ texte: 'Par créneau', classe: 'lien-creneau', lancer: () => ouvrirChoixCreneau(ms) });
+    } else if (libres.length) {
+      boutons.push({ texte: 'Je m’inscris à ' + heureCourte(libres[0].debut), lancer: (b) => agir('inscrire', libres, b) });
+    } else {
+      boutons.push({ texte: ms.some(manque) ? 'Je m’inscris' : 'Complet', classe: 'action secondaire', lancer: null });
+    }
+    return boutons;
+  }
+
+  /** Bouton qui affiche « Inscrit·e ✓ » ou « Retiré·e ✓ » pendant 2 secondes. cles : les missions de la carte. */
   let confirmation = null;
 
-  async function agir(action, m, bouton) {
+  /** ms : une mission, ou les deux heures d'une soirée (tout ou rien côté serveur). */
+  async function agir(action, ms, bouton) {
     boutonEnAttente(bouton, action === 'inscrire' ? 'Inscription…' : 'Retrait…'); afficherMessage('');
     try {
-      const maj = await appeler(action, nom(), m.cle);
-      missions = missions.map((x) => (x.cle === maj.cle ? maj : x));
-      const c = { cle: maj.cle, texte: action === 'inscrire' ? 'Inscrit·e ✓' : 'Retiré·e ✓' };
+      const majs = await appeler(action, nom(), ...ms.map((m) => m.cle));
+      missions = missions.map((x) => majs.find((m) => m.cle === x.cle) || x);
+      const c = { cles: majs.map((m) => m.cle), texte: action === 'inscrire' ? 'Inscrit·e ✓' : 'Retiré·e ✓' };
       confirmation = c;
       setTimeout(() => { if (confirmation === c) { confirmation = null; rendreFiltres(); rendre(); } }, 2000);
     } catch (e) {
@@ -825,6 +888,23 @@
     }
     rendreFiltres(); rendre();
     sauverInstantane();
+  }
+
+  /** Panneau « Un seul créneau » d'une soirée ; null le ferme. */
+  function ouvrirChoixCreneau(ms) {
+    $('voile-creneau').hidden = !ms;
+    $('panneau-creneau').hidden = !ms;
+    document.body.style.overflow = ms ? 'hidden' : '';
+    if (!ms) return;
+    $('choix-creneau').innerHTML = '';
+    for (const m of ms) {
+      const bouton = document.createElement('button');
+      bouton.className = 'action secondaire';
+      bouton.textContent = heureCourte(m.debut) + '–' + heureCourte(m.fin);
+      bouton.onclick = async () => { await agir('inscrire', [m], bouton); ouvrirChoixCreneau(null); };
+      $('choix-creneau').appendChild(bouton);
+    }
+    $('panneau-creneau').focus();
   }
 
   async function charger() {
@@ -959,11 +1039,13 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('panneau-filtres').hidden) ouvrirFiltres(false);
+    if (e.key === 'Escape') ouvrirChoixCreneau(null);
   });
   $('ouvrir-filtres').onclick = (e) => { e.stopPropagation(); ouvrirFiltres(true); };
   $('fermer-filtres').onclick = () => ouvrirFiltres(false);
   $('voir-missions').onclick = () => ouvrirFiltres(false);
   $('voile').onclick = () => ouvrirFiltres(false);
+  $('voile-creneau').onclick = $('fermer-creneau').onclick = () => ouvrirChoixCreneau(null);
   $('tout-types').onclick = () => {
     const types = typesPresents();
     typesExclus = types.every(typeAffiche) ? new Set(types) : new Set();

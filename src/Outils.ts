@@ -3,6 +3,7 @@
  * choisir la fonction dans la liste en haut, puis « Exécuter ». Le résultat s'affiche dans le journal.
  *
  *  - verifierClasseur : liste les incohérences (parents, enfants, missions). Ne modifie rien.
+ *  - scinderMissionsPeriscolaire : coupe chaque soirée 16:15–18:15 en deux lignes (16:15–17:15 et 17:15–18:15).
  *  - viderCache       : la page relit tout de suite le classeur (sinon : automatique, ou au bout de 10 minutes).
  *  - deconnecterTout  : déconnecte tous les appareils (secret divulgué, changement d'équipe…).
  *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
@@ -61,9 +62,85 @@ function verifierClasseur(): string {
   }
   for (const n of Object.keys(inconnus)) problemes.push(`missions : « ${n} » (ex. ${inconnus[n]}) ne correspond à aucun nom de l’onglet parents.`);
 
+  // Soirées de périscolaire à venir : une ligne par heure, et chaque heure a sa jumelle.
+  const ecart: Record<string, number> = {};
+  for (const m of missionsAVenir_()) {
+    const moitie = moitieSoir_(m.type, m.debut, m.fin);
+    if (moitie === 'entiere') problemes.push(`missions : ${m.date} « ${m.intitule} » va encore de 16:15 à 18:15. Lancez scinderMissionsPeriscolaire.`);
+    else if (moitie) ecart[m.date] = (ecart[m.date] || 0) + (moitie === 'premier' ? 1 : -1);
+  }
+  for (const date of Object.keys(ecart)) {
+    if (ecart[date]) problemes.push(`missions : le ${date}, une heure de périscolaire (16:15–17:15 ou 17:15–18:15) n’a pas sa jumelle.`);
+  }
+
   const bilan = problemes.length ? `${problemes.length} point(s) à vérifier :\n- ${problemes.join('\n- ')}` : 'Aucun problème trouvé.';
   console.log(bilan);
   return bilan;
+}
+
+/** Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux. Relançable. */
+function scinderMissionsPeriscolaire(): string {
+  verifierLanceDepuisEditeur_();
+  const faites = scinderSoirees_();
+  const texte = faites.length
+    ? `${faites.length} soirée(s) coupée(s) en deux lignes :\n- ${faites.join('\n- ')}`
+    : 'Aucune soirée de 16:15 à 18:15 à couper.';
+  console.log(texte);
+  return texte;
+}
+
+// Une soirée de périscolaire est faite de deux missions d'une heure, sur deux lignes.
+const DebutSoir = '16:15';
+const MilieuSoir = '17:15';
+const FinSoir = '18:15';
+
+/** '' si ce n'est pas une heure de soirée de périscolaire. 'entiere' : encore sur une seule ligne. */
+function moitieSoir_(type: string, debut: string, fin: string): '' | 'premier' | 'second' | 'entiere' {
+  if (clePersonne_(type) !== 'periscolaire') return '';
+  if (debut === DebutSoir && fin === MilieuSoir) return 'premier';
+  if (debut === MilieuSoir && fin === FinSoir) return 'second';
+  if (debut === DebutSoir && fin === FinSoir) return 'entiere';
+  return '';
+}
+
+/**
+ * Ajoute sous chaque soirée encore sur une ligne une copie pour 17:15–18:15. Renvoie les soirées coupées.
+ * Un nom va sur les deux lignes, sauf « Camille EXEMPLE (16h15-17h15) » ou « (17h15-18h15) » :
+ * seulement sur cette heure, sans l'annotation.
+ */
+function scinderSoirees_(): string[] {
+  const sh = feuille_(ONGLETS.missions);
+  const valeurs = sh.getDataRange().getValues();
+  const affichage = sh.getDataRange().getDisplayValues();
+  const colonnes = colonnesMissions_(affichage[0] || []);
+  const faites: string[] = [];
+  // Du bas vers le haut : insérer une ligne ne décale pas celles qui restent à traiter.
+  for (let i = affichage.length - 1; i >= 1; i--) {
+    const m = versMission_(affichage[i], i + 1, colonnes);
+    if (!m || moitieSoir_(m.type, m.debut, m.fin) !== 'entiere') continue;
+    const premier: string[] = [];
+    const second: string[] = [];
+    for (const nom of m.inscrits) {
+      const note = nom.match(/^(.*\S)\s*\(\s*(\S+)\s*[-–]\s*(\S+)\s*\)$/);
+      const heures = note ? `${note[2]}-${note[3]}`.toLowerCase() : '';
+      if (heures === '16h15-17h15') premier.push(note![1]);
+      else if (heures === '17h15-18h15') second.push(note![1]);
+      else { premier.push(nom); second.push(nom); }
+    }
+    const moitie = (debut: string, fin: string, noms: string[]) => {
+      const l = valeurs[i].slice();
+      l[colonnes.pos.debut] = debut;
+      l[colonnes.pos.fin] = fin;
+      colonnes.cases.forEach((c, k) => { l[c] = noms[k] || ''; });
+      return l;
+    };
+    const ligne = i + 1;
+    sh.insertRowAfter(ligne);
+    sh.getRange(ligne, 1, 1, valeurs[i].length).copyTo(sh.getRange(ligne + 1, 1)); // mise en forme, listes déroulantes
+    sh.getRange(ligne, 1, 2, valeurs[i].length).setValues([moitie(DebutSoir, MilieuSoir, premier), moitie(MilieuSoir, FinSoir, second)]);
+    faites.unshift(`${m.date} « ${m.intitule} »`);
+  }
+  return faites;
 }
 
 /** À lancer après une modification faite à la main, si on veut la voir tout de suite dans la page. */

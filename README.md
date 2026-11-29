@@ -47,7 +47,7 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 ### L'onglet `heures`
 
 Une ligne par parent actif, calculée automatiquement, comme dans l'ancien « Planning des bénévoles » :
-- `heures_missions` : durée des missions de l'année scolaire (depuis le 1er septembre, passées et à venir) où figure le nom. Un nom annoté (« Lise MAROT (16h15-17h15) ») compte pour la durée complète ;
+- `heures_missions` : durée des missions de l'année scolaire (depuis le 1er septembre, passées et à venir) où figure le nom. Un nom annoté (« Camille EXEMPLE (16h15-17h15) ») compte pour la durée complète ;
 - `heures_periscolaire` : durée hebdomadaire des créneaux d'encadrement (`peri_encadrement`) où figure le nom × `semaines_periscolaire` ;
 - `total_benevole`, `total_famille` (somme des parents de la même `famille`), `engagement_famille` (paramètre), `reste_a_faire_famille` (0 au minimum).
 
@@ -61,6 +61,7 @@ Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **R�
 
 - Elle liste les missions à partir d'aujourd'hui, groupées par jour, avec un filtre par type et un filtre « il manque du monde ».
 - **Je m'inscris** écrit le nom dans la première case `benevole_N` libre. **Me retirer** vide la case. Une mission complète accepte encore du **renfort** tant qu'il reste une case libre.
+- Une **soirée de périscolaire** est faite de deux lignes dans `missions` (16:15–17:15 et 17:15–18:15), réunies sur une seule carte. **Je m'inscris** vaut pour les deux heures ; **Par créneau** permet de n'en prendre qu'une.
 - On ne peut plus s'inscrire ni se retirer **une fois l'heure de début passée** (heure de Paris).
 - Le **périscolaire** : une grille par semaine et par enfant (lundi, mardi, jeudi, vendredi × Matin, Soir 1, Soir 2). On touche une case pour inscrire ou désinscrire, jusqu'à **midi le jour même**. Un bouton recopie la semaine sur les suivantes.
 - Si quelqu'un trie ou modifie le classeur pendant qu'un parent a la page ouverte, l'appli le détecte, recharge la liste et lui demande de réessayer.
@@ -84,6 +85,7 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | Fonction | Quand |
 |---|---|
 | `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, numéro manquant ou incomplet, numéro partagé, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`…). Ne modifie rien. |
+| `scinderMissionsPeriscolaire` | Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux lignes. Un nom va sur les deux, sauf s'il est annoté « (16h15-17h15) » ou « (17h15-18h15) ». Relançable. |
 | `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
 | `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
@@ -142,7 +144,7 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 | `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
-| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `viderCache`, `deconnecterTout` |
+| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` |
 | `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
 | `src/index.html` | La page, avec son style et son script |
 

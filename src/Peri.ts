@@ -154,7 +154,7 @@ function verifierCreneauModifiable_(date: string, creneau: string): void {
   if (!modifiablePeri_(d)) throw new Error('Trop tard : ce jour n’est plus modifiable depuis midi. Prévenez l’équipe du périscolaire.');
 }
 
-/** Ajoute une ligne par changement dans peri_inscriptions. « par » = « P001 Lise MAROT », lisible et sans ambiguïté. */
+/** Ajoute une ligne par changement dans peri_inscriptions. « par » = « P001 Camille EXEMPLE », lisible et sans ambiguïté. */
 function ecrirePresences_(changements: [string, string, string, boolean][], moi: Personne): void {
   if (!changements.length) return;
   const maintenant = new Date();

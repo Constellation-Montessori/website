@@ -117,7 +117,7 @@ function creerClasseurProd(): string {
  *
  * heures, une ligne par parent actif :
  *  - heures_missions       : durée des missions de l'année scolaire (depuis le 1er septembre, passées et à venir)
- *                            où figure le nom (aussi s'il est annoté : « Lise MAROT (16h15-17h15) ») ;
+ *                            où figure le nom (aussi s'il est annoté : « Camille EXEMPLE (16h15-17h15) ») ;
  *  - heures_periscolaire   : durée hebdomadaire des créneaux d'encadrement où figure le nom × semaines_periscolaire ;
  *  - total_benevole        : les deux ;
  *  - total_famille         : somme des total_benevole de la même famille ;
@@ -293,8 +293,9 @@ function migrerDonnees(): string {
     })
     .sort((a, b) => (a.date as Date).getTime() - (b.date as Date).getTime());
   remplacer_(cible, ONGLETS.missions, missions);
+  const soirees = scinderSoirees_().length;
   masquerMissionsPassees_();
-  bilan.push(`missions depuis le ${debutAnnee} : ${missions.length}`);
+  bilan.push(`missions depuis le ${debutAnnee} : ${missions.length} (+ ${soirees} soirée(s) de périscolaire coupée(s) en deux lignes)`);
 
   // Formules (encadrement, heures) reposées à chaque migration.
   poserFormules_();
