@@ -3,7 +3,8 @@
  *
  * Onglets (ligne 1 = en-têtes, voir Classeur.ts) :
  *  - enfants           : id | prenom | nom | ambiance | parents | actif
- *                        « parents » = un ou plusieurs ids de l'onglet parents, séparés par « ; » (ex. « P001 ; P002 »).
+ *                        « parents » = un ou plusieurs ids de l'onglet parents, séparés par « ; » (ex. « P001 ; P002 »),
+ *                        ou leurs noms tels qu'écrits dans parents, dans n'importe quel ordre (« GRIMAUD Céline »).
  *                        Un parent voit le périscolaire dès qu'un enfant actif porte son id.
  *  - peri_creneaux     : code | libelle | debut | fin | jours      (« jours » = « lundi, mardi, jeudi, vendredi »)
  *  - peri_inscriptions : horodatage | date | creneau | enfant_id | statut | par
@@ -48,26 +49,35 @@ function getPeri(jeton: string, nomChoisi: string, lundi: string): PeriVue | nul
 }
 
 /**
- * Présent ou absent, un jour et un créneau donnés.
+ * Présent ou absent, un jour et un créneau donnés, pour un enfant ou plusieurs (fratrie : un tableau d'ids).
  * Ne renvoie rien de lourd : la page a déjà affiché le changement, on gagne une relecture complète.
  */
-function changerPresence(jeton: string, nomChoisi: string, enfantId: string, date: string, creneau: string, present: boolean): boolean {
+function changerPresence(jeton: string, nomChoisi: string, enfantIds: string | string[], date: string, creneau: string, present: boolean): boolean {
   const moi = personneConnectee_(jeton, nomChoisi);
-  verifierEnfantDuParent_(moi.id, enfantId);
+  const ids = listeIdsEnfants_(enfantIds);
+  ids.forEach((id) => verifierEnfantDuParent_(moi.id, id));
   verifierCreneauModifiable_(date, creneau);
-  avecVerrou_(() => ecrirePresences_([[date, creneau, enfantId, present]], moi));
+  avecVerrou_(() => ecrirePresences_(ids.map((id): [string, string, string, boolean] => [date, creneau, id, present]), moi));
   return true;
 }
 
+/** « E01 » ou ["E01", "E02"] → ["E01", "E02"] (sans doublon). */
+function listeIdsEnfants_(enfantIds: string | string[]): string[] {
+  const ids = ([] as string[]).concat(enfantIds).map((x) => String(x || '').trim()).filter(Boolean);
+  if (!ids.length) throw new Error('Choisissez un enfant.');
+  return ids.filter((x, i) => ids.indexOf(x) === i);
+}
+
 /**
- * Recopie la semaine affichée d'un enfant sur les semaines suivantes.
+ * Recopie la semaine affichée d'un enfant (ou de chaque enfant d'une fratrie) sur les semaines suivantes.
  * Seuls les jours encore modifiables et non fermés sont touchés, et seulement là où ça change quelque chose.
  */
-function copierSemaine(jeton: string, nomChoisi: string, enfantId: string, lundi: string, nbSemaines: number): { vue: PeriVue; modifies: number } {
+function copierSemaine(jeton: string, nomChoisi: string, enfantIds: string | string[], lundi: string, nbSemaines: number): { vue: PeriVue; modifies: number } {
   const moi = personneConnectee_(jeton, nomChoisi);
   const n = Math.max(1, Math.min(NB_SEMAINES_PERI_MAX, Math.floor(Number(nbSemaines) || 0)));
+  const ids = listeIdsEnfants_(enfantIds);
   return avecVerrou_(() => {
-    verifierEnfantDuParent_(moi.id, enfantId);
+    ids.forEach((id) => verifierEnfantDuParent_(moi.id, id));
     const source = vuePeri_(moi.id, lundi);
     const aEcrire: [string, string, string, boolean][] = [];
     for (let s = 1; s <= n; s++) {
@@ -75,11 +85,13 @@ function copierSemaine(jeton: string, nomChoisi: string, enfantId: string, lundi
       for (const jourCible of cible.jours) {
         const jourSource = source.jours.find((j) => j.jour === jourCible.jour);
         if (!jourSource || jourSource.fermeture || jourCible.fermeture || !jourCible.modifiable) continue;
-        const avant = jourCible.presences[enfantId] || {};
-        const modele = jourSource.presences[enfantId] || {};
-        for (const creneau of Object.keys(avant)) {
-          const voulu = !!modele[creneau];
-          if (avant[creneau] !== voulu) aEcrire.push([jourCible.date, creneau, enfantId, voulu]);
+        for (const enfantId of ids) {
+          const avant = jourCible.presences[enfantId] || {};
+          const modele = jourSource.presences[enfantId] || {};
+          for (const creneau of Object.keys(avant)) {
+            const voulu = !!modele[creneau];
+            if (avant[creneau] !== voulu) aEcrire.push([jourCible.date, creneau, enfantId, voulu]);
+          }
         }
       }
     }
@@ -155,13 +167,16 @@ function verifierCreneauModifiable_(date: string, creneau: string): void {
 }
 
 /** Ajoute une ligne par changement dans peri_inscriptions. « par » = « P001 Camille EXEMPLE », lisible et sans ambiguïté. */
-function ecrirePresences_(changements: [string, string, string, boolean][], moi: Personne): void {
+function ecrirePresences_(changements: [string, string, string, boolean][], moi: { id: string; nom: string }): void {
   if (!changements.length) return;
   const maintenant = new Date();
   ajouterLignes_(ONGLETS.inscriptions, changements.map(([date, creneau, enfant, present]) => ({
     horodatage: maintenant, date, creneau, enfant_id: enfant, statut: present ? 'present' : 'absent', par: `${moi.id} ${moi.nom}`,
   })));
   SpreadsheetApp.flush();
+  // Les jours touchés ne sont plus à jour dans le cache du pointage.
+  const dates = changements.map((c) => dateIso_(c[0])).filter((d, i, t) => d && t.indexOf(d) === i);
+  CacheService.getScriptCache().removeAll(dates.map((d) => cleCache_(clePresencesDuJour_(d))));
 }
 
 /** On peut modifier un jour jusqu'à midi ce jour-là (heure de Paris). */
@@ -173,9 +188,15 @@ function modifiablePeri_(date: string): boolean {
 // Lecture des onglets (toujours en texte affiché, comme pour les missions)
 // ---------------------------------------------------------------------------
 
-interface Enfant { id: string; prenom: string; nom: string; ambiance: string; parents: string[]; actif: boolean }
+interface Enfant {
+  id: string; prenom: string; nom: string; ambiance: string;
+  parents: string[]; // ids de l'onglet parents
+  parentsSaisis: string[]; // tels qu'écrits dans la colonne parents (pour verifierClasseur)
+  actif: boolean;
+}
 
 function lireEnfants_(): Enfant[] {
+  const parNom = idsParentsParNom_();
   return lignesEnCache_(ONGLETS.enfants)
     .filter((l) => l.id)
     .map((l) => ({
@@ -183,9 +204,36 @@ function lireEnfants_(): Enfant[] {
       prenom: l.prenom,
       nom: l.nom,
       ambiance: l.ambiance,
-      parents: l.parents.split(/[;,]/).map(normaliserId_).filter(Boolean), // ids de l'onglet parents
+      // Ids de l'onglet parents (« P003 ; P017 »), ou leurs noms dans n'importe quel ordre (« GRIMAUD Céline »).
+      // Un nom introuvable (ou porté par deux parents) reste tel quel : verifierClasseur le signale.
+      parents: l.parents.split(/[;,]/).map((x) => idParent_(x, parNom)).filter(Boolean),
+      parentsSaisis: l.parents.split(/[;,]/).map((x) => x.trim()).filter(Boolean),
       actif: estVrai_(l.actif),
     }));
+}
+
+/** Nom → ids des parents qui le portent. Clé : les mots du nom, sans accents, triés (l'ordre ne compte pas). */
+function idsParentsParNom_(): Record<string, string[]> {
+  const res: Record<string, string[]> = {};
+  for (const p of lireParents_()) {
+    for (const n of [p.nom, `${p.prenom} ${p.famille}`]) {
+      const k = cleNomSansOrdre_(n);
+      if (k && (res[k] || (res[k] = [])).indexOf(p.id) === -1) res[k].push(p.id);
+    }
+  }
+  return res;
+}
+
+function cleNomSansOrdre_(nom: string): string {
+  return clePersonne_(nom).split(/[\s-]+/).filter(Boolean).sort().join(' ');
+}
+
+function idParent_(texte: string, parNom: Record<string, string[]>): string {
+  const t = String(texte || '').trim();
+  if (!t) return '';
+  if (/^P\d+$/i.test(t)) return normaliserId_(t);
+  const ids = parNom[cleNomSansOrdre_(t)] || [];
+  return ids.length === 1 ? ids[0] : normaliserId_(t);
 }
 
 function lireCreneauxPeri_(): { code: string; libelle: string; debut: string; fin: string; jours: number[] }[] {
@@ -200,6 +248,23 @@ function lireCreneauxPeri_(): { code: string; libelle: string; debut: string; fi
     }))
     .sort((a, b) => a.debut.localeCompare(b.debut));
 }
+
+/**
+ * Les inscriptions d'UN jour, au même format que lirePresences_ (presences["date|creneau|enfant"]).
+ * Gardées en cache : 6 heures une fois le jour figé (après midi, plus personne ne peut les modifier),
+ * 1 minute avant. Vidé dès qu'un parent modifie ce jour (ecrirePresences_). Sert au pointage, qui en a
+ * besoin à chaque saisie : relire tout l'onglet peri_inscriptions à chaque fois ralentissait l'enregistrement.
+ */
+function presencesDuJour_(date: string): Record<string, boolean> {
+  const fige = !modifiablePeri_(date);
+  return enCache_(clePresencesDuJour_(date), fige ? 21600 : 60, () => {
+    const res: Record<string, boolean> = {};
+    const toutes = lirePresences_();
+    for (const k of Object.keys(toutes)) if (k.indexOf(`${date}|`) === 0) res[k] = toutes[k];
+    return res;
+  });
+}
+const clePresencesDuJour_ = (date: string) => `presences|${date}`;
 
 /** presences["date|creneau|enfant"] = true si présent. La dernière ligne gagne. Toujours lu en direct. */
 function lirePresences_(): Record<string, boolean> {
