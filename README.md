@@ -177,6 +177,20 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 
 Les fonctions dont le nom finit par `_` sont privées : la page ne peut pas les appeler. Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps. Pour suivre les erreurs : **Exécutions** dans l'éditeur.
 
+### Contribuer : toujours par une pull request
+
+On ne pousse jamais directement sur `main` : chaque changement passe par une branche et une pull request, sans validation obligatoire. Le but est de garder un historique lisible.
+
+```sh
+git switch -c ma-branche
+git push -u origin ma-branche
+gh pr create            # ou depuis github.com
+```
+
+- `npm install` installe un hook git (`outils/hooks/pre-push`) qui refuse un push direct sur `main`.
+- Sur GitHub, seul le **squash merge** est permis : une pull request devient un seul commit sur `main`, avec son titre. La branche est supprimée après le merge.
+- C'est un garde-fou, pas un verrou : le dépôt est privé sur un compte gratuit, et GitHub n'y permet pas de vraie protection de branche.
+
 ## Pistes pour la suite
 
 - Intégrer la page dans le site de l'école : adresse courte pour le QR code, et en général plus de bandeau « créée par un utilisateur de Google Apps Script ».

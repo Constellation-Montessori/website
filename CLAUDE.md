@@ -170,4 +170,5 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 - **Interface et textes en français.** Le code est commenté en français et les identifiants sont en français, comme c'est déjà le cas.
 - **Rester simple et facile à reprendre par un parent non développeur.** Le Sheets reste la source de vérité.
+- **Jamais de push direct sur `main`** : branche + pull request (squash merge seul sur GitHub, hook `outils/hooks/pre-push` installé par `npm install`).
 - Les données concernent de vraies familles : **ne jamais commiter de données réelles ni le fichier `.clasp.json`**.
