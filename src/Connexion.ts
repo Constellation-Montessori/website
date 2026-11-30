@@ -48,18 +48,25 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   const telephone = normaliserTelephone_(telephoneSaisi);
   if (!telephone) throw new Error('Ce numéro ne semble pas complet. Ajoutez l’indicatif, par exemple +33.');
 
-  // Pas plus de 3 envois par numéro et par heure, connu ou non.
   const cache = CacheService.getScriptCache();
-  const cleEnvois = `envois|${empreinte_(telephone)}`;
-  const envois = Number(cache.get(cleEnvois) || 0);
-  // En mode dev (URL /dev) aucun SMS ne part : pas de limite, pour pouvoir tester à volonté.
+  // En mode dev (URL /dev) aucun SMS ne part : pas de limite, rien n'est compté.
   const dev = modeDev_();
-  if (!dev && envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
-  cache.put(cleEnvois, String(envois + 1), 3600);
 
   // Réglage Brevo vérifié AVANT de regarder le numéro, pour répondre pareil à tout le monde.
   // En mode dev on ne l'exige pas : aucun SMS ne part.
   const sms = dev ? null : reglageSms_();
+
+  // Pas plus de 3 envois par numéro et par heure, connu ou non. Ne compte que les demandes
+  // qui peuvent partir : ni le mode dev, ni une erreur de réglage Brevo. Fenêtre d'une heure
+  // à partir de la première demande (le compteur ne la repousse pas).
+  if (!dev) {
+    const cleEnvois = `envoisSms|${empreinte_(telephone)}`;
+    const garde = cache.get(cleEnvois);
+    const compte = garde ? JSON.parse(garde) as { n: number; fin: number } : { n: 0, fin: Date.now() + 3600 * 1000 };
+    if (compte.n >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
+    compte.n++;
+    cache.put(cleEnvois, JSON.stringify(compte), Math.max(1, Math.ceil((compte.fin - Date.now()) / 1000)));
+  }
 
   const code = nouveauCode_();
   const expire = Date.now() + CONNEXION.dureeCodeMinutes * 60 * 1000;

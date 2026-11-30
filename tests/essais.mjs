@@ -58,6 +58,18 @@ essai('connexion : par /dev, aucun SMS, pas de limite, 000000 connecte une perso
   assert.throws(() => t.b.appeler('validerCodeConnexion', [TELEPHONES.ancien, '000000']), /pas le bon/);
   assert.throws(() => t.b.appeler('validerCodeConnexion', ['+33699999999', '000000']), /pas le bon/);
 });
+essai('connexion : ni le mode dev ni une clé Brevo manquante ne comptent dans la limite de 3 envois', () => {
+  const t = nouveau();
+  t.b.service.url = 'https://script.google.com/macros/s/TEST/dev';
+  for (let i = 0; i < 5; i++) t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  t.b.service.url = 'https://script.google.com/macros/s/TEST/exec';
+  delete t.b.proprietes.CLE_API_BREVO;
+  assert.throws(() => t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]), /momentanément indisponible/);
+  t.b.proprietes.CLE_API_BREVO = 'cleEssai';
+  for (let i = 0; i < 3; i++) t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.equal(t.b.sms.length, 3);
+  assert.throws(() => t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]), /Trop de codes/);
+});
 essai('un parent non encadrant ne reçoit jamais de pointage et ne peut pas en lire', () => {
   const t = nouveau();
   const r = t.tout('marc');
