@@ -28,9 +28,29 @@
     .logo { position: absolute; top: 8px; right: 16px; width: 68px; height: 68px; mix-blend-mode: multiply; pointer-events: none; }
     label { font-weight: 700; display: block; margin-bottom: 6px; }
     .aide { color: var(--gris); font-size: .9rem; margin: 8px 0 0; }
-    .mes { background: var(--vert-pale); border-radius: 14px; padding: 12px 14px; margin-top: 16px; }
-    .mes strong { display: block; margin-bottom: 4px; }
-    .mes ul { margin: 0; padding-left: 18px; }
+    /* « Mes prochaines missions » : une ligne par mission, la date en gros à gauche, la couleur du type en bordure. */
+    .mes { background: var(--vert-pale); border-radius: 14px; padding: 14px; margin-top: 16px; }
+    .mes-tete { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1rem; }
+    .mes-tete .nb { min-width: 22px; padding: 2px 8px; border-radius: 999px; background: var(--encre); color: #fff;
+                    font-size: .8rem; text-align: center; }
+    .mes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .mes-ligne { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 10px;
+                 background: var(--carte); border-left: 4px solid var(--type, var(--bord)); }
+    .mes-date { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+    .mes-jour, .mes-mois { font-size: .75rem; color: var(--gris); font-weight: 700; }
+    .mes-num { font-size: 1.35rem; font-weight: 800; }
+    .mes-infos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .mes-heure { font-size: .85rem; font-weight: 700; color: var(--gris); }
+    .mes-titre { font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+    /* Bouton « Me retirer » à droite de la carte, centré verticalement. */
+    .mes-retirer { flex: none; align-self: center; margin-left: auto; min-height: 38px; padding: 6px 14px; font-size: .9rem; }
+    @media (max-width: 420px) { .mes-retirer { min-height: 36px; padding: 5px 10px; font-size: .82rem; } .mes-ligne { gap: 10px; } }
+    .mes-suite { display: block; margin: 10px auto 0; padding: 6px 10px; border: none; background: none; color: var(--encre);
+                 font-weight: 700; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+    /* Sur ordinateur : les lignes se rangent sur plusieurs colonnes. */
+    @media (min-width: 900px) {
+      .mes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+    }
     /* Filtres : un bouton « Filtres » qui ouvre un panneau par le bas. Le panneau défile s'il y a beaucoup de types. */
     .barre-filtres { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
     .bouton-filtres { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px;
@@ -225,6 +245,16 @@
     .modale .aide { margin: 0 0 12px; }
     .modale-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
     .modale-actions .action { min-height: 46px; }
+    /* Confirmation du retrait d'une mission : la mission, puis le rappel de prévenir sur Slack. */
+    .modale-mission { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--carte);
+                      border-left: 4px solid var(--type, var(--bord)); }
+    .modale-mission strong { display: block; }
+    .modale-mission span { color: var(--gris); font-size: .9rem; }
+    .modale-slack { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; padding: 10px 12px; border-radius: 10px;
+                    background: #fdf1e4; border: 1px solid #f1c99c; color: #6b3d0f; font-size: .9rem; line-height: 1.35; }
+    .modale-slack strong { font-size: .95rem; }
+    .modale-slack a { align-self: flex-start; margin-top: 4px; color: #6b3d0f; font-weight: 700; }
+    .action.danger { background: var(--rouge); color: #fff; }
     /* Vue semaine des missions : une colonne par jour, une étiquette par mission. */
     .cal-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 4px 0 0; }
     .cal-jour { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 112px; padding: 4px 3px 6px;
@@ -531,6 +561,20 @@
   </section>
 
   <div class="voile" id="voile" hidden></div>
+  <div class="modale" id="modale-retrait" role="alertdialog" aria-modal="true" aria-labelledby="modale-titre" aria-describedby="modale-mission" hidden>
+    <h2 id="modale-titre">Vous retirer de cette mission ?</h2>
+    <div class="modale-mission" id="modale-mission"><strong></strong><span></span></div>
+    <p class="aide">Votre place sera libérée pour quelqu’un d’autre.</p>
+    <div class="modale-slack" id="modale-slack">
+      <strong>💬 Pensez à prévenir sur Slack</strong>
+      <span>Merci de signaler sur Slack que vous vous désinscrivez de ce créneau, pour que quelqu’un puisse vous remplacer.</span>
+      <a id="modale-slack-lien" target="_blank" rel="noopener" hidden>Ouvrir la discussion Slack</a>
+    </div>
+    <div class="modale-actions">
+      <button class="action secondaire" id="modale-annuler" type="button">Annuler</button>
+      <button class="action danger" id="modale-confirmer" type="button">Oui, me retirer</button>
+    </div>
+  </div>
   <div class="modale" id="modale-pointage" role="dialog" aria-modal="true" aria-labelledby="pt-modale-titre" hidden>
     <h2 id="pt-modale-titre"></h2>
     <p class="aide" id="pt-modale-aide"></p>
@@ -1180,6 +1224,10 @@
   }
 
 
+  /** « Mes prochaines missions » : les 3 premières, puis un lien pour voir les autres. Une soirée de périscolaire = une ligne. */
+  const MES_VISIBLES = 3;
+  let mesTout = false;
+
   function rendreMes() {
     const n = nom();
     $('mes').innerHTML = '';
@@ -1187,13 +1235,99 @@
     if (!miennes.length) return;
     const bloc = document.createElement('div');
     bloc.className = 'mes';
-    bloc.innerHTML = '<strong>Mes prochaines missions</strong><ul></ul>';
-    for (const ms of miennes) {
+    bloc.innerHTML = '<h2 class="mes-tete">Mes prochaines missions <span class="nb"></span></h2><ul></ul>';
+    bloc.querySelector('.nb').textContent = miennes.length;
+    const ul = bloc.querySelector('ul');
+    for (const ms of mesTout ? miennes : miennes.slice(0, MES_VISIBLES)) {
+      const m = ms[0];
       const li = document.createElement('li');
-      li.textContent = formatJour(ms[0].date) + ', ' + horaireCarte(ms) + ' · ' + ms[0].intitule;
-      bloc.querySelector('ul').appendChild(li);
+      li.className = 'mes-ligne';
+      li.style.setProperty('--type', infosType(m.type).couleur);
+      li.innerHTML =
+        '<span class="mes-date" aria-hidden="true"><span class="mes-jour"></span><span class="mes-num"></span><span class="mes-mois"></span></span>' +
+        '<span class="mes-infos"><span class="mes-titre"></span><span class="mes-heure"></span></span>';
+      li.setAttribute('aria-label', formatJour(m.date) + ', ' + horaireCarte(ms) + ', ' + m.intitule);
+      li.querySelector('.mes-jour').textContent = JOURS_COURTS[new Date(m.date + 'T12:00:00Z').getUTCDay()];
+      li.querySelector('.mes-num').textContent = jourDuMois(m.date);
+      li.querySelector('.mes-mois').textContent = moisCourt(m.date);
+      li.querySelector('.mes-titre').textContent = emoji(m.type) + ' ' + m.intitule;
+      li.querySelector('.mes-heure').textContent = horaireCarte(ms) + (m.lieu ? ' · ' + m.lieu : '');
+      const retirables = ms.filter((x) => x.modifiable);
+      if (retirables.length) {
+        const retirer = document.createElement('button');
+        retirer.type = 'button';
+        retirer.className = 'action secondaire mes-retirer';
+        retirer.textContent = 'Me retirer';
+        retirer.setAttribute('aria-label', 'Me retirer de ' + m.intitule + ', ' + formatJour(m.date));
+        retirer.onclick = (e) => { e.stopPropagation(); ouvrirModaleRetrait(retirables); };
+        li.appendChild(retirer);
+      }
+      ul.appendChild(li);
+    }
+    if (miennes.length > MES_VISIBLES) {
+      const suite = document.createElement('button');
+      suite.type = 'button';
+      suite.className = 'mes-suite';
+      const autres = miennes.length - MES_VISIBLES;
+      suite.textContent = mesTout ? 'Réduire' : 'Voir ' + (autres > 1 ? 'les ' + autres + ' autres' : 'l’autre');
+      suite.setAttribute('aria-expanded', mesTout);
+      suite.onclick = () => { mesTout = !mesTout; rendreMes(); };
+      bloc.appendChild(suite);
     }
     $('mes').appendChild(bloc);
+  }
+
+  // ----- Se retirer depuis « Mes prochaines missions », après confirmation -----
+  let missionsARetirer = null;   // une mission, ou les heures d'une soirée où l'on est inscrit
+
+  function ouvrirModaleRetrait(ms) {
+    missionsARetirer = ms;
+    const m = ms[0];
+    const bloc = $('modale-mission');
+    bloc.style.setProperty('--type', infosType(m.type).couleur);
+    bloc.querySelector('strong').textContent = emoji(m.type) + ' ' + m.intitule;
+    bloc.querySelector('span').textContent = formatJour(m.date) + ', ' + horaireCarte(ms) + (m.lieu ? ' · ' + m.lieu : '');
+    // Lien Slack collé dans les remarques de la mission : on propose de l'ouvrir directement.
+    const lienSlack = ((m.remarques || '').match(/https?:\/\/[^\s<>"]*slack\.com[^\s<>"]*/) || [''])[0].replace(/[.,;:!?)]+$/, '');
+    $('modale-slack-lien').hidden = !lienSlack;
+    if (lienSlack) $('modale-slack-lien').href = lienSlack; else $('modale-slack-lien').removeAttribute('href');
+    boutonPret($('modale-confirmer'), 'Oui, me retirer');
+    $('modale-annuler').disabled = false;
+    $('voile').hidden = false;
+    $('modale-retrait').hidden = false;
+    document.body.style.overflow = 'hidden';
+    $('modale-annuler').focus(); // le choix le plus sûr a le focus
+  }
+
+  function fermerModaleRetrait() {
+    if ($('modale-confirmer').disabled) return; // retrait en cours : on attend la réponse
+    missionsARetirer = null;
+    $('modale-retrait').hidden = true;
+    $('voile').hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  async function confirmerRetrait() {
+    const ms = missionsARetirer;
+    if (!ms) return;
+    boutonEnAttente($('modale-confirmer'), 'Retrait…');
+    $('modale-annuler').disabled = true;
+    afficherMessage('');
+    let erreur = null;
+    try {
+      const majs = await appeler('desinscrire', nom(), ...ms.map((m) => m.cle));
+      missions = missions.map((x) => majs.find((m) => m.cle === x.cle) || x);
+    } catch (e) { erreur = e; }
+    boutonPret($('modale-confirmer'), 'Oui, me retirer');
+    fermerModaleRetrait();
+    if (erreur) {
+      afficherMessage(erreur.message || 'Une erreur est survenue.', true);
+      await charger();
+      return;
+    }
+    afficherMessage('Vous êtes retiré·e de « ' + ms[0].intitule + ' » (' + formatJour(ms[0].date) + ').');
+    rendreFiltres(); rendre();
+    sauverInstantane();
   }
 
   // ----- Missions : vue « Liste » ou vue « Semaine » -----
@@ -2256,6 +2390,7 @@
   }
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('modale-retrait').hidden) { fermerModaleRetrait(); return; }
     if (e.key === 'Escape' && !$('modale-pointage').hidden) { fermerCorrection(); return; }
     if (e.key === 'Escape' && !$('panneau-ajout').hidden) { fermerAjout(); return; }
     if (e.key === 'Escape' && !$('panneau-filtres').hidden) ouvrirFiltres(false);
@@ -2264,7 +2399,10 @@
   $('ouvrir-filtres').onclick = (e) => { e.stopPropagation(); ouvrirFiltres(true); };
   $('fermer-filtres').onclick = () => ouvrirFiltres(false);
   $('voir-missions').onclick = () => ouvrirFiltres(false);
+  $('modale-annuler').onclick = fermerModaleRetrait;
+  $('modale-confirmer').onclick = confirmerRetrait;
   $('voile').onclick = () => {
+    if (!$('modale-retrait').hidden) { fermerModaleRetrait(); return; }
     if (!$('modale-pointage').hidden) fermerCorrection();
     else if (!$('panneau-ajout').hidden) fermerAjout();
     else ouvrirFiltres(false);
