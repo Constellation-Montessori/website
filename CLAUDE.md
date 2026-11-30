@@ -46,7 +46,7 @@
   - Il doit appartenir à un **compte Google de l'association**, pas à un compte personnel.
 - L'appli Petons de Pauline reste une **cible possible à long terme**, si les besoins dépassent ce que le tableur sait faire. Un message de retour bienveillant a été préparé pour l'équipe.
 
-## Ce dépôt : `app_petonsdanslherbe` (v0.30)
+## Ce dépôt : `app_petonsdanslherbe` (v0.30, + PR #1 et #2 de Mathieu Derval, 2026-11-30)
 
 **Stack** : TypeScript compilé avec `tsc` (`module: none`, pour obtenir des fonctions globales comme le veut Apps Script), puis envoyé avec `@google/clasp` 3.4.1 et `@types/google-apps-script`. TypeScript est figé en 5.9.3.
 
@@ -55,7 +55,7 @@ src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLAS
 src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMissions_)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
                     # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS, MODE_DEV
-src/Parents.ts      # onglet parents (lireParents_, parentDuTelephone_)
+src/Parents.ts      # onglets parents et salaries (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
 src/Pointage.ts     # pointage du périscolaire (encadrants) : getPointage, enregistrerPointages, getSemainePeri,
                     # synthèse/facturation (recalculerSynthesePeri), installerPointage
@@ -70,7 +70,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 
 **Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -81,18 +81,18 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | Onglet | Colonnes |
 |---|---|
 | `missions` | `date` (vraie date, format `ddd dd/mm/yyyy`) · `type` · `mission` · `debut` · `fin` (texte `HH:mm`) · `lieu` · `benevoles_necessaires` · `benevole_1`…`benevole_4` (liste déroulante sur `parents!B2:B`, saisie libre acceptée) · `remarques` |
-| `parents` | `id` (`P001`…) · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques`. `telephone` (E.164) est la clé de connexion. Sont requises (`COLONNES_REQUISES`) : `id`, `nom`, `telephone`, `actif`, `benevole_valide`. L'e-mail et le reste viennent du recensement et ne sont jamais montrés |
-| `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (**ids**, séparés par « ; ») · `actif` ☑ |
+| `parents` | `id` (`P001`…) · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques` · `encadrant_peri` ☑ (pointe le périscolaire du soir). `telephone` (E.164) est la clé de connexion. Sont requises (`COLONNES_REQUISES`) : `id`, `nom`, `telephone`, `actif`, `benevole_valide`. L'e-mail et le reste viennent du recensement et ne sont jamais montrés |
+| `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (ids séparés par « ; », ou noms des parents dans n'importe quel ordre, sans tenir compte des accents) · `actif` ☑ |
 | `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` |
 | `peri_inscriptions` | `horodatage` · `date` (texte `yyyy-MM-dd`) · `creneau` · `enfant_id` · `statut` (`present` / `absent`) · `par` (« P001 Nom »). **Écrit uniquement par l'appli ; la dernière ligne gagne.** |
 | `fermetures` | `debut` · `fin` · `motif` |
 | `peri_encadrement` | `jour` · `creneau` · `horaires` · `adultes_necessaires` · `adulte_1..3` (A2 : `IMPORTRANGE` + `CHOOSECOLS` du classeur de recensement périscolaire, onglet Encadrement!A5:N16) · `duree_h` (saisi, recopié par la migration) |
-| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h`, `semaines_periscolaire`, `url_recensement_periscolaire` |
+| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h`, `semaines_periscolaire`, `url_recensement_periscolaire`, et (posés par `installerPointage`) `admins`, `tarif_matin` (3), `tarif_soir_court` (6), `tarif_soir_long` (9), `heure_bascule_soir` (17:15), `adultes_min_soir` (2), case `recalculer_synthese_peri`, `slack_resume_jour`, `slack_liste_midi`, `slack_rappel_soir`, `slack_oublis_soir`, `slack_semaine_vendredi` (heure vide = message coupé) |
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` : formules `MAP/LAMBDA` posées par `poserFormules_` (reproduit le calcul de l'ancien onglet Bénévoles ; missions de l'année scolaire passées et à venir ; nom exact ou annoté). `poserFormule_` repose la formule avec des `;` si Sheets affiche `#ERROR!` (classeur fr) |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` |
-| `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑. Se connectent par SMS ; un numéro égale une personne (parent prioritaire) |
+| `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑. Requises : `id`, `prenom`, `nom`, `telephone`, `actif` (`installerPointage` ajoute les colonnes manquantes à un ancien onglet). Se connectent par SMS ; un numéro égale une personne (parent prioritaire) |
 | `peri_pointages` | `horodatage` (heure de saisie sur le téléphone) · `date` · `creneau` (matin/soir) · `type` (enfant/adulte) · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par`. **Ajout seul, la ligne la plus récente gagne.** `peri_pointages_essai` : même chose pour le mode essai |
-| `peri_synthese` | recalculée chaque nuit par `recalculerSynthesePeri` : sections enfant (forfaits, montant, anomalies), salarie et benevole (heures). Alimente `heures_periscolaire` |
+| `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures`. Recalculée chaque nuit par `recalculerSynthesePeri` : sections enfant (forfaits, montant, anomalies), salarie et benevole (heures). Alimente `heures_periscolaire` |
 
 ### Migration (en cours au 2026-11-27)
 
@@ -114,7 +114,7 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
   - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; gardé en `localStorage` (`petons.jeton`) et renouvelé par chaque `chargerTout` ;
   - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` vérifie le jeton et retrouve le parent actif du numéro (le `nom` envoyé par la page est ignoré). Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
 - **Un numéro égale un parent.** `verifierClasseur` signale les numéros en double.
-- **Droits** : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `chargerTout` renvoie `jeton` renouvelé et une seule personne `{ id, nom, benevole, parent }` ; les onglets Missions/Périscolaire n'apparaissent que si elle a les deux rôles.
+- **Droits** : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `salarie` = actif dans `salaries` ; `encadrant` = `encadrant_peri` coché, salarié ou admin ; `admin` = numéro ou e-mail dans la ligne `admins`. `chargerTout` renvoie `jeton` renouvelé, une seule personne `{ id, nom, benevole, parent, salarie, encadrant, admin }` et, pour un encadrant, le pointage du jour. Les onglets n'apparaissent que selon ces rôles (📋 Pointage pour les encadrants).
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
@@ -122,6 +122,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 - **Règle : modifiable jusqu'à midi le jour même** (heure de Paris). Pas de limite de places.
 - **Semaine affichée à l'ouverture** (`semaineParDefaut_`) : la semaine en cours, ou la suivante si tous ses jours de périscolaire sont passés (vendredi après midi, week-end). La flèche « ‹ » permet de revenir à la semaine en cours.
+- **Fratrie** : une case coche tous les enfants du parent (`changerPresence` / `copierSemaine` reçoivent une ou plusieurs ids) ; une case orange signale qu'un seul enfant est inscrit.
 - Le serveur revérifie : enfant rattaché à l'id du parent, jour à venir et ouvert, avant midi, créneau existant ce jour-là.
 - Calculs de dates en UTC à midi.
 
@@ -133,6 +134,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 - **Facturation** : `tarif_matin` ; soir ≤ `heure_bascule_soir` → `tarif_soir_court`, après → `tarif_soir_long` ; départ non pointé = anomalie, non facturé. Aucun montant n'est affiché dans l'appli. Les parents ne voient jamais les pointages.
 - **Semaine** (`getSemainePeri`) : effectifs attendus, pour salariés et admins.
 - **Slack** : 5 messages (heures dans `parametres`, lignes `slack_…`), un déclencheur tous les quarts d'heure ; enfants nommés « Prénom I. ».
+- **Mise en place** : `installerPointage` (éditeur, relançable) crée les onglets, la colonne `encadrant_peri`, les réglages de `parametres`, repose les formules et installe les déclencheurs. Ensuite : remplir `salaries` (numéros), la ligne `admins`, et la propriété `SLACK_WEBHOOK_PERI` si on veut Slack (`essayerSlack` envoie un essai).
 - Déclencheurs ajoutés par `installerDeclencheur_` : `surNuitPeri` (2 h), `surEditionClasseur` (case `recalculer_synthese_peri`), `surQuartDHeurePeri`.
 
 ### Performance
@@ -146,6 +148,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 ### Interface
 
 - Écran de connexion (numéro de mobile, puis code à 6 chiffres validé dès qu'il est complet), puis les missions avec « Bonjour … · Se déconnecter ».
+- **Missions : bascule Liste / Semaine** (mémorisée en `localStorage`, `petons.vueMissions`). La vue Semaine est un calendrier : une colonne par jour, une étiquette par carte (une soirée de périscolaire = une étiquette), point orange s'il manque du monde, cadre si on y est inscrit ; toucher un jour affiche ses cartes avec les mêmes boutons que la liste. Une seule fonction construit les cartes des deux vues (`creerCarte`). Conteneur élargi sur ordinateur.
 - Filtres derrière un bouton « Filtres » qui ouvre un panneau par le bas (types à cocher, interrupteur « il manque du monde » activé par défaut).
 - **Chaque attente du serveur montre une roue** (`.roue`) : plein écran à l'ouverture (`afficherChargement`), dans le bouton (`boutonEnAttente` / `boutonPret` : envoi et vérification du code, inscription, recopie), sur la grille du périscolaire (`grilleEnAttente` : changement de semaine, recopie), dans la liste des missions (`charger`), et sur chaque case cochée avec la ligne « Enregistrement de N modifications… » puis « Enregistré ✓ » (`afficherEnregistrement`).
 - Pas de message de succès : la confirmation se fait **sur le bouton** (« Inscrit·e ✓ », « Retiré·e ✓ », « Recopié ✓ » pendant 2 s). Seules les erreurs s'affichent en message.
@@ -157,6 +160,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Prochaines étapes possibles
 
+0. Mettre en service le périscolaire (PR #1 et #2, envoyées sur `@HEAD` seulement, pas encore déployées) : `installerPointage`, remplir `salaries` et `admins`, éventuellement `SLACK_WEBHOOK_PERI`, tester avec `@HEAD`, puis déployer.
 1. Bascule en prod : `creerClasseurProd` → `migrerDonnees` → test (`@HEAD`) → `migrerDonnees` + `terminerMigration` → `npm run deploy`, puis supprimer `SHEET_ID`, `ANCIEN_CLASSEUR_ID`, `CODE_ECOLE` et `src/Migration.ts`.
 2. Mettre l'URL `/exec` derrière le bouton « Espace parents » du site et dans le QR code.
 3. Afficher à chaque parent ses heures (onglet `heures`).
