@@ -229,6 +229,8 @@ export function donneesEssai() {
 export function creerServeur() {
   const ss = new Classeur(donneesEssai());
   const proprietes = { CLASSEUR_ID: 'CLASSEUR_TEST', CLE_API_BREVO: 'cleEssai' };
+  // URL renvoyée par ScriptApp.getService().getUrl() : /exec (prod) ou /dev (mode dev).
+  const service = { url: 'https://script.google.com/macros/s/TEST/exec' };
   const cache = new Map();
   const slack = [];   // messages Slack « envoyés » (faux webhook)
   const sms = [];     // SMS « envoyés » (fausse API Brevo)
@@ -249,7 +251,7 @@ export function creerServeur() {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => 'proprio@test.fr' }), getEffectiveUser: () => ({ getEmail: () => 'proprio@test.fr' }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const t = new Proxy({}, { get: () => () => t }); return t; },
-      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
+      getService: () => ({ getUrl: () => service.url }) },
     UrlFetchApp: { fetch: (url, o) => {
       if (/brevo/.test(url)) {
         sms.push(JSON.parse(o.payload));
@@ -276,7 +278,7 @@ export function creerServeur() {
     vm.runInContext(fs.readFileSync(path.join(DIST, f), 'utf8'), ctx, { filename: f });
   }
   return {
-    ss, ctx, cache, slack, sms, proprietes,
+    ss, ctx, cache, slack, sms, proprietes, service,
     /** Jeton de connexion d'une personne du banc (« lise », « antoine »…) ou d'un numéro. */
     jeton: (qui) => ctx.signerJeton_(TELEPHONES[qui] || qui),
     appeler: (fonction, args) => {

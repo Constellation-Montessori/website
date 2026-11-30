@@ -33,7 +33,7 @@ Dans ⚙️ **Paramètres du projet**, section **Propriétés du script** :
 - `SHEET_ID` : le classeur pilote, d'où viennent les parents, les enfants et les inscriptions au périscolaire.
 - `CLE_API_BREVO` : doit être présente. Dans Brevo, vérifier qu'il reste des **crédits SMS** pour le jour J (au moins un SMS par famille, plus une marge).
 - `EXPEDITEUR_SMS` : facultative (par défaut « Petons »), 11 caractères au plus, lettres et chiffres.
-- **`MODE_DEV` ne doit pas exister.** Si elle est là, la supprimer, sinon le code 000000 connecte n'importe qui.
+- `MODE_DEV` ne sert plus : si elle est là, la supprimer. Le mode dev dépend maintenant de l'URL (voir l'étape 5).
 - `SLACK_WEBHOOK_PERI` : seulement si on veut les messages Slack.
 
 **2. Lancer `migrerDonnees`**
@@ -60,7 +60,7 @@ Le classeur de prod a été créé avant le pointage, il lui manque donc les ong
 
 Dans **Déployer → Tester les déploiements**, ouvrir l'URL `/dev` sur un téléphone et vérifier :
 
-- la connexion par **vrai SMS** ;
+- la connexion avec le code **000000** : sur `/dev`, aucun SMS ne part (le vrai SMS se teste à l'étape 7, sur `/exec`) ;
 - une inscription à une mission, « Seulement 1 h ? », puis une désinscription ;
 - le périscolaire d'un enfant (cocher une case, puis la décocher) ;
 - le pointage, avec un compte encadrant ;
@@ -104,7 +104,7 @@ Cliquer sur Déployer et **copier l'URL `/exec`**.
 
 **7. Tester l'URL `/exec`**
 
-L'ouvrir sur un téléphone en navigation privée, se connecter par SMS et faire une inscription.
+L'ouvrir sur un téléphone en navigation privée, se connecter par **vrai SMS** et faire une inscription. Vérifier aussi que le code 000000 est refusé.
 
 **8. Brancher l'URL**
 

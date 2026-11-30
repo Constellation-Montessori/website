@@ -38,6 +38,26 @@ essai('connexion : un salarié inactif ne reçoit pas de code par SMS', () => {
   t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
   assert.deepEqual(t.b.sms.map((m) => '+' + m.recipient), [TELEPHONES.antoine]);
 });
+essai('connexion : par /exec, SMS envoyé, 000000 refusé, 3 envois par heure au plus', () => {
+  const t = nouveau();
+  t.b.proprietes.MODE_DEV = '1'; // l'ancienne propriété n'a plus d'effet
+  t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.equal(t.b.sms.length, 1);
+  assert.throws(() => t.b.appeler('validerCodeConnexion', [TELEPHONES.antoine, '000000']), /pas le bon/);
+  t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.throws(() => t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]), /Trop de codes/);
+  assert.equal(t.b.sms.length, 3);
+});
+essai('connexion : par /dev, aucun SMS, pas de limite, 000000 connecte une personne active seulement', () => {
+  const t = nouveau();
+  t.b.service.url = 'https://script.google.com/macros/s/TEST/dev';
+  for (let i = 0; i < 5; i++) t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.equal(t.b.sms.length, 0);
+  assert.ok(t.b.appeler('validerCodeConnexion', [TELEPHONES.antoine, '000000']).jeton);
+  assert.throws(() => t.b.appeler('validerCodeConnexion', [TELEPHONES.ancien, '000000']), /pas le bon/);
+  assert.throws(() => t.b.appeler('validerCodeConnexion', ['+33699999999', '000000']), /pas le bon/);
+});
 essai('un parent non encadrant ne reçoit jamais de pointage et ne peut pas en lire', () => {
   const t = nouveau();
   const r = t.tout('marc');

@@ -22,8 +22,10 @@
  *                        l'augmente : tous les appareils doivent alors se reconnecter.
  *  - CLE_API_BREVO     : clé API Brevo, à créer à la main. Sans elle, aucun SMS ne part.
  *  - EXPEDITEUR_SMS    : nom affiché sur le SMS (11 caractères, lettres et chiffres). Défaut : Petons.
- *  - MODE_DEV          : si la propriété est présente, aucun SMS n'est envoyé et le code 000000
- *                        connecte. À ne pas laisser en production.
+ *
+ * Mode dev : quand la page est ouverte par l'URL /dev (« Tester les déploiements »), aucun SMS
+ * n'est envoyé et le code 000000 connecte. Par l'URL /exec (les parents), les SMS partent toujours.
+ * Seuls les éditeurs du script peuvent ouvrir /dev : il n'y a rien à activer ni à couper.
  */
 
 /** Message renvoyé quand il faut se (re)connecter : la page le reconnaît et affiche l'écran de connexion. */
@@ -50,12 +52,13 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   const cache = CacheService.getScriptCache();
   const cleEnvois = `envois|${empreinte_(telephone)}`;
   const envois = Number(cache.get(cleEnvois) || 0);
-  // if (envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
+  // En mode dev (URL /dev) aucun SMS ne part : pas de limite, pour pouvoir tester à volonté.
+  const dev = modeDev_();
+  if (!dev && envois >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
   cache.put(cleEnvois, String(envois + 1), 3600);
 
   // Réglage Brevo vérifié AVANT de regarder le numéro, pour répondre pareil à tout le monde.
-  // En MODE_DEV on ne l'exige pas : aucun SMS ne part.
-  const dev = modeDev_();
+  // En mode dev on ne l'exige pas : aucun SMS ne part.
   const sms = dev ? null : reglageSms_();
 
   const code = nouveauCode_();
@@ -65,7 +68,7 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   // La lecture ouvre le classeur et l'onglet : ceux-là lèvent s'ils manquent.
   cache.put(cle, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
   if (connuDuTelephone_(telephone)) {
-    if (dev) console.log('MODE_DEV : aucun SMS envoyé.');
+    if (dev) console.log('Mode dev (URL /dev) : aucun SMS envoyé, le code 000000 connecte.');
     else if (sms && !envoyerSms_(telephone, code, sms)) cache.remove(cle);
   }
   return true;
@@ -77,7 +80,7 @@ function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeto
   const saisi = String(codeSaisi || '').replace(/\D/g, '');
   const cache = CacheService.getScriptCache();
   const cle = `code|${empreinte_(telephone)}`;
-  // 000000 ne connecte que si MODE_DEV est présente, et seulement pour un parent actif.
+  // 000000 ne connecte qu'en mode dev (URL /dev), et seulement pour une personne active.
   if (saisi === CONNEXION.codeDev && modeDev_()) {
     if (!telephone || !connuDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
     cache.remove(cle);
@@ -212,9 +215,13 @@ function generationJetons_(): string {
   return PropertiesService.getScriptProperties().getProperty('GENERATION_JETONS') || '1';
 }
 
-/** Vrai si la propriété MODE_DEV existe. La valeur n'a pas d'importance. */
+/**
+ * Vrai si la page a été ouverte par l'URL /dev (« Tester les déploiements »), faux par /exec.
+ * C'est le serveur qui regarde sa propre URL : la page ne peut pas se dire « en dev ».
+ * Sans risque : seuls les éditeurs du script peuvent ouvrir /dev.
+ */
 function modeDev_(): boolean {
-  return PropertiesService.getScriptProperties().getProperty('MODE_DEV') != null;
+  return /\/dev\/?(\?|$)/.test(ScriptApp.getService().getUrl() || '');
 }
 
 // ---------------------------------------------------------------------------

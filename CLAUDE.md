@@ -54,7 +54,8 @@
 src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
 src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMissions_)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
-                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS, MODE_DEV
+                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS
+                    # mode dev = URL /dev (modeDev_ lit ScriptApp.getService().getUrl()) : aucun SMS, code 000000
 src/Parents.ts      # onglets parents et salaries (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
 src/Pointage.ts     # pointage du périscolaire (encadrants) : getPointage, enregistrerPointages, getSemainePeri,
@@ -111,6 +112,7 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 - Plus de modification à partir de l'heure de début, heure de Paris.
 - **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par SMS** (`src/Connexion.ts`, Brevo) :
   - le parent tape son numéro → code à 6 chiffres envoyé par Brevo (`UrlFetchApp`), gardé 10 min dans `CacheService` (5 essais puis il faut en redemander un, 3 envois par numéro et par heure, même réponse que le numéro soit connu ou non) ;
+  - **mode dev** : si le serveur est appelé par l'URL `/dev` (éditeurs du script seulement), aucun SMS ne part, pas de limite d'envois, et `000000` connecte une personne active. Par `/exec`, `000000` est toujours refusé. C'est le serveur qui lit sa propre URL (`ScriptApp.getService().getUrl()`), jamais la page ;
   - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; gardé en `localStorage` (`petons.jeton`) et renouvelé par chaque `chargerTout` ;
   - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` vérifie le jeton et retrouve le parent actif du numéro (le `nom` envoyé par la page est ignoré). Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
 - **Un numéro égale un parent.** `verifierClasseur` signale les numéros en double.
