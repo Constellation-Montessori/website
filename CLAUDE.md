@@ -161,7 +161,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 ### Prochaines étapes possibles
 
 0. Mettre en service le périscolaire (PR #1 et #2, envoyées sur `@HEAD` seulement, pas encore déployées) : `installerPointage`, remplir `salaries` et `admins`, éventuellement `SLACK_WEBHOOK_PERI`, tester avec `@HEAD`, puis déployer.
-1. Bascule en prod : `creerClasseurProd` → `migrerDonnees` → test (`@HEAD`) → `migrerDonnees` + `terminerMigration` → `npm run deploy`, puis supprimer `SHEET_ID`, `ANCIEN_CLASSEUR_ID`, `CODE_ECOLE` et `src/Migration.ts`.
+1. Bascule en prod : suivre pas à pas [docs/mise-en-prod.md](docs/mise-en-prod.md) (migration, `installerPointage` à relancer après la migration finale, déploiement depuis l'éditeur avec le compte de l'école), puis supprimer `SHEET_ID`, `ANCIEN_CLASSEUR_ID`, `CODE_ECOLE`, `src/Migration.ts` et ce guide.
 2. Mettre l'URL `/exec` derrière le bouton « Espace parents » du site et dans le QR code.
 3. Afficher à chaque parent ses heures (onglet `heures`).
 4. Saisir les missions depuis l'appli (remplace l'ancien formulaire « Saisie Mission »).
