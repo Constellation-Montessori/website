@@ -780,11 +780,23 @@ function installerPointage(): string {
 }
 function creerOngletsPointage_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet): string[] {
   const bilan: string[] = [];
-  if (!ss.getSheetByName(ONGLETS.salaries)) {
+  const salaries = ss.getSheetByName(ONGLETS.salaries);
+  if (!salaries) {
     const sh = nouvelOnglet_(ss, ONGLETS.salaries);
     formaterColonne_(sh, ONGLETS.salaries, 'telephone', '@');
     casesACocher_(sh, ONGLETS.salaries, ['actif']);
     bilan.push('onglet salaries créé');
+  } else {
+    // Onglet créé par une ancienne version (connexion par e-mail) : il lui manque la colonne telephone.
+    const entetes = salaries.getRange(1, 1, 1, Math.max(1, salaries.getLastColumn())).getDisplayValues()[0].map(cleColonne_);
+    const manquantes = COLONNES[ONGLETS.salaries].filter((c) => entetes.indexOf(c) === -1);
+    manquantes.forEach((c, i) => {
+      const col = salaries.getLastColumn() + 1;
+      salaries.getRange(1, col).setValue(c).setFontWeight('bold');
+      if (c === 'telephone') salaries.getRange(2, col, 1000, 1).setNumberFormat('@');
+      if (c === 'actif') salaries.getRange(2, col, 1000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+      if (i === manquantes.length - 1) bilan.push(`colonne(s) ajoutée(s) à salaries : ${manquantes.join(', ')} (à remplir)`);
+    });
   }
   if (!ss.getSheetByName(ONGLETS.pointages)) {
     const sh = nouvelOnglet_(ss, ONGLETS.pointages);

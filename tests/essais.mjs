@@ -444,6 +444,16 @@ essai('connexion par téléphone : admin reconnu par numéro ou e-mail ; un sala
   assert.equal(t.tout('lise').personne.id, 'P001');
   assert.match(b.appeler('verifierClasseur', []), /S009 \(Lise MAROT\) a le numéro du parent P001/);
 });
+essai('installerPointage ajoute la colonne telephone à un ancien onglet salaries (connexion par e-mail)', () => {
+  const t = nouveau();
+  const b = t.b;
+  const sal = b.ss.getSheetByName('salaries');
+  sal.lignes = [['id', 'prenom', 'nom', 'email', 'actif'], ['S001', 'Antoine', 'LEROY', 'antoine@exemple.fr', true]];
+  const bilan = b.appeler('installerPointage', []);
+  assert.match(bilan, /colonne\(s\) ajoutée\(s\) à salaries : telephone/);
+  assert.deepEqual(sal.lignes[0], ['id', 'prenom', 'nom', 'email', 'actif', 'telephone']);
+  assert.match(b.appeler('verifierClasseur', []), /S001 \(Antoine LEROY\) est actif mais n’a pas de numéro/);
+});
 essai('verifierClasseur signale les noms de peri_encadrement introuvables', () => {
   const t = nouveau();
   assert.match(t.b.appeler('verifierClasseur', []), /« Bob INCONNU ».*aucun parent actif ni salarié/);
