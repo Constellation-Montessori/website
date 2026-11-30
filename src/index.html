@@ -93,9 +93,17 @@
     .etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
     .manque .etat { color: #a35a14; }
     .actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
-    .lien-creneau { border: none; background: none; color: var(--gris); text-decoration: underline; cursor: pointer;
-                    font-family: inherit; font-size: 1rem; font-weight: 700; padding: 4px 0; }
+    .lien-creneau { border: none; background: none; color: var(--encre); text-decoration: underline; cursor: pointer;
+                    font-family: inherit; font-size: 1rem; font-weight: 700; padding: 10px 4px; min-height: 44px; }
     .panneau-corps .choix { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+    /* Bouton d'une heure : horaire en gros, puis l'état et les inscrits. */
+    .choix .creneau { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+                      white-space: normal; border-radius: 14px; padding: 12px 16px; }
+    .choix .creneau .heures { font-size: 1.1rem; }
+    .choix .creneau .etat-creneau { font-size: .9rem; }
+    .choix .creneau .qui { font-size: .9rem; font-weight: 400; }
+    .choix .secondaire .etat-creneau { color: #2f5a3a; }
+    .choix .secondaire .qui { color: var(--gris); }
     .action { padding: 10px 14px; border-radius: 999px; border: none; font-weight: 700; font-family: inherit;
               font-size: 1rem; background: var(--orange); color: #2b1a08; white-space: nowrap; cursor: pointer; }
     .action.secondaire { background: transparent; border: 1px solid var(--encre); color: var(--encre); }
@@ -609,11 +617,11 @@
   <div class="panneau" id="panneau-creneau" role="dialog" aria-modal="true" aria-labelledby="titre-creneau" tabindex="-1" hidden>
     <div class="panneau-poignee" aria-hidden="true"></div>
     <div class="panneau-tete">
-      <h2 id="titre-creneau">Un seul créneau</h2>
+      <h2 id="titre-creneau">Une seule heure</h2>
       <button class="fermer" id="fermer-creneau" type="button" aria-label="Fermer">✕</button>
     </div>
     <div class="panneau-corps">
-      <p class="aide">Le bouton « Je m’inscris » couvre les deux heures. Ici, une seule.</p>
+      <p class="aide">Vous ne pouvez venir qu’une heure ? Choisissez laquelle.</p>
       <div class="choix" id="choix-creneau"></div>
     </div>
   </div>
@@ -1454,7 +1462,7 @@
       // Complet, mais s'il reste une case on peut venir en renfort.
       const renfort = !ms.some(manque);
       boutons.push({ texte: renfort ? 'En renfort' : 'Je m’inscris', classe: renfort ? 'action secondaire' : 'action', lancer: (b) => agir('inscrire', ms, b) });
-      if (ms.length > 1) boutons.push({ texte: 'Par créneau', classe: 'lien-creneau', lancer: () => ouvrirChoixCreneau(ms) });
+      if (ms.length > 1) boutons.push({ texte: 'Seulement 1 h ?', classe: 'lien-creneau', lancer: () => ouvrirChoixCreneau(ms) });
     } else if (libres.length) {
       boutons.push({ texte: 'Je m’inscris à ' + heureCourte(libres[0].debut), lancer: (b) => agir('inscrire', libres, b) });
     } else {
@@ -1489,11 +1497,30 @@
     $('panneau-creneau').hidden = !ms;
     document.body.style.overflow = ms ? 'hidden' : '';
     if (!ms) return;
+    // Titre : la soirée concernée, puisque le voile cache la carte.
+    const jour = formatJour(ms[0].date);
+    $('titre-creneau').textContent = jour.charAt(0).toUpperCase() + jour.slice(1) + ' · ' + ms[0].type;
     $('choix-creneau').innerHTML = '';
     for (const m of ms) {
+      // L'heure qui manque de monde est mise en avant (bouton plein) ; l'autre reste en contour.
+      const libre = m.modifiable && m.casesLibres > 0;
+      const places = m.necessaires - m.inscrits.length;
       const bouton = document.createElement('button');
-      bouton.className = 'action secondaire';
-      bouton.textContent = heureCourte(m.debut) + '–' + heureCourte(m.fin);
+      bouton.className = 'action creneau' + (manque(m) ? '' : ' secondaire');
+      bouton.disabled = !libre;
+      const lignes = [
+        ['heures', heureCourte(m.debut) + ' – ' + heureCourte(m.fin)],
+        ['etat-creneau', !libre ? 'Complet'
+          : places > 0 ? 'Il manque ' + places + (places > 1 ? ' personnes' : ' personne')
+          : 'Complet ✓ · en renfort'],
+        ['qui', m.inscrits.length ? m.inscrits.join(', ') : 'Personne pour l’instant'],
+      ];
+      for (const [classe, texte] of lignes) {
+        const span = document.createElement('span');
+        span.className = classe;
+        span.textContent = texte;
+        bouton.appendChild(span);
+      }
       bouton.onclick = async () => { await agir('inscrire', [m], bouton); ouvrirChoixCreneau(null); };
       $('choix-creneau').appendChild(bouton);
     }
