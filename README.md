@@ -22,6 +22,10 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h` (20), `semaines_periscolaire` (36), `url_recensement_periscolaire` | Les administrateurs |
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` | **Calculé** par formules, rien à remplir |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` | **L'appli uniquement** |
+| `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑ | Les administrateurs : les salariés du périscolaire, qui se connectent par SMS comme les parents |
+| `peri_pointages` | `horodatage` · `date` · `creneau` · `type` · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par` | **L'appli uniquement** : une ligne par saisie, la plus récente gagne |
+| `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures` | **Calculé** chaque nuit (facturation par enfant, heures par salarié et par bénévole) |
+| `peri_pointages_essai` | comme `peri_pointages` | Créé et masqué par le mode essai de l'écran de pointage : jamais facturé, on peut le supprimer |
 
 ### L'onglet `parents`
 
@@ -43,6 +47,21 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 |---|---|
 | `benevole_valide` coché | 🙋 Missions |
 | Son id figure dans la colonne `parents` d'un enfant actif | 🧒 Périscolaire |
+| `encadrant_peri` coché (parents), ou salarié actif (`salaries`), ou numéro/e-mail dans la ligne `admins` de `parametres` | 📋 Pointage |
+
+## Le pointage du périscolaire
+
+L'onglet **📋 Pointage** sert à l'adulte qui encadre, sur son téléphone :
+- les enfants inscrits du créneau (matin ou soir) sont déjà listés : on touche l'enfant à son arrivée, puis « Parent arrivé » à son départ ; un enfant venu sans inscription s'ajoute depuis la liste ;
+- les adultes prévus viennent de `peri_encadrement` ; le matin, les salariés actifs sont présents d'office (leurs heures du matin ne sont pas comptées) ; une alerte reste affichée tant qu'il y a moins de `adultes_min_soir` adultes le soir ;
+- sans réseau, les saisies attendent sur le téléphone et partent toutes seules au retour du réseau ;
+- le matin est pointé par les salariés, le soir par tout encadrant ; on corrige jusqu'à minuit, ensuite seuls les administrateurs (ligne `admins`) corrigent les jours passés ;
+- **Semaine** (salariés et administrateurs) : les effectifs attendus de la semaine, avec les manques d'adultes ;
+- **Mode essai** : pour se former un dimanche, rien n'est facturé ni compté.
+
+Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_synthese_peri`) : `tarif_matin` le matin ; le soir, `tarif_soir_court` si le parent arrive au plus tard à `heure_bascule_soir`, `tarif_soir_long` après ; un départ non pointé est signalé et non facturé. Les heures pointées des bénévoles remplissent `heures_periscolaire` de l'onglet `heures`. Aucun montant n'est affiché dans l'appli.
+
+**Messages Slack** (facultatif) : résumé du jour, liste définitive du soir à midi, rappel aux encadrants, bilan du pointage à 19 h, aperçu de la semaine suivante le vendredi. Mettre l'adresse d'un webhook entrant Slack dans la propriété du script `SLACK_WEBHOOK_PERI`, régler les heures dans `parametres` (lignes `slack_…`, case vide = message coupé), puis lancer `essayerSlack`.
 
 ### L'onglet `heures`
 
@@ -90,6 +109,9 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
 | `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
+| `installerPointage` | Une fois, pour le pointage du périscolaire : crée `salaries`, `peri_pointages`, `peri_synthese`, la colonne `encadrant_peri`, les réglages, et réinstalle les déclencheurs. Relançable. |
+| `recalculerSynthesePeri` | Recalcule `peri_synthese` tout de suite (sinon chaque nuit). |
+| `essayerSlack` | Envoie un message d'essai et les messages du prochain jour de périscolaire dans le canal Slack. |
 
 Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont appelées par la page : il ne sert à rien de les lancer à la main.
 
@@ -129,6 +151,8 @@ npm install
 npx clasp login                      # avec le compte Google de l'association
 cp .clasp.json.example .clasp.json   # puis y mettre l'ID du script et l'ID du déploiement
 npm run typecheck                    # vérifie le TypeScript
+npm test                             # compile et lance les essais automatiques (faux classeur, aucune donnée réelle)
+npm run banc                         # la page en local sur http://localhost:8787/?as=antoine, avec un faux classeur
 npm run push                         # compile et envoie le code (sans toucher à l'appli publique)
 npm run deploy -- "v0.30 ce qui a changé"   # envoie et met à jour l'appli publique, même URL
 ```
@@ -145,8 +169,11 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
 | `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` |
+| `src/Pointage.ts` | Pointage du périscolaire, vue de la semaine, synthèse et facturation, `installerPointage` |
+| `src/Slack.ts` | Messages Slack du périscolaire |
 | `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
 | `src/index.html` | La page, avec son style et son script |
+| `tests/` | Banc d'essai (`banc.mjs` : le code compilé sur un faux classeur en mémoire) et essais automatiques (`essais.mjs`) |
 
 Les fonctions dont le nom finit par `_` sont privées : la page ne peut pas les appeler. Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps. Pour suivre les erreurs : **Exécutions** dans l'éditeur.
 

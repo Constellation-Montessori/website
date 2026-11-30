@@ -56,7 +56,11 @@ src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modif
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
                     # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS, MODE_DEV
 src/Parents.ts      # onglet parents (lireParents_, parentDuTelephone_)
-src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine
+src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
+src/Pointage.ts     # pointage du périscolaire (encadrants) : getPointage, enregistrerPointages, getSemainePeri,
+                    # synthèse/facturation (recalculerSynthesePeri), installerPointage
+src/Slack.ts        # messages Slack du périscolaire (webhook SLACK_WEBHOOK_PERI), déclencheur surQuartDHeurePeri, essayerSlack
+tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
 src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
 src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
@@ -64,7 +68,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 .clasp.json.example # scriptId + rootDir: dist + deploymentId (.clasp.json est ignoré par git)
 ```
 
-**Scripts** : `npm run typecheck` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
+**Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
 **Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
@@ -86,6 +90,9 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h`, `semaines_periscolaire`, `url_recensement_periscolaire` |
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` : formules `MAP/LAMBDA` posées par `poserFormules_` (reproduit le calcul de l'ancien onglet Bénévoles ; missions de l'année scolaire passées et à venir ; nom exact ou annoté). `poserFormule_` repose la formule avec des `;` si Sheets affiche `#ERROR!` (classeur fr) |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` |
+| `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑. Se connectent par SMS ; un numéro égale une personne (parent prioritaire) |
+| `peri_pointages` | `horodatage` (heure de saisie sur le téléphone) · `date` · `creneau` (matin/soir) · `type` (enfant/adulte) · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par`. **Ajout seul, la ligne la plus récente gagne.** `peri_pointages_essai` : même chose pour le mode essai |
+| `peri_synthese` | recalculée chaque nuit par `recalculerSynthesePeri` : sections enfant (forfaits, montant, anomalies), salarie et benevole (heures). Alimente `heures_periscolaire` |
 
 ### Migration (en cours au 2026-11-27)
 
@@ -117,6 +124,16 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 - **Semaine affichée à l'ouverture** (`semaineParDefaut_`) : la semaine en cours, ou la suivante si tous ses jours de périscolaire sont passés (vendredi après midi, week-end). La flèche « ‹ » permet de revenir à la semaine en cours.
 - Le serveur revérifie : enfant rattaché à l'id du parent, jour à venir et ouvert, avant midi, créneau existant ce jour-là.
 - Calculs de dates en UTC à midi.
+
+### Pointage du périscolaire (`src/Pointage.ts`, `src/Slack.ts`)
+
+- **Qui** : encadrant = `encadrant_peri` coché (parents), salarié actif (`salaries`) ou admin (ligne `admins` de `parametres` : numéros ou e-mails). Matin pointé par les salariés, soir par tout encadrant. Corrections jusqu'à minuit, ensuite admins seulement. Le matin, les salariés sont présents d'office (heures du matin non comptées).
+- **Pré-remplissage** : enfants de `peri_inscriptions`, adultes de `peri_encadrement` (noms complets ou « Prénom I. »). Alerte tant que moins de `adultes_min_soir` adultes le soir.
+- **Hors ligne** : file d'envoi dans `localStorage` (`petons.pointage.file`), un envoi à la fois, renvoi sans danger (chaque saisie porte l'état complet).
+- **Facturation** : `tarif_matin` ; soir ≤ `heure_bascule_soir` → `tarif_soir_court`, après → `tarif_soir_long` ; départ non pointé = anomalie, non facturé. Aucun montant n'est affiché dans l'appli. Les parents ne voient jamais les pointages.
+- **Semaine** (`getSemainePeri`) : effectifs attendus, pour salariés et admins.
+- **Slack** : 5 messages (heures dans `parametres`, lignes `slack_…`), un déclencheur tous les quarts d'heure ; enfants nommés « Prénom I. ».
+- Déclencheurs ajoutés par `installerDeclencheur_` : `surNuitPeri` (2 h), `surEditionClasseur` (case `recalculer_synthese_peri`), `surQuartDHeurePeri`.
 
 ### Performance
 

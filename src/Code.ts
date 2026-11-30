@@ -29,7 +29,15 @@ interface MissionVue {
 }
 
 /** Une personne connectée et ses droits (calculés par identifier_, voir Connexion.ts). */
-interface Personne { id: string; nom: string; benevole: boolean; parent: boolean }
+interface Personne {
+  id: string;
+  nom: string;
+  benevole: boolean; // missions
+  parent: boolean; // périscolaire de ses enfants
+  salarie: boolean; // salarié du périscolaire (onglet salaries)
+  encadrant: boolean; // pointage du périscolaire
+  admin: boolean; // corrige les pointages des jours passés
+}
 
 // ---------------------------------------------------------------------------
 // Point d'entrée web
@@ -51,7 +59,9 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
  * le parent lié au numéro, les missions, le périscolaire,
  * et un jeton renouvelé (on reste connecté tant qu'on revient régulièrement).
  */
-function chargerTout(jeton: string, nom: string): { jeton: string; personne: Personne; missions: MissionVue[]; peri: PeriVue | null } {
+function chargerTout(jeton: string, nom: string): {
+  jeton: string; personne: Personne; missions: MissionVue[]; peri: PeriVue | null; pointage: VuePointage | null;
+} {
   const { telephone, moi } = identifier_(jeton, nom);
   return {
     jeton: signerJeton_(telephone),
@@ -59,6 +69,8 @@ function chargerTout(jeton: string, nom: string): { jeton: string; personne: Per
     // Missions : pour les bénévoles. Périscolaire : pour les parents.
     missions: moi.benevole ? missionsAVenir_() : [],
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
+    // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
+    pointage: moi.encadrant ? vuePointage_(moi, '', '', false) : null,
   };
 }
 

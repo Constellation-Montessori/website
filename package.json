@@ -7,7 +7,9 @@
     "build": "rm -rf dist && tsc && cp appsscript.json dist/ && node outils/construire-page.js",
     "push": "npm run build && clasp push --force",
     "deploy": "npm run push && node outils/deployer.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node tests/essais.mjs",
+    "banc": "npm run build && node tests/banc.mjs"
   },
   "devDependencies": {
     "@google/clasp": "^3.4.1",

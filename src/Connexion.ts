@@ -64,7 +64,7 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   // Numéro inconnu : le code est rangé mais jamais envoyé, pour que les essais répondent pareil.
   // La lecture ouvre le classeur et l'onglet : ceux-là lèvent s'ils manquent.
   cache.put(cle, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
-  if (parentDuTelephone_(telephone)) {
+  if (connuDuTelephone_(telephone)) {
     if (dev) console.log('MODE_DEV : aucun SMS envoyé.');
     else if (sms && !envoyerSms_(telephone, code, sms)) cache.remove(cle);
   }
@@ -79,7 +79,7 @@ function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeto
   const cle = `code|${empreinte_(telephone)}`;
   // 000000 ne connecte que si MODE_DEV est présente, et seulement pour un parent actif.
   if (saisi === CONNEXION.codeDev && modeDev_()) {
-    if (!telephone || !parentDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
+    if (!telephone || !connuDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
     cache.remove(cle);
     return { jeton: signerJeton_(telephone) };
   }
@@ -99,7 +99,7 @@ function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeto
   }
 
   cache.remove(cle); // un code ne sert qu'une fois
-  if (!parentDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
+  if (!connuDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
   return { jeton: signerJeton_(telephone) };
 }
 
@@ -113,23 +113,34 @@ interface Identite {
 }
 
 /**
- * Vérifie le JWT et retrouve le parent lié au numéro, avec ses droits :
+ * Vérifie le JWT et retrouve la personne liée au numéro (un parent, ou à défaut un salarié), avec ses droits :
  *  - bénévole (missions) : case « benevole_valide » cochée dans l'onglet parents ;
- *  - parent (périscolaire) : son id figure dans la colonne « parents » d'un enfant actif.
- * Un numéro égale un parent (le nom envoyé par la page est ignoré).
+ *  - parent (périscolaire) : son id figure dans la colonne « parents » d'un enfant actif ;
+ *  - encadrant (pointage du périscolaire) : case « encadrant_peri » cochée, ou salarié actif (onglet salaries) ;
+ *  - admin (corrige les pointages des jours passés) : numéro ou e-mail listé dans la ligne « admins » de parametres.
+ * Un numéro égale une personne (le nom envoyé par la page est ignoré).
  */
 function identifier_(jeton: string, _nom: string): Identite {
   const telephone = verifierJeton_(jeton);
   const p = parentDuTelephone_(telephone);
-  if (!p) throw new Error(ERREUR_CONNEXION); // numéro retiré ou désactivé depuis
+  const s = p ? null : salarieDuTelephone_(telephone);
+  if (!p && !s) throw new Error(ERREUR_CONNEXION); // numéro retiré ou désactivé depuis
+  const admin = estAdminPeri_(telephone, p ? p.email : '');
+  if (s) {
+    return { telephone, moi: { id: s.id, nom: s.nom, benevole: false, parent: false, salarie: true, encadrant: true, admin } };
+  }
+  const parent = p as Parent;
   const enfants = lireEnfants_().filter((e) => e.actif);
   return {
     telephone,
     moi: {
-      id: p.id,
-      nom: p.nom,
-      benevole: p.benevoleValide,
-      parent: enfants.some((e) => e.parents.indexOf(p.id) !== -1),
+      id: parent.id,
+      nom: parent.nom,
+      benevole: parent.benevoleValide,
+      parent: enfants.some((e) => e.parents.indexOf(parent.id) !== -1),
+      salarie: false,
+      encadrant: parent.encadrant || admin,
+      admin,
     },
   };
 }

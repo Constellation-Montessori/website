@@ -1,0 +1,865 @@
+/**
+ * Pointage des présences du périscolaire : enfants et adultes encadrants, sur le téléphone de l'encadrant.
+ *
+ * Qui pointe :
+ *  - les salariés (onglet salaries) : le matin et le soir. Le matin, les salariés actifs sont eux-mêmes
+ *    présents d'office (affichés présents, jamais pointés, heures non comptées) ;
+ *  - les parents « encadrant_peri » (onglet parents) : le soir seulement (le matin, ils voient sans modifier) ;
+ *  - les admins (ligne « admins » de parametres : numéros ou e-mails) : tout, et aussi les jours passés.
+ * Les parents ne voient jamais les pointages.
+ *
+ * Deux moments par jour, déduits de peri_creneaux :
+ *  - matin : les créneaux qui commencent avant midi (ex. matin 8h15–8h45) ;
+ *  - soir  : les autres, réunis (ex. soir1 16h15–17h15 + soir2 17h15–18h15 = 16h15–18h15).
+ * Un enfant est « inscrit » au soir s'il est inscrit à l'un des créneaux du soir (peri_inscriptions).
+ *
+ * Onglet peri_pointages (écrit uniquement par l'appli, ajout de lignes seulement) :
+ *   horodatage | date | creneau | type | personne_id | arrivee | depart | statut | inscrit | par
+ *  - creneau : matin ou soir ; type : enfant ou adulte ; personne_id : id enfant, parent (P…) ou salarié (S…) ;
+ *  - statut : present ou absent (absent = pointage annulé) ; inscrit : oui ou non (non = hors inscription,
+ *    ou remplaçant pour un adulte) ;
+ *  - chaque ligne donne l'état COMPLET de la personne pour ce créneau. Pour une même date, un même créneau,
+ *    un même type et une même personne, la ligne la plus récente gagne. « Récente » = horodatage, c'est-à-dire
+ *    l'heure de la saisie sur le téléphone : une saisie faite hors ligne et envoyée plus tard n'écrase pas une
+ *    correction faite entre-temps sur un autre téléphone.
+ *
+ * Corrections : tout encadrant le jour même jusqu'à minuit (Paris) ; ensuite seulement les admins.
+ *
+ * Facturation (onglet peri_synthese, voir recalculerSynthesePeri) : forfait selon le réel, réglages dans parametres.
+ *
+ * MODE ESSAI (pour essayer l'écran un dimanche, en formation…) : tout encadrant peut choisir n'importe quel jour
+ * de périscolaire, passé ou à venir. Les vraies inscriptions et le vrai planning sont affichés, mais les saisies
+ * vont dans l'onglet peri_pointages_essai (créé tout seul) : jamais facturées, jamais comptées en heures.
+ * Chacun ne voit que ses propres essais et peut les effacer (« Recommencer »).
+ */
+interface Reglage { parametre: string; valeur: string | number | boolean; remarque: string }
+
+const PARAMETRES_POINTAGE: Reglage[] = [
+  { parametre: 'admins', valeur: '', remarque: 'Numéros (ou e-mails) des administrateurs, séparés par des virgules : corrigent les pointages des jours passés' },
+  { parametre: 'tarif_matin', valeur: 3, remarque: 'Périscolaire : prix d’un matin (€)' },
+  { parametre: 'tarif_soir_court', valeur: 6, remarque: 'Périscolaire : prix d’un soir quand le parent arrive au plus tard à heure_bascule_soir (€)' },
+  { parametre: 'tarif_soir_long', valeur: 9, remarque: 'Périscolaire : prix d’un soir quand le parent arrive après heure_bascule_soir (€)' },
+  { parametre: 'heure_bascule_soir', valeur: '17:15', remarque: 'Périscolaire : départ jusqu’à cette heure comprise = soir court' },
+  { parametre: 'adultes_min_soir', valeur: 2, remarque: 'Périscolaire : alerte sur l’écran de pointage tant que moins d’adultes sont présents le soir' },
+  { parametre: 'recalculer_synthese_peri', valeur: false, remarque: 'Cocher pour recalculer peri_synthese tout de suite (elle se recalcule aussi chaque nuit)' },
+  // Messages Slack (voir Slack.ts) : l'heure d'envoi, ou vide pour ne pas envoyer ce message.
+  { parametre: 'slack_resume_jour', valeur: '07:30', remarque: 'Slack : heure du résumé du jour (matin et soir : enfants, adultes, alertes). Vide = pas de message' },
+  { parametre: 'slack_liste_midi', valeur: '12:05', remarque: 'Slack : heure de la liste définitive du soir (inscriptions figées à midi) et des changements. Vide = pas de message' },
+  { parametre: 'slack_rappel_soir', valeur: '16:00', remarque: 'Slack : heure du rappel aux encadrants du soir. Vide = pas de message' },
+  { parametre: 'slack_oublis_soir', valeur: '19:00', remarque: 'Slack : heure du bilan du pointage du jour (oublis à corriger avant minuit). Vide = pas de message' },
+  { parametre: 'slack_semaine_vendredi', valeur: '14:00', remarque: 'Slack : heure (le vendredi) de l’aperçu de la semaine suivante. Vide = pas de message' },
+];
+const HEURE_MIDI = '12:00';
+const MAX_SAISIES_PAR_ENVOI = 100;
+/** Une saisie faite hors ligne peut arriver en retard, mais pas plus de 12 heures après (au-delà : refusée). */
+const RETARD_MAX_SAISIE_MS = 12 * 3600 * 1000;
+
+/** Un moment de la journée : matin ou soir, réunissant les créneaux de peri_creneaux. */
+interface Moment { debut: string; fin: string; codes: string[]; jours: number[] }
+type Moments = Record<string, Moment | null>; // { matin, soir }
+
+/** Un adulte qui peut être pointé : parent « encadrant_peri » ou salarié. */
+interface Encadrant { id: string; nom: string; prenom: string; nomFamille: string; famille: string; salarie: boolean }
+
+interface ContextePointage {
+  creneaux: Moments;
+  enfants: Enfant[];
+  encadrants: Encadrant[];
+  /** Lectures déjà faites pendant une série de saisies (inscriptions d'un jour, adultes prévus). */
+  memo: Record<string, unknown>;
+}
+
+/** Une saisie envoyée par la page. */
+interface Saisie {
+  saisi_le?: number; cle?: string; essai?: boolean;
+  date: string; creneau: string; type: string; personne_id: string; arrivee?: string; depart?: string; statut?: string;
+}
+
+/** Une ligne de peri_pointages, relue et normalisée. */
+interface LignePointage {
+  horodatage: string; date: string; creneau: string; type: string; personne_id: string;
+  arrivee: string; depart: string; statut: string; inscrit: string; par: string;
+  tri: string; // horodatage comparable
+  ordre: number; // numéro de ligne dans l'onglet
+}
+
+interface PointageVu { statut: string; arrivee: string; depart: string; inscrit: string; horodatage: string }
+
+interface AdulteVu { id: string; nom: string; prevu: boolean; salarie: boolean; doffice?: boolean; pointage: PointageVu | null }
+
+interface VuePointage {
+  date: string; aujourdhui: string; vraiJour: string; essai: boolean; creneau: string; moments: Moments;
+  ouvert: boolean; fermeture: string; modifiable: boolean; refus: string; admin: boolean; salarie: boolean;
+  enfants: { id: string; prenom: string; nom: string; inscrit: boolean; pointage: PointageVu | null }[];
+  adultes: AdulteVu[];
+  inconnus: string[];
+  tousEnfants: { id: string; prenom: string; nom: string; ambiance: string }[];
+  tousAdultes: { id: string; nom: string; salarie: boolean }[];
+  adultesMinSoir: number;
+}
+
+/** Vue de la semaine (salariés, admins) et morceaux réutilisés par les messages Slack. */
+interface AdultePrevu { nom: string; court: string; doffice: boolean }
+interface Equipe { libelle: string; debut: string; fin: string; adultes: AdultePrevu[]; inconnus: string[]; besoin: number; nbEnfants: number }
+interface CreneauSemaine { code: string; libelle: string; debut: string; fin: string; enfants: number }
+interface EnfantSemaine { id: string; prenom: string; nom: string; codes: string[] }
+interface MomentSemaine { moment: string; debut: string; fin: string; creneaux: CreneauSemaine[]; enfants: EnfantSemaine[]; equipes: Equipe[] }
+interface JourSemaine { date: string; jour: number; fermeture: string; moments: MomentSemaine[] }
+interface SemainePeri { lundi: string; precedente: string; suivante: string; aujourdhui: string; jours: JourSemaine[] }
+// ---------------------------------------------------------------------------
+// Fonctions appelées depuis le navigateur
+// ---------------------------------------------------------------------------
+/** L'écran de pointage d'une date et d'un créneau (vides = aujourd'hui, créneau en cours). */
+function getPointage(jeton: string, nomChoisi: string, date: string, creneau: string, essai: boolean): VuePointage {
+  const moi = encadrantConnecte_(jeton, nomChoisi);
+  return vuePointage_(moi, date, creneau, !!essai);
+}
+/**
+ * Effectifs attendus d'une semaine (salariés et admins) : enfants inscrits et adultes prévus, jour par jour.
+ * Rien n'est pointé ici : c'est le prévisionnel (peri_inscriptions + peri_encadrement).
+ */
+function getSemainePeri(jeton: string, nomChoisi: string, lundi: string): SemainePeri {
+  const moi = encadrantConnecte_(jeton, nomChoisi);
+  if (!moi.salarie && !moi.admin)
+    throw new Error('La vue de la semaine est réservée aux salariés et aux administrateurs.');
+  return semainePeri_(lundi);
+}
+/** Mode essai : efface tous les essais de la personne connectée. */
+function effacerEssaisPointage(jeton: string, nomChoisi: string): number {
+  const moi = encadrantConnecte_(jeton, nomChoisi);
+  return avecVerrou_(() => {
+    const sh = classeur_().getSheetByName(ONGLETS.essais);
+    if (!sh || sh.getLastRow() < 2)
+      return 0;
+    const valeurs = sh.getDataRange().getValues();
+    const colPar = valeurs[0].map(cleColonne_).indexOf('par');
+    const garder = valeurs.slice(1).filter((l) => String(l[colPar]).split(' ')[0] !== moi.id);
+    const effaces = valeurs.length - 1 - garder.length;
+    sh.getRange(2, 1, valeurs.length - 1, valeurs[0].length).clearContent();
+    if (garder.length)
+      sh.getRange(2, 1, garder.length, valeurs[0].length).setValues(garder);
+    SpreadsheetApp.flush();
+    return effaces;
+  });
+}
+/**
+ * Enregistre des saisies (une ou plusieurs, dans l'ordre où elles ont été faites).
+ * Chaque saisie : { saisi_le (millisecondes), date, creneau, type, personne_id, arrivee, depart, statut }.
+ * Les saisies valables sont écrites, les autres sont renvoyées avec la raison : la page les retire de sa file
+ * (sinon une seule saisie refusée bloquerait toutes les suivantes).
+ */
+function enregistrerPointages(jeton: string, nomChoisi: string, saisies: Saisie[]): {
+  enregistrees: number; refusees: { saisi_le?: number; cle?: string; raison: string }[]; recues: number; essai: boolean;
+} {
+  const moi = encadrantConnecte_(jeton, nomChoisi);
+  const liste: Saisie[] = Array.isArray(saisies) ? saisies.slice(0, MAX_SAISIES_PAR_ENVOI) : [];
+  const refusees: { saisi_le?: number; cle?: string; raison: string }[] = [];
+  const lignes: Record<string, unknown>[] = [];
+  const contexte = contextePointage_();
+  // Une saisie d'essai va dans l'onglet des essais. Un même envoi ne mélange pas les deux (la page envoie par mode).
+  const essai = liste.length > 0 && liste.every((s) => s && s.essai === true);
+  for (const s of liste) {
+    try {
+      if (!!(s && s.essai) !== essai)
+        throw new Error('Envoi mélangeant essais et vrais pointages.');
+      lignes.push(verifierSaisie_(s, moi, contexte, essai));
+    }
+    catch (e) {
+      refusees.push({ saisi_le: s && s.saisi_le, cle: s && s.cle, raison: (e as Error).message });
+    }
+  }
+  if (lignes.length) {
+    avecVerrou_(() => {
+      if (essai)
+        feuilleEssais_();
+      ajouterLignes_(essai ? ONGLETS.essais : ONGLETS.pointages, lignes);
+      SpreadsheetApp.flush();
+    });
+  }
+  return { enregistrees: lignes.length, refusees, recues: liste.length, essai };
+}
+/** L'onglet des essais, créé au premier essai (masqué : il ne sert à rien aux administrateurs). */
+function feuilleEssais_(): GoogleAppsScript.Spreadsheet.Sheet {
+  const ss = classeur_();
+  const existant = ss.getSheetByName(ONGLETS.essais);
+  if (existant)
+    return existant;
+  const sh = nouvelOnglet_(ss, ONGLETS.essais);
+  formaterColonne_(sh, ONGLETS.essais, 'date', '@');
+  formaterColonne_(sh, ONGLETS.essais, 'arrivee', '@');
+  formaterColonne_(sh, ONGLETS.essais, 'depart', '@');
+  sh.getRange('A1').setNote('Mode essai de l’écran de pointage : rien ici n’est facturé ni compté. On peut supprimer cet onglet.');
+  sh.hideSheet();
+  return sh;
+}
+// ---------------------------------------------------------------------------
+// Droits
+// ---------------------------------------------------------------------------
+function encadrantConnecte_(jeton: string, nom: string): Personne {
+  const moi = personneConnectee_(jeton, nom);
+  if (!moi.encadrant)
+    throw new Error('Le pointage est réservé aux encadrants du périscolaire validés par les administrateurs.');
+  return moi;
+}
+/** Est-ce un administrateur ? La ligne « admins » de parametres liste des numéros ou des e-mails. */
+function estAdminPeri_(telephone: string, email: string): boolean {
+  const liste = String(parametre_('admins', '')).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+  const e = normaliserEmail_(email);
+  return liste.some((x) => (x.indexOf('@') !== -1 ? !!e && normaliserEmail_(x) === e : normaliserTelephone_(x) === telephone));
+}
+/** Peut-on modifier ce créneau ce jour-là ? Renvoie la raison du refus, ou '' si c'est permis. Essai : tous les jours. */
+function refusModification_(moi: Personne, date: string, creneau: string, essai: boolean): string {
+  const aujourdhui = aujourdhui_();
+  if (essai) {
+    // En essai, les règles de date ne s'appliquent pas ; celle du matin, si (pour voir l'écran comme en vrai).
+  }
+  else if (date > aujourdhui)
+    return 'On ne peut pas pointer un jour à venir.';
+  else if (date < aujourdhui && !moi.admin)
+    return 'Ce jour est passé : seuls les administrateurs peuvent encore corriger ses pointages.';
+  if (creneau === 'matin' && !moi.salarie && !moi.admin)
+    return 'Le matin est pointé par les salariés.';
+  return '';
+}
+// ---------------------------------------------------------------------------
+// Vue de l'écran
+// ---------------------------------------------------------------------------
+/** Tout ce qu'il faut lire une fois pour une vue ou une série de saisies. */
+function contextePointage_(): ContextePointage {
+  return {
+    creneaux: momentsPeri_(),
+    enfants: lireEnfants_().filter((e) => e.actif),
+    encadrants: encadrantsPeri_(false),
+    memo: {},
+  };
+}
+function vuePointage_(moi: Personne, dateDemandee: string, creneauDemande: string, essai: boolean): VuePointage {
+  const ctx = contextePointage_();
+  const vraiJour = aujourdhui_();
+  let date = dateIso_(dateDemandee) || (essai ? prochainJourPeri_(vraiJour, ctx.creneaux) : vraiJour);
+  if (!essai && date > vraiJour)
+    date = vraiJour;
+  if (!essai && date < vraiJour && !moi.admin)
+    date = vraiJour;
+  // En essai, le jour choisi est traité comme « aujourd'hui » (boutons « maintenant », alerte adultes).
+  const aujourdhui = essai ? date : vraiJour;
+  const maintenant = Utilities.formatDate(new Date(), TZ, 'HH:mm');
+  const creneau = creneauDemande === 'matin' || creneauDemande === 'soir' ? creneauDemande
+    : (date === aujourdhui && maintenant < HEURE_MIDI) || !ctx.creneaux.soir ? 'matin' : 'soir';
+  const moment = ctx.creneaux[creneau];
+  const jour = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const fermee = lireFermetures_().find((f) => date >= f.debut && date <= f.fin);
+  const ouvert = !!moment && moment.jours.indexOf(jour) !== -1 && !fermee;
+  const refus = refusModification_(moi, date, creneau, essai);
+  // Essai : seulement les essais de la personne connectée.
+  const etat = essai
+    ? etatPointages_((l) => l.date === date && l.creneau === creneau && l.par.split(' ')[0] === moi.id, ONGLETS.essais)
+    : etatPointages_((l) => l.date === date && l.creneau === creneau);
+  const presences = presencesDuJour_(date);
+  const inscrit = (enfantId: string) => !!moment && moment.codes.some((c) => presences[`${date}|${c}|${enfantId}`]);
+  // Enfants : les inscrits, plus ceux qui ont déjà un pointage (hors inscription).
+  const enfants = ctx.enfants
+    .filter((e) => (ouvert && inscrit(e.id)) || etat[`enfant|${e.id}`])
+    .map((e) => ({ id: e.id, prenom: e.prenom, nom: e.nom, inscrit: inscrit(e.id), pointage: pointageVu_(etat[`enfant|${e.id}`]) }))
+    .sort((a, b) => (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'));
+  // Adultes : ceux de peri_encadrement pour ce jour et ce moment, plus ceux qui ont déjà un pointage (remplaçants).
+  // Le matin, les salariés sont présents d'office (tous les matins, heures non comptées) : rien à pointer.
+  const prevus = ouvert ? adultesPrevus_(jour, creneau, ctx.encadrants) : { ids: [] as string[], inconnus: [] as string[] };
+  const doffice = (a: Encadrant) => creneau === 'matin' && a.salarie;
+  const adultes: AdulteVu[] = ctx.encadrants
+    .filter((a) => (ouvert && doffice(a)) || prevus.ids.indexOf(a.id) !== -1 || etat[`adulte|${a.id}`])
+    .map((a): AdulteVu => doffice(a)
+    ? { id: a.id, nom: a.nom, prevu: true, salarie: true, doffice: true, pointage: null }
+    : { id: a.id, nom: a.nom, prevu: prevus.ids.indexOf(a.id) !== -1, salarie: a.salarie, pointage: pointageVu_(etat[`adulte|${a.id}`]) })
+    .sort((a, b) => Number(!!b.doffice) - Number(!!a.doffice) || Number(b.prevu) - Number(a.prevu) || a.nom.localeCompare(b.nom, 'fr'));
+  return {
+    date,
+    aujourdhui,
+    vraiJour,
+    essai: !!essai,
+    creneau,
+    moments: ctx.creneaux,
+    ouvert,
+    fermeture: fermee ? fermee.motif || 'Fermé' : '',
+    modifiable: ouvert && !refus,
+    refus: ouvert ? refus : '',
+    admin: !!moi.admin,
+    salarie: !!moi.salarie,
+    enfants,
+    adultes,
+    inconnus: prevus.inconnus,
+    // Pour « + Enfant non inscrit » et « + Remplaçant ».
+    tousEnfants: ctx.enfants.map((e) => ({ id: e.id, prenom: e.prenom, nom: e.nom, ambiance: e.ambiance || '' }))
+      .sort((a, b) => (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr')),
+    tousAdultes: ctx.encadrants.filter((a) => !doffice(a)).map((a) => ({ id: a.id, nom: a.nom, salarie: a.salarie }))
+      .sort((a, b) => a.nom.localeCompare(b.nom, 'fr')),
+    // Pas de tarifs : ils ne servent qu'à la facturation (peri_synthese) et ne quittent pas le serveur.
+    adultesMinSoir: tarifsPeri_().adultesMinSoir,
+  };
+}
+/**
+ * La semaine : pour chaque jour de périscolaire, chaque moment (matin, soir) avec
+ *  - creneaux : les créneaux officiels (peri_creneaux) et le nombre d'enfants inscrits à chacun ;
+ *  - enfants  : les inscrits du moment, avec les créneaux de chacun ;
+ *  - equipes  : les lignes du planning peri_encadrement (horaires, adultes prévus, besoin), plus,
+ *               le matin, les salariés présents d'office. Sans ligne de planning : une équipe vide.
+ */
+function semainePeri_(lundiDemande: string): SemainePeri {
+  const ctx = contextePointage_();
+  const creneaux = lireCreneauxPeri_();
+  const fermetures = lireFermetures_();
+  const presences = lirePresences_();
+  const minSoir = tarifsPeri_().adultesMinSoir;
+  const lundi = lundiDe_(dateIso_(lundiDemande) || semaineParDefaut_(lundiDe_(aujourdhui_()), creneaux));
+  const planning = lignesEnCache_(ONGLETS.encadrement);
+  const salaries = ctx.encadrants.filter((a) => a.salarie);
+  const jours: JourSemaine[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = ajouterJours_(lundi, i);
+    const jour = (i + 1) % 7;
+    const moments: MomentSemaine[] = [];
+    for (const m of ['matin', 'soir']) {
+      const moment = ctx.creneaux[m];
+      if (!moment || moment.jours.indexOf(jour) === -1)
+        continue;
+      const duMoment = creneaux.filter((c) => moment.codes.indexOf(c.code) !== -1 && c.jours.indexOf(jour) !== -1);
+      const inscrits = (code: string) => ctx.enfants.filter((e) => presences[`${date}|${code}|${e.id}`]).map((e) => e.id);
+      const parCode = duMoment.map((c) => ({ code: c.code, libelle: c.libelle, debut: c.debut, fin: c.fin, enfants: inscrits(c.code) }));
+      const enfants = ctx.enfants
+        .map((e) => ({ id: e.id, prenom: e.prenom, nom: e.nom, codes: parCode.filter((c) => c.enfants.indexOf(e.id) !== -1).map((c) => c.code) }))
+        .filter((e) => e.codes.length)
+        .sort((a, b) => (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'));
+      const lignes = planning.filter((l) => jourNumero_(l.jour) === jour && momentEncadrement_(l) === m);
+      const equipes = (lignes.length ? lignes : [null]).map((l): Equipe => {
+        const [debut, fin] = l ? plageHoraire_(l.horaires || l.creneau, moment) : [moment.debut, moment.fin];
+        const adultes: AdultePrevu[] = [];
+        const inconnus: string[] = [];
+        if (m === 'matin')
+          for (const a of salaries)
+            adultes.push({ nom: a.nom, court: nomCourt_(a.prenom, a.nomFamille), doffice: true });
+        for (const k of l ? Object.keys(l).filter((x) => /^adulte_\d+$/.test(x)).sort() : []) {
+          const texte = (l as Ligne)[k];
+          if (!texte)
+            continue;
+          const a = trouverAdulte_(texte, ctx.encadrants);
+          if (!a)
+            inconnus.push(texte);
+          else if (!adultes.some((x) => x.nom === a.nom))
+            adultes.push({ nom: a.nom, court: nomCourt_(a.prenom, a.nomFamille), doffice: false });
+        }
+        // Enfants concernés : inscrits à un créneau qui chevauche ces horaires.
+        const vus: Record<string, boolean> = {};
+        for (const c of parCode)
+          if (c.debut < fin && c.fin > debut)
+            for (const id of c.enfants)
+              vus[id] = true;
+        const besoin = l ? nombre_(l.adultes_necessaires, 0) : 0;
+        return {
+          libelle: l ? l.creneau || '' : '',
+          debut, fin,
+          adultes, inconnus,
+          // Le soir, jamais moins que adultes_min_soir (la même règle que l'alerte de l'écran de pointage).
+          besoin: m === 'soir' ? Math.max(besoin, minSoir) : besoin || 1,
+          nbEnfants: Object.keys(vus).length,
+        };
+      });
+      moments.push({ moment: m, debut: moment.debut, fin: moment.fin, creneaux: parCode.map((c) => ({ ...c, enfants: c.enfants.length })), enfants, equipes });
+    }
+    if (!moments.length)
+      continue;
+    const fermee = fermetures.find((f) => date >= f.debut && date <= f.fin);
+    jours.push({ date, jour, fermeture: fermee ? fermee.motif || 'Fermé' : '', moments: fermee ? [] : moments });
+  }
+  return { lundi, precedente: ajouterJours_(lundi, -7), suivante: ajouterJours_(lundi, 7), aujourdhui: aujourdhui_(), jours };
+}
+/** « Léo » + « MAROT » → « Léo M. » (Slack : pas de noms de famille en entier). */
+function nomCourt_(prenom: string, nom: string): string {
+  const i = String(nom || '').trim().charAt(0).toUpperCase();
+  return `${String(prenom || '').trim()}${i ? ` ${i}.` : ''}`.trim();
+}
+/** « 16h15-17h15 », « 16:15 – 18:15 », « 16h15 à 17h15 » → ['16:15', '17:15'] ; sinon les heures du moment. */
+function plageHoraire_(texte: string, moment: Moment): [string, string] {
+  const h = String(texte || '').match(/(\d{1,2})\s*[:h]\s*(\d{2})?\D+?(\d{1,2})\s*[:h]\s*(\d{2})?/);
+  if (!h)
+    return [moment.debut, moment.fin];
+  const f = (a: string, b: string | undefined) => `${a.padStart(2, '0')}:${b || '00'}`;
+  return [f(h[1], h[2]), f(h[3], h[4])];
+}
+function pointageVu_(l: LignePointage | undefined): PointageVu | null {
+  return l ? { statut: l.statut, arrivee: l.arrivee, depart: l.depart, inscrit: l.inscrit, horodatage: l.tri } : null;
+}
+/**
+ * Les deux moments de la journée, d'après peri_creneaux :
+ * { matin: { debut, fin, codes: ['matin'], jours: [1, 2, 4, 5] }, soir: { debut, fin, codes: ['soir1', 'soir2'], jours } }.
+ * Un moment sans créneau vaut null.
+ */
+function momentsPeri_(): Moments {
+  const res: Moments = { matin: null, soir: null };
+  for (const c of lireCreneauxPeri_()) {
+    if (!c.debut)
+      continue;
+    const m = c.debut < HEURE_MIDI ? 'matin' : 'soir';
+    const r = res[m] || (res[m] = { debut: c.debut, fin: c.fin || c.debut, codes: [], jours: [] });
+    if (c.debut < r.debut)
+      r.debut = c.debut;
+    if ((c.fin || c.debut) > r.fin)
+      r.fin = c.fin || c.debut;
+    r.codes.push(c.code);
+    for (const j of c.jours)
+      if (r.jours.indexOf(j) === -1)
+        r.jours.push(j);
+  }
+  return res;
+}
+/**
+ * Les adultes qui peuvent être pointés : parents actifs « encadrant_peri » et salariés actifs.
+ * tousLesParents = true : aussi les parents non cochés (pour le diagnostic de verifierClasseur).
+ */
+function encadrantsPeri_(tousLesParents: boolean): Encadrant[] {
+  const parents = lireParents_().filter((p) => p.actif && (p.encadrant || tousLesParents))
+    .map((p): Encadrant => {
+    // Prénom : colonne prenom, sinon premier mot du nom. Nom de famille : colonne famille, sinon le reste du nom.
+    const prenom = p.prenom || p.nom.split(' ')[0];
+    const reste = clePersonne_(p.nom).indexOf(clePersonne_(prenom) + ' ') === 0 ? p.nom.slice(prenom.length).trim() : p.nom;
+    return { id: p.id, nom: p.nom, prenom, nomFamille: p.famille || reste, famille: p.famille, salarie: false };
+  });
+  const salaries = lireSalaries_().filter((s) => s.actif)
+    .map((s): Encadrant => ({ id: s.id, nom: s.nom, prenom: s.prenom, nomFamille: s.nomFamille, famille: '', salarie: true }));
+  return salaries.concat(parents);
+}
+/**
+ * Adultes prévus dans peri_encadrement pour ce jour de la semaine et ce moment.
+ * Les cases adulte_N contiennent des noms : on les rapproche des encadrants par le nom complet
+ * (« Lise MAROT », aussi annoté « Lise MAROT (16h15-17h15) »), ou par le prénom seul s'il n'y a pas d'ambiguïté.
+ * Les noms introuvables sont renvoyés à part (affichés « à ajouter comme remplaçant »).
+ */
+function adultesPrevus_(jour: number, moment: string, encadrants: Encadrant[]): { ids: string[]; inconnus: string[] } {
+  const ids: string[] = [];
+  const inconnus: string[] = [];
+  for (const l of lignesEnCache_(ONGLETS.encadrement)) {
+    if (jourNumero_(l.jour) !== jour)
+      continue;
+    if (momentEncadrement_(l) !== moment)
+      continue;
+    for (const k of Object.keys(l).filter((x) => /^adulte_\d+$/.test(x))) {
+      const texte = l[k];
+      if (!texte)
+        continue;
+      const a = trouverAdulte_(texte, encadrants);
+      if (a) {
+        if (ids.indexOf(a.id) === -1)
+          ids.push(a.id);
+      }
+      else if (inconnus.indexOf(texte) === -1)
+        inconnus.push(texte);
+    }
+  }
+  return { ids, inconnus };
+}
+/** « Matin », « Soir 1 », « 16h15-17h15 »… → matin ou soir. */
+function momentEncadrement_(l: Ligne): string {
+  const c = clePersonne_(l.creneau);
+  if (c.indexOf('mat') !== -1)
+    return 'matin';
+  if (c.indexOf('soir') !== -1)
+    return 'soir';
+  const h = heure_(l.horaires) || heure_(l.creneau);
+  return h && h < HEURE_MIDI ? 'matin' : 'soir';
+}
+function trouverAdulte_(texte: string, encadrants: Encadrant[]): Encadrant | null {
+  const t = clePersonne_(texte);
+  const complet = encadrants.find((a) => { const n = clePersonne_(a.nom); return t === n || t.indexOf(n + ' ') === 0; });
+  if (complet)
+    return complet;
+  // Planning du recensement : « Antoine S. », « Alexandra. M », « Lise M. (16h15-17h15) », ou « Pauline » seul.
+  // Prénom + initiale du nom de famille, ou prénom seul ; il faut une seule personne qui corresponde.
+  const mots = t.replace(/\(.*$/, '').replace(/\./g, ' ').split(/\s+/).filter(Boolean);
+  if (!mots.length)
+    return null;
+  const prenom = mots[0];
+  const initiale = mots[1] ? mots[1][0] : '';
+  const memes = encadrants.filter((a) => clePersonne_(a.prenom) === prenom &&
+    (!initiale || clePersonne_(a.nomFamille).indexOf(initiale) === 0));
+  return memes.length === 1 ? memes[0] : null;
+}
+// ---------------------------------------------------------------------------
+// Lecture et écriture des pointages
+// ---------------------------------------------------------------------------
+/**
+ * État final des pointages : etat["type|personne_id"] (filtre = sur quelles lignes) ou, sans filtre,
+ * etat["date|creneau|type|personne_id"]. La ligne la plus récente (horodatage) gagne ; à égalité, la plus basse.
+ */
+function etatPointages_(filtre?: (l: LignePointage) => boolean, onglet?: string): Record<string, LignePointage> {
+  const lignes = lireLignes_(onglet || ONGLETS.pointages)
+    .map((l): LignePointage => ({ horodatage: l.horodatage, date: dateIso_(l.date), creneau: l.creneau.toLowerCase(),
+      type: l.type.toLowerCase(), personne_id: l.personne_id.trim(), arrivee: heure_(l.arrivee), depart: heure_(l.depart),
+      statut: l.statut.toLowerCase(), inscrit: l.inscrit.toLowerCase(), par: l.par, tri: horodatageTri_(l.horodatage), ordre: Number(l._ligne) }))
+    .filter((l) => l.date && l.personne_id && (!filtre || filtre(l)));
+  lignes.sort((a, b) => a.tri.localeCompare(b.tri) || a.ordre - b.ordre);
+  const etat: Record<string, LignePointage> = {};
+  for (const l of lignes)
+    etat[filtre ? `${l.type}|${l.personne_id}` : `${l.date}|${l.creneau}|${l.type}|${l.personne_id}`] = l;
+  return etat;
+}
+/** « 03/12/2026 16:21:05 », « 2026-12-03 16:21:05 »… → « 2026-12-03 16:21:05 » (comparable). */
+function horodatageTri_(texte: string): string {
+  const t = String(texte || '');
+  const d = dateIso_(t);
+  const h = t.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/) || t.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  return `${d || '0000-00-00'} ${h ? `${h[1].padStart(2, '0')}:${h[2]}:${h[3] || '00'}` : '00:00:00'}`;
+}
+/** Vérifie une saisie de la page et la transforme en ligne de peri_pointages. Lève une erreur lisible sinon. */
+function verifierSaisie_(s: Saisie, moi: Personne, ctx: ContextePointage, essai: boolean): Record<string, unknown> {
+  if (!s || typeof s !== 'object')
+    throw new Error('Saisie illisible.');
+  const date = dateIso_(s.date);
+  const creneau = String(s.creneau || '');
+  const type = String(s.type || '');
+  const id = normaliserId_(s.personne_id);
+  if (!date || (creneau !== 'matin' && creneau !== 'soir') || (type !== 'enfant' && type !== 'adulte') || !id)
+    throw new Error('Saisie incomplète.');
+  const moment = ctx.creneaux[creneau];
+  if (!moment)
+    throw new Error('Ce créneau n’existe pas.');
+  // Le jour de la saisie : celui où elle a été faite sur le téléphone (une saisie faite à 18h et envoyée
+  // après minuit faute de réseau reste une saisie du jour même), sans croire un téléphone trop en avance.
+  const maintenant = Date.now();
+  const saisiLe = Math.min(Number(s.saisi_le) || maintenant, maintenant);
+  if (essai) {
+    // Mode essai : n'importe quel jour de périscolaire, passé ou à venir.
+  }
+  else if (maintenant - saisiLe > RETARD_MAX_SAISIE_MS && !moi.admin)
+    throw new Error('Saisie trop ancienne (restée trop longtemps sans réseau) : prévenez les administrateurs.');
+  const jourSaisie = essai ? date : Utilities.formatDate(new Date(saisiLe), TZ, 'yyyy-MM-dd');
+  if (date > jourSaisie)
+    throw new Error('On ne peut pas pointer un jour à venir.');
+  if (date < jourSaisie && !moi.admin)
+    throw new Error('Ce jour est passé : seuls les administrateurs peuvent encore corriger ses pointages.');
+  if (creneau === 'matin' && !moi.salarie && !moi.admin)
+    throw new Error('Le matin est pointé par les salariés.');
+  const jour = new Date(`${date}T12:00:00Z`).getUTCDay();
+  if (moment.jours.indexOf(jour) === -1)
+    throw new Error('Pas de périscolaire ce jour-là.');
+  const statut = String(s.statut || '');
+  if (statut !== 'present' && statut !== 'absent')
+    throw new Error('Statut inconnu.');
+  const arrivee = s.arrivee ? heure_(s.arrivee) : '';
+  const depart = s.depart ? heure_(s.depart) : '';
+  if ((s.arrivee && !arrivee) || (s.depart && !depart))
+    throw new Error('Heure illisible.');
+  if (statut === 'present' && !arrivee)
+    throw new Error('Heure d’arrivée manquante.');
+  if (arrivee && depart && depart < arrivee)
+    throw new Error('Le départ ne peut pas être avant l’arrivée.');
+  let inscrit: boolean;
+  if (type === 'enfant') {
+    if (!ctx.enfants.some((e) => normaliserId_(e.id) === id))
+      throw new Error('Enfant inconnu ou inactif.');
+    const cle = `presences|${date}`;
+    const presences = (ctx.memo[cle] || (ctx.memo[cle] = presencesDuJour_(date))) as Record<string, boolean>;
+    const enfantId = (ctx.enfants.find((e) => normaliserId_(e.id) === id) as Enfant).id;
+    inscrit = moment.codes.some((c) => presences[`${date}|${c}|${enfantId}`]);
+    return ligneDePointage_(saisiLe, date, creneau, type, enfantId, arrivee, depart, statut, inscrit, moi);
+  }
+  const adulte = ctx.encadrants.find((a) => a.id === id);
+  if (!adulte)
+    throw new Error('Cet adulte n’est pas encadrant du périscolaire.');
+  if (creneau === 'matin' && adulte.salarie)
+    throw new Error('Les salariés sont présents d’office le matin : rien à pointer.');
+  const cle = `prevus|${jour}|${creneau}`;
+  const prevus = (ctx.memo[cle] || (ctx.memo[cle] = adultesPrevus_(jour, creneau, ctx.encadrants))) as { ids: string[] };
+  inscrit = prevus.ids.indexOf(id) !== -1;
+  return ligneDePointage_(saisiLe, date, creneau, type, id, arrivee, depart, statut, inscrit, moi);
+}
+function ligneDePointage_(saisiLe: number, date: string, creneau: string, type: string, id: string, arrivee: string, depart: string,
+  statut: string, inscrit: boolean, moi: Personne): Record<string, unknown> {
+  return {
+    horodatage: new Date(saisiLe), date, creneau, type, personne_id: id, arrivee, depart, statut,
+    inscrit: inscrit ? 'oui' : 'non', par: `${moi.id} ${moi.nom}`,
+  };
+}
+// ---------------------------------------------------------------------------
+// Réglages
+// ---------------------------------------------------------------------------
+/** Valeur d'une ligne de parametres (texte affiché), ou « defaut ». */
+function parametre_(nom: string, defaut: string | number): string | number {
+  const l = lignesEnCache_(ONGLETS.parametres).find((x) => x.parametre === nom);
+  return l && l.valeur !== '' ? l.valeur : defaut;
+}
+function nombre_(texte: unknown, defaut: number): number {
+  const n = Number(String(texte).replace(',', '.').replace(/[^\d.]/g, ''));
+  return String(texte).trim() !== '' && !isNaN(n) ? n : defaut;
+}
+interface Tarifs { matin: number; soirCourt: number; soirLong: number; bascule: string; adultesMinSoir: number }
+
+function tarifsPeri_(): Tarifs {
+  return {
+    matin: nombre_(parametre_('tarif_matin', 3), 3),
+    soirCourt: nombre_(parametre_('tarif_soir_court', 6), 6),
+    soirLong: nombre_(parametre_('tarif_soir_long', 9), 9),
+    bascule: heure_(String(parametre_('heure_bascule_soir', '17:15'))) || '17:15',
+    adultesMinSoir: nombre_(parametre_('adultes_min_soir', 2), 2),
+  };
+}
+/**
+ * Montant d'un pointage d'enfant (état final) :
+ *  - absent (ou pas pointé) : 0 € ;
+ *  - matin présent : tarif_matin ;
+ *  - soir : départ ≤ heure_bascule_soir → tarif_soir_court, après → tarif_soir_long (sans tolérance) ;
+ *  - soir sans départ : 0 € et anomalie « départ non pointé » (rien n'est deviné : un admin corrige).
+ */
+function facturer_(l: LignePointage, tarifs: Tarifs): { montant: number; forfait: string; anomalie: string } {
+  if (!l || l.statut !== 'present')
+    return { montant: 0, forfait: '', anomalie: '' };
+  if (l.creneau === 'matin')
+    return { montant: tarifs.matin, forfait: 'matin', anomalie: '' };
+  if (!l.depart)
+    return { montant: 0, forfait: '', anomalie: 'départ non pointé' };
+  return l.depart <= tarifs.bascule ? { montant: tarifs.soirCourt, forfait: 'soir_court', anomalie: '' }
+    : { montant: tarifs.soirLong, forfait: 'soir_long', anomalie: '' };
+}
+// ---------------------------------------------------------------------------
+// Synthèse (onglet peri_synthese)
+// ---------------------------------------------------------------------------
+/**
+ * Recalcule entièrement l'onglet peri_synthese à partir de peri_pointages (état final de chaque pointage).
+ * Lancé chaque nuit (déclencheur), en cochant « recalculer_synthese_peri » dans parametres, ou depuis l'éditeur.
+ *
+ * Une ligne par personne et par mois :
+ *  - section enfant   : matins, soirs_court, soirs_long, montant_eur, hors_inscription (nombre de créneaux),
+ *                       anomalies (« départ non pointé 12/11 », non facturé tant qu'un admin n'a pas corrigé) ;
+ *  - section salarie  : heures réellement pointées (départ − arrivée), le soir seulement : le matin, les
+ *                       salariés sont présents d'office et ces heures ne comptent pas ;
+ *  - section benevole : idem, pour les parents encadrants. Ce sont elles qui remplissent heures_periscolaire
+ *                       de l'onglet heures (nom = celui de l'onglet parents).
+ */
+interface LigneSynthese {
+  section: string; mois: string; annee_scolaire: string; personne_id: string; nom: string; famille: string;
+  matins: number; soirs_court: number; soirs_long: number; montant_eur: number; hors_inscription: number; anomalies: string[]; heures: number;
+}
+
+function recalculerSynthesePeri(): string {
+  const tarifs = tarifsPeri_();
+  const etat = etatPointages_();
+  const enfants: Record<string, Enfant> = {};
+  for (const e of lireEnfants_())
+    enfants[e.id] = e;
+  const parents: Record<string, Parent> = {};
+  for (const p of lireParents_())
+    parents[p.id] = p;
+  const salaries: Record<string, Salarie> = {};
+  for (const s of lireSalaries_())
+    salaries[s.id] = s;
+  const lignes: Record<string, LigneSynthese> = {};
+  const ligne = (section: string, mois: string, id: string, nom: string, famille: string): LigneSynthese => {
+    const cle = `${section}|${mois}|${id}`;
+    return lignes[cle] || (lignes[cle] = {
+      section, mois, annee_scolaire: anneeScolaire_(`${mois}-01`), personne_id: id, nom, famille,
+      matins: 0, soirs_court: 0, soirs_long: 0, montant_eur: 0, hors_inscription: 0, anomalies: [], heures: 0,
+    });
+  };
+  const cles = Object.keys(etat).sort();
+  for (const k of cles) {
+    const l = etat[k];
+    const mois = l.date.slice(0, 7);
+    const jj = `${l.date.slice(8, 10)}/${l.date.slice(5, 7)}`;
+    if (l.type === 'enfant') {
+      const e = enfants[l.personne_id];
+      const nom = e ? [e.prenom, e.nom].filter(Boolean).join(' ') : l.personne_id;
+      const famille = e ? e.parents.map((id) => (parents[id] && parents[id].famille) || '').filter(Boolean)[0] || '' : '';
+      const f = facturer_(l, tarifs);
+      if (l.statut !== 'present')
+        continue;
+      const s = ligne('enfant', mois, l.personne_id, nom, famille);
+      if (f.forfait === 'matin')
+        s.matins++;
+      if (f.forfait === 'soir_court')
+        s.soirs_court++;
+      if (f.forfait === 'soir_long')
+        s.soirs_long++;
+      s.montant_eur += f.montant;
+      if (l.inscrit === 'non')
+        s.hors_inscription++;
+      if (f.anomalie)
+        s.anomalies.push(`${f.anomalie} ${jj} ${l.creneau}`);
+    }
+    else if (l.type === 'adulte' && l.statut === 'present') {
+      const salarie = /^S/.test(l.personne_id) && salaries[l.personne_id];
+      // Le matin des salariés n'est pas compté (présents d'office, déjà dans leur temps de travail).
+      if (l.creneau === 'matin' && /^S/.test(l.personne_id))
+        continue;
+      const p = parents[l.personne_id];
+      const nom = salarie ? salarie.nom : p ? p.nom : l.personne_id;
+      const s = ligne(salarie ? 'salarie' : 'benevole', mois, l.personne_id, nom, p ? p.famille : '');
+      if (!l.arrivee || !l.depart) {
+        s.anomalies.push(`départ non pointé ${jj} ${l.creneau}`);
+        continue;
+      }
+      s.heures += (minutes_(l.depart) - minutes_(l.arrivee)) / 60;
+    }
+  }
+  const ordre: Record<string, number> = { enfant: 0, salarie: 1, benevole: 2 };
+  const res = Object.keys(lignes).map((k) => lignes[k])
+    .sort((a, b) => ordre[a.section] - ordre[b.section] || a.mois.localeCompare(b.mois) || a.nom.localeCompare(b.nom, 'fr'))
+    .map((s) => ({ ...s, anomalies: s.anomalies.join(' ; '), heures: Math.round(s.heures * 100) / 100,
+    montant_eur: Math.round(s.montant_eur * 100) / 100 }));
+  avecVerrou_(() => {
+    const sh = feuille_(ONGLETS.synthese);
+    if (sh.getLastRow() > 1)
+      sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
+    if (res.length) {
+      const entetes = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(cleColonne_);
+      positions_(entetes, ONGLETS.synthese, COLONNES[ONGLETS.synthese]);
+      const plage = sh.getRange(2, 1, res.length, entetes.length);
+      // mois et annee_scolaire en texte : sinon Sheets transforme « 2026-11 » en date.
+      for (const c of ['mois', 'annee_scolaire'])
+        sh.getRange(2, entetes.indexOf(c) + 1, res.length, 1).setNumberFormat('@');
+      plage.setValues(res.map((o) => entetes.map((c) => { const v = (o as Record<string, unknown>)[c]; return v === undefined ? '' : v; })));
+    }
+    SpreadsheetApp.flush();
+  });
+  const bilan = `peri_synthese recalculée : ${res.length} ligne(s).`;
+  console.log(bilan);
+  return bilan;
+}
+/** Déclencheur de nuit. */
+function surNuitPeri(): void {
+  recalculerSynthesePeri();
+}
+/**
+ * Déclencheur « modification » du classeur : la case « recalculer_synthese_peri » de parametres, une fois cochée,
+ * relance le calcul puis se décoche. (Un menu ne marche pas ici : le script n'est pas rattaché au classeur.)
+ */
+function surEditionClasseur(e: GoogleAppsScript.Events.SheetsOnEdit): void {
+  if (!e || !e.range)
+    return;
+  const sh = e.range.getSheet();
+  if (sh.getName() !== ONGLETS.parametres || !estVrai_(e.range.getDisplayValue()))
+    return;
+  const ligne = sh.getRange(e.range.getRow(), 1, 1, sh.getLastColumn()).getDisplayValues()[0];
+  const entetes = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(cleColonne_);
+  const colValeur = entetes.indexOf('valeur');
+  if (ligne[entetes.indexOf('parametre')] !== 'recalculer_synthese_peri' || e.range.getColumn() !== colValeur + 1)
+    return;
+  let bilan: string;
+  try {
+    bilan = recalculerSynthesePeri();
+  }
+  catch (err) {
+    bilan = `Échec du calcul : ${(err as Error).message}`;
+  }
+  e.range.setValue(false);
+  const colRemarque = entetes.indexOf('remarque');
+  if (colRemarque !== -1)
+    sh.getRange(e.range.getRow(), colRemarque + 1)
+      .setValue(`Cocher pour recalculer peri_synthese. Dernier calcul : ${Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm')} (${bilan})`);
+}
+// ---------------------------------------------------------------------------
+// Mise en place (depuis l'éditeur)
+// ---------------------------------------------------------------------------
+/**
+ * À lancer une fois depuis l'éditeur, sur le classeur existant. Relançable sans risque :
+ *  - crée les onglets salaries, peri_pointages et peri_synthese s'ils manquent ;
+ *  - ajoute la colonne encadrant_peri (cases à cocher) à l'onglet parents si elle manque ;
+ *  - ajoute les réglages du pointage à parametres s'ils manquent (sans toucher aux valeurs existantes) ;
+ *  - repose les formules (heures_periscolaire = heures pointées par les bénévoles) ;
+ *  - réinstalle les déclencheurs (dont le recalcul de nuit de la synthèse).
+ */
+function installerPointage(): string {
+  verifierLanceDepuisEditeur_();
+  const ss = classeur_();
+  const bilan = creerOngletsPointage_(ss);
+  poserFormules_();
+  installerDeclencheur_();
+  viderCacheClasseur_();
+  bilan.push('formules reposées, déclencheurs réinstallés');
+  const texte = `Pointage du périscolaire installé :\n- ${bilan.join('\n- ')}\n\n`
+    + 'Pensez à remplir la ligne « admins » de parametres et l’onglet salaries (avec les numéros de téléphone).';
+  console.log(texte);
+  return texte;
+}
+function creerOngletsPointage_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet): string[] {
+  const bilan: string[] = [];
+  const salaries = ss.getSheetByName(ONGLETS.salaries);
+  if (!salaries) {
+    const sh = nouvelOnglet_(ss, ONGLETS.salaries);
+    formaterColonne_(sh, ONGLETS.salaries, 'telephone', '@');
+    casesACocher_(sh, ONGLETS.salaries, ['actif']);
+    bilan.push('onglet salaries créé');
+  } else {
+    // Onglet créé par une ancienne version (connexion par e-mail) : il lui manque la colonne telephone.
+    const entetes = salaries.getRange(1, 1, 1, Math.max(1, salaries.getLastColumn())).getDisplayValues()[0].map(cleColonne_);
+    const manquantes = COLONNES[ONGLETS.salaries].filter((c) => entetes.indexOf(c) === -1);
+    manquantes.forEach((c, i) => {
+      const col = salaries.getLastColumn() + 1;
+      salaries.getRange(1, col).setValue(c).setFontWeight('bold');
+      if (c === 'telephone') salaries.getRange(2, col, 1000, 1).setNumberFormat('@');
+      if (c === 'actif') salaries.getRange(2, col, 1000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+      if (i === manquantes.length - 1) bilan.push(`colonne(s) ajoutée(s) à salaries : ${manquantes.join(', ')} (à remplir)`);
+    });
+  }
+  if (!ss.getSheetByName(ONGLETS.pointages)) {
+    const sh = nouvelOnglet_(ss, ONGLETS.pointages);
+    for (const c of ['date', 'arrivee', 'depart'])
+      formaterColonne_(sh, ONGLETS.pointages, c, '@');
+    sh.protect().setDescription('Écrit uniquement par l’appli').setWarningOnly(true);
+    bilan.push('onglet peri_pointages créé');
+  }
+  if (!ss.getSheetByName(ONGLETS.synthese)) {
+    const sh = nouvelOnglet_(ss, ONGLETS.synthese);
+    sh.protect().setDescription('Calculé automatiquement chaque nuit').setWarningOnly(true);
+    bilan.push('onglet peri_synthese créé');
+  }
+  const parents = ss.getSheetByName(ONGLETS.parents);
+  if (parents) {
+    const entetes = parents.getRange(1, 1, 1, parents.getLastColumn()).getDisplayValues()[0].map(cleColonne_);
+    if (entetes.indexOf('encadrant_peri') === -1) {
+      const col = parents.getLastColumn() + 1;
+      parents.getRange(1, col).setValue('encadrant_peri').setFontWeight('bold');
+      parents.getRange(2, col, 1000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+      bilan.push('colonne encadrant_peri ajoutée à parents');
+    }
+  }
+  const parametres = ss.getSheetByName(ONGLETS.parametres);
+  if (parametres) {
+    const existants = parametres.getDataRange().getDisplayValues().map((l) => l[0]);
+    const manquants = PARAMETRES_POINTAGE.filter((p) => existants.indexOf(p.parametre) === -1);
+    if (manquants.length) {
+      ajouterLignes_(ONGLETS.parametres, manquants as unknown as Record<string, unknown>[]);
+      bilan.push(`réglages ajoutés à parametres : ${manquants.map((p) => p.parametre).join(', ')}`);
+    }
+    // Case à cocher du recalcul à la demande.
+    const lignes = parametres.getDataRange().getDisplayValues();
+    const i = lignes.findIndex((l) => l[0] === 'recalculer_synthese_peri');
+    const colValeur = lignes[0].map(cleColonne_).indexOf('valeur');
+    if (i > 0 && colValeur !== -1)
+      parametres.getRange(i + 1, colValeur + 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+  }
+  if (!bilan.length)
+    bilan.push('onglets, colonne et réglages déjà en place');
+  return bilan;
+}
+// ---------------------------------------------------------------------------
+// Petits utilitaires
+// ---------------------------------------------------------------------------
+/** Premier jour de périscolaire à partir de « depuis » (inclus), hors fermetures. Pour le mode essai. */
+function prochainJourPeri_(depuis: string, moments: Moments): string {
+  const jours = ([] as number[]).concat(moments.matin ? moments.matin.jours : [], moments.soir ? moments.soir.jours : []);
+  const fermetures = lireFermetures_();
+  for (let i = 0; i < 60; i++) {
+    const d = ajouterJours_(depuis, i);
+    const j = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (jours.indexOf(j) !== -1 && !fermetures.some((f) => d >= f.debut && d <= f.fin))
+      return d;
+  }
+  return depuis;
+}
+function minutes_(h: string): number {
+  const m = String(h).match(/^(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+}
+/** « 2026-11-03 » → « 2026-2027 ». */
+function anneeScolaire_(iso: string): string {
+  const debut = Number(rentreeScolaire_(iso).slice(0, 4));
+  return `${debut}-${debut + 1}`;
+}

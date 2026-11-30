@@ -9,6 +9,12 @@
  *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
  *                       qui en ajoute un (ex. : masquer les missions passées à l'ouverture).
  *
+ * Pointage du périscolaire (Pointage.ts) et messages Slack (Slack.ts) :
+ *  - installerPointage      : crée salaries, peri_pointages, peri_synthese, la colonne encadrant_peri et les réglages,
+ *                             repose les formules et les déclencheurs. Relançable.
+ *  - recalculerSynthesePeri : recalcule peri_synthese tout de suite (sinon chaque nuit).
+ *  - essayerSlack           : envoie un message d'essai dans le canal Slack (propriété SLACK_WEBHOOK_PERI).
+ *
  * Pour la mise en place du classeur, voir Migration.ts.
  */
 
@@ -45,11 +51,18 @@ function verifierClasseur(): string {
   for (const e of lireEnfants_()) {
     if (!e.actif) continue;
     if (!e.parents.length) problemes.push(`enfants : ${e.id} (${e.prenom}) n’a aucun parent.`);
-    for (const id of e.parents) {
+    const connus = e.parents.filter((id) => parents.some((x) => x.id === id));
+    e.parents.forEach((id, i) => {
       const p = parents.find((x) => x.id === id);
-      if (!p) problemes.push(`enfants : ${e.id} (${e.prenom}) a pour parent « ${id} », qui n’existe pas dans parents.`);
-      else if (!p.actif) problemes.push(`enfants : ${e.id} (${e.prenom}) a pour parent ${id} (${p.nom}), qui est inactif.`);
-    }
+      const saisi = e.parentsSaisis[i] || id;
+      if (!p && !connus.length) {
+        problemes.push(`enfants : ${e.id} (${e.prenom}) : aucun de ses parents n’est dans l’onglet parents (« ${saisi} » introuvable). `
+          + 'Ses parents ne verront pas son périscolaire. Vérifiez l’orthographe, ou mettez l’id P… du parent.');
+      } else if (!p) {
+        problemes.push(`enfants : ${e.id} (${e.prenom}) : « ${saisi} » n’est pas dans l’onglet parents (sans gravité si ce parent `
+          + 'n’a pas de compte : il ne verra simplement pas le périscolaire).');
+      } else if (!p.actif) problemes.push(`enfants : ${e.id} (${e.prenom}) a pour parent ${id} (${p.nom}), qui est inactif.`);
+    });
   }
 
   // Missions à venir : chaque nom inscrit doit être celui d'un parent (sinon ses heures ne comptent pas).
@@ -73,9 +86,56 @@ function verifierClasseur(): string {
     if (ecart[date]) problemes.push(`missions : le ${date}, une heure de périscolaire (16:15–17:15 ou 17:15–18:15) n’a pas sa jumelle.`);
   }
 
+  problemes.push(...problemesPointage_(telsVus));
+
   const bilan = problemes.length ? `${problemes.length} point(s) à vérifier :\n- ${problemes.join('\n- ')}` : 'Aucun problème trouvé.';
   console.log(bilan);
   return bilan;
+}
+
+/** Salariés et planning d'encadrement (pointage du périscolaire). telsParents : numéro → id du parent. */
+function problemesPointage_(telsParents: Record<string, string>): string[] {
+  const problemes: string[] = [];
+  const salaries = lireSalaries_();
+  for (const sal of salaries) {
+    if (!/^S\d+$/.test(sal.id)) problemes.push(`salaries : l’id ${sal.id} (${sal.nom}) devrait commencer par S (S001, S002…).`);
+    if (salaries.filter((x) => x.id === sal.id).length > 1) problemes.push(`salaries : l’id ${sal.id} est utilisé plusieurs fois.`);
+    if (!sal.actif) continue;
+    if (!sal.telephone) problemes.push(`salaries : ${sal.id} (${sal.nom}) est actif mais n’a pas de numéro, il ne pourra pas se connecter.`);
+    else if (telsParents[sal.telephone]) {
+      problemes.push(`salaries : ${sal.id} (${sal.nom}) a le numéro du parent ${telsParents[sal.telephone]} : c’est le parent qui se connecte. `
+        + 'Pour qu’il pointe, cochez encadrant_peri sur sa ligne de parents, ou donnez un autre numéro au salarié.');
+    }
+  }
+  // Encadrement prévu : chaque nom doit correspondre à un encadrant (sinon il n'est pas pré-rempli au pointage).
+  const encadrants = encadrantsPeri_(false);
+  const sansEncadrant: Record<string, string> = {};
+  for (const l of lignesEnCache_(ONGLETS.encadrement)) {
+    for (const k of Object.keys(l).filter((x) => /^adulte_\d+$/.test(x))) {
+      if (l[k] && !trouverAdulte_(l[k], encadrants)) sansEncadrant[l[k]] = `${l.jour} ${l.creneau}`;
+    }
+  }
+  // Pour chaque nom, on dit ce qui coince : case à cocher, initiale qui ne colle pas, ou personne inconnue.
+  const candidats = encadrantsPeri_(true);
+  for (const n of Object.keys(sansEncadrant)) {
+    const debut = `peri_encadrement : « ${n} » (${sansEncadrant[n]})`;
+    const parent = trouverAdulte_(n, candidats);
+    if (parent) {
+      problemes.push(`${debut} : c'est sans doute ${parent.nom} (${parent.id}), mais la case encadrant_peri n'est pas cochée sur sa ligne de parents.`);
+      continue;
+    }
+    const prenom = clePersonne_(n).replace(/\(.*$/, '').replace(/\./g, ' ').split(/\s+/)[0];
+    const memePrenom = candidats.filter((a) => clePersonne_(a.prenom) === prenom);
+    if (memePrenom.length) {
+      problemes.push(`${debut} : plusieurs personnes ou une initiale qui ne colle pas. Avec ce prénom : `
+        + memePrenom.map((a) => `${a.nom} (${a.id}, nom de famille lu : « ${a.nomFamille} »)`).join(', ')
+        + '. Écrivez le nom en entier dans le planning, ou corrigez la colonne famille (parents) / nom (salaries).');
+    } else {
+      problemes.push(`${debut} : aucun parent actif ni salarié ne porte ce prénom. Ajoutez la personne dans salaries `
+        + '(actif coché) ou dans parents (encadrant_peri coché), ou corrigez le prénom dans le planning.');
+    }
+  }
+  return problemes;
 }
 
 /** Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux. Relançable. */
@@ -245,15 +305,17 @@ function installerDeclencheurs(): string {
   verifierLanceDepuisEditeur_();
   installerDeclencheur_();
   masquerMissionsPassees_();
-  const bilan = 'Automatismes installés : vidage du cache, formulaire de recensement, missions passées masquées à l’ouverture.';
+  const bilan = 'Automatismes installés : vidage du cache, formulaire de recensement, missions passées masquées à l’ouverture, '
+    + 'synthèse du périscolaire chaque nuit et à la demande, messages Slack.';
   console.log(bilan);
   return bilan;
 }
 
 /**
  * Remplace tous les déclencheurs du projet par ceux du classeur de l'appli :
- * surModificationClasseur (modification à la main), surReponseRecensement (formulaire de recensement)
- * et surOuvertureClasseur (masque les missions passées).
+ * surModificationClasseur (modification à la main), surReponseRecensement (formulaire de recensement),
+ * surOuvertureClasseur (masque les missions passées), et pour le périscolaire : surNuitPeri (synthèse chaque nuit),
+ * surEditionClasseur (case recalculer_synthese_peri) et surQuartDHeurePeri (messages Slack).
  */
 function installerDeclencheur_(): void {
   for (const t of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(t);
@@ -261,6 +323,11 @@ function installerDeclencheur_(): void {
   ScriptApp.newTrigger('surModificationClasseur').forSpreadsheet(ss).onChange().create();
   ScriptApp.newTrigger('surReponseRecensement').forSpreadsheet(ss).onFormSubmit().create();
   ScriptApp.newTrigger('surOuvertureClasseur').forSpreadsheet(ss).onOpen().create();
+  // Pointage du périscolaire : synthèse recalculée chaque nuit, et à la demande (case de parametres).
+  ScriptApp.newTrigger('surNuitPeri').timeBased().everyDays(1).atHour(2).inTimezone(TZ).create();
+  ScriptApp.newTrigger('surEditionClasseur').forSpreadsheet(ss).onEdit().create();
+  // Messages Slack du périscolaire : vérifie tous les quarts d'heure s'il y en a un à envoyer (Slack.ts).
+  ScriptApp.newTrigger('surQuartDHeurePeri').timeBased().everyMinutes(15).create();
 }
 
 /**

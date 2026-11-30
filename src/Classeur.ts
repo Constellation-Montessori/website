@@ -26,12 +26,19 @@ const ONGLETS = {
   heures: 'heures',
   encadrement: 'peri_encadrement',
   parametres: 'parametres',
+  salaries: 'salaries',
+  pointages: 'peri_pointages',
+  essais: 'peri_pointages_essai',
+  synthese: 'peri_synthese',
 } as const;
+
+/** Onglets du pointage : tant que installerPointage n'a pas été lancé, ils manquent, et c'est normal (lus vides). */
+const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.essais, ONGLETS.synthese];
 
 /** Colonnes de chaque onglet, dans l'ordre de création. L'appli s'arrête si l'une manque. */
 const COLONNES: Record<string, string[]> = {
   parents: ['id', 'famille', 'prenom', 'nom', 'email', 'telephone', 'actif', 'benevole_valide',
-    'missions_souhaitees', 'disponibilites', 'competences', 'frequence', 'remarques'],
+    'missions_souhaitees', 'disponibilites', 'competences', 'frequence', 'remarques', 'encadrant_peri'],
   enfants: ['id', 'prenom', 'nom', 'ambiance', 'parents', 'actif'],
   missions: ['date', 'type', 'mission', 'debut', 'fin', 'lieu', 'benevoles_necessaires',
     'benevole_1', 'benevole_2', 'benevole_3', 'benevole_4', 'remarques'],
@@ -43,6 +50,11 @@ const COLONNES: Record<string, string[]> = {
     'total_famille', 'engagement_famille', 'reste_a_faire_famille'],
   peri_encadrement: ['jour', 'creneau', 'horaires', 'adultes_necessaires', 'adulte_1', 'adulte_2', 'adulte_3', 'duree_h'],
   parametres: ['parametre', 'valeur', 'remarque'],
+  salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif'],
+  peri_pointages: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
+  peri_pointages_essai: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
+  peri_synthese: ['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
+    'montant_eur', 'hors_inscription', 'anomalies', 'heures'],
 };
 
 /**
@@ -51,6 +63,7 @@ const COLONNES: Record<string, string[]> = {
  */
 const COLONNES_REQUISES: Record<string, string[]> = {
   parents: ['id', 'nom', 'telephone', 'actif', 'benevole_valide'],
+  salaries: ['id', 'prenom', 'nom', 'telephone', 'actif'],
 };
 const colonnesRequises_ = (onglet: string) => COLONNES_REQUISES[onglet] || COLONNES[onglet] || [];
 
@@ -111,6 +124,7 @@ type Ligne = Record<string, string> & { _ligne: string };
  * l'affichage français « 685 604 825 ». On reprend le nombre brut.
  */
 function lireLignes_(onglet: string): Ligne[] {
+  if (ONGLETS_FACULTATIFS.indexOf(onglet) !== -1 && !classeur_().getSheetByName(onglet)) return [];
   const sh = feuille_(onglet);
   const plage = sh.getDataRange();
   const valeurs = plage.getDisplayValues();
@@ -130,7 +144,7 @@ function lireLignes_(onglet: string): Ligne[] {
 /** Texte affiché de la cellule. Une case à cocher est lue comme booléen (pas le texte localisé).
  *  Un téléphone stocké comme nombre est lu sans les espaces de milliers : 685604825. */
 function celluleTexte_(colonne: string, affiche: string, brut: unknown): string {
-  if ((colonne === 'actif' || colonne === 'benevole_valide') && typeof brut === 'boolean') {
+  if ((colonne === 'actif' || colonne === 'benevole_valide' || colonne === 'encadrant_peri') && typeof brut === 'boolean') {
     return brut ? 'true' : 'false';
   }
   if (colonne === 'telephone' && typeof brut === 'number' && Number.isFinite(brut) && brut > 0) {
@@ -158,7 +172,8 @@ function ajouterLignes_(onglet: string, objets: Record<string, unknown>[]): void
 // ---------------------------------------------------------------------------
 
 /** Les entrées du cache : les onglets remplis à la main. Les missions et les inscriptions sont toujours lues en direct. */
-const ONGLETS_EN_CACHE = [ONGLETS.parents, ONGLETS.enfants, ONGLETS.creneaux, ONGLETS.fermetures];
+const ONGLETS_EN_CACHE = [ONGLETS.parents, ONGLETS.enfants, ONGLETS.creneaux, ONGLETS.fermetures, ONGLETS.salaries, ONGLETS.parametres,
+  ONGLETS.encadrement];
 
 /**
  * Garde le résultat de lire() en mémoire Google pendant « secondes ».
@@ -182,7 +197,10 @@ function cleCache_(cle: string): string {
 }
 
 function viderCacheClasseur_(): void {
-  CacheService.getScriptCache().removeAll(ONGLETS_EN_CACHE.map((o) => cleCache_(`onglet|${o}`)));
+  // Inscriptions du jour et du lendemain gardées pour le pointage (voir presencesDuJour_) : une correction
+  // faite à la main dans peri_inscriptions doit se voir tout de suite.
+  const jours = [aujourdhui_(), ajouterJours_(aujourdhui_(), 1)].map((d) => cleCache_(clePresencesDuJour_(d)));
+  CacheService.getScriptCache().removeAll(ONGLETS_EN_CACHE.map((o) => cleCache_(`onglet|${o}`)).concat(jours));
 }
 
 /** Un seul utilisateur à la fois peut écrire : évite que deux parents prennent la même case. */

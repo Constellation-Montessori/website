@@ -62,7 +62,7 @@ function creerClasseurProd(): string {
   // parents, enfants
   const parents = nouvelOnglet_(ss, ONGLETS.parents);
   formaterColonne_(parents, ONGLETS.parents, 'telephone', '@');
-  casesACocher_(parents, ONGLETS.parents, ['actif', 'benevole_valide']);
+  casesACocher_(parents, ONGLETS.parents, ['actif', 'benevole_valide', 'encadrant_peri']);
   // Cases benevole_N des missions : liste déroulante des noms de l'onglet parents (un nom annoté reste accepté).
   // Posée APRÈS la création de l'onglet parents, sinon la plage n'existe pas encore.
   const colNom = lettre_(ONGLETS.parents, 'nom');
@@ -98,6 +98,8 @@ function creerClasseurProd(): string {
   const heures = nouvelOnglet_(ss, ONGLETS.heures);
   heures.protect().setDescription('Calculé automatiquement').setWarningOnly(true);
   classeurOuvert_ = ss;
+  // pointage du périscolaire : salaries, peri_pointages, peri_synthese et leurs réglages (avant les formules)
+  creerOngletsPointage_(ss);
   poserFormules_();
   const journal = nouvelOnglet_(ss, ONGLETS.journal);
   journal.protect().setDescription('Écrit uniquement par l’appli').setWarningOnly(true);
@@ -118,7 +120,8 @@ function creerClasseurProd(): string {
  * heures, une ligne par parent actif :
  *  - heures_missions       : durée des missions de l'année scolaire (depuis le 1er septembre, passées et à venir)
  *                            où figure le nom (aussi s'il est annoté : « Camille EXEMPLE (16h15-17h15) ») ;
- *  - heures_periscolaire   : durée hebdomadaire des créneaux d'encadrement où figure le nom × semaines_periscolaire ;
+ *  - heures_periscolaire   : heures d'encadrement réellement pointées (peri_synthese, section benevole) sur
+ *                            l'année scolaire en cours. (Avant le pointage : heures prévues × semaines_periscolaire.)
  *  - total_benevole        : les deux ;
  *  - total_famille         : somme des total_benevole de la même famille ;
  *  - engagement_famille    : le paramètre engagement_famille_h ;
@@ -138,14 +141,16 @@ function poserFormules_(): void {
     .map((c) => `(${m(c)}=n)+(LEFT(${m(c)},LEN(n)+1)=n&" ")`).join('+') + ')>0)';
   const duree = `IFERROR(VALUE(${m('fin')})-VALUE(${m('debut')}),0)`;
   const anneeScolaire = `(${m('date')}>=DATE(YEAR(TODAY())-(MONTH(TODAY())<9),9,1))`;
-  const encadre = ['adulte_1', 'adulte_2', 'adulte_3'].map((a) => `SUMIFS(${e('duree_h')},${e(a)},n)`).join('+');
+  const sy = (c: string) => col(ONGLETS.synthese, c);
+  const anneeEnCours = '(YEAR(TODAY())-(MONTH(TODAY())<9))&"-"&(YEAR(TODAY())-(MONTH(TODAY())<9)+1)';
+  const pointe = `SUMIFS(${sy('heures')},${sy('section')},"benevole",${sy('nom')},n,${sy('annee_scolaire')},${anneeEnCours})`;
 
   const h = feuille_(ONGLETS.heures);
   const formules: Record<string, string> = {
     nom: `=IFERROR(SORT(FILTER(${p('nom')},${p('nom')}<>"",${p('actif')}=TRUE)),"")`,
     famille: `=MAP(A2:A,LAMBDA(n,IF(n="","",IFERROR(INDEX(FILTER(${p('famille')},${p('nom')}=n),1),""))))`,
     heures_missions: `=MAP(A2:A,LAMBDA(n,IF(n="","",ROUND(24*SUMPRODUCT(${anneeScolaire}*${present}*${duree}),2))))`,
-    heures_periscolaire: `=MAP(A2:A,LAMBDA(n,IF(n="","",(${encadre})*${param('semaines_periscolaire')})))`,
+    heures_periscolaire: `=MAP(A2:A,LAMBDA(n,IF(n="","",ROUND(${pointe},2))))`,
     total_benevole: '=MAP(C2:C,D2:D,LAMBDA(c,d,IF(c="","",c+d)))',
     total_famille: '=MAP(B2:B,E2:E,LAMBDA(f,t,IF(t="","",IF(f="",t,SUMIF(B2:B,f,E2:E)))))',
     engagement_famille: `=MAP(E2:E,LAMBDA(t,IF(t="","",${param('engagement_famille_h')})))`,
@@ -224,7 +229,7 @@ function migrerDonnees(): string {
 
   // Paramètres : ceux de l'onglet Paramètres de l'ancien classeur, retrouvés par leur libellé.
   const anciensParametres = ancien.getSheetByName('Paramètres');
-  const reglages = PARAMETRES_PAR_DEFAUT.map((r) => ({ ...r }));
+  const reglages = [...PARAMETRES_PAR_DEFAUT, ...PARAMETRES_POINTAGE].map((r) => ({ ...r }));
   if (anciensParametres) {
     const libelles: [string, RegExp][] = [
       ['engagement_famille_h', /engagement/i], ['semaines_periscolaire', /semaines/i], ['url_recensement_periscolaire', /url.*recensement/i],
