@@ -39,8 +39,8 @@
     .bouton-filtres.actif { background: var(--encre); color: #fff; }
     .bouton-filtres .nb { min-width: 20px; padding: 2px 6px; border-radius: 999px; font-size: .75rem;
                           background: var(--orange); color: #2b1a08; text-align: center; }
-    .resume-filtres { flex: 1; min-width: 0; color: var(--gris); font-size: .9rem;
-                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Résumé des filtres : sur sa propre ligne, sous les boutons (à côté, il était coupé sur téléphone). */
+    .resume-filtres { margin: -2px 0 10px; color: var(--gris); font-size: .9rem; line-height: 1.35; }
     .voile { position: fixed; inset: 0; z-index: 20; background: rgba(20, 35, 40, .45); }
     .panneau { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 85vh; display: flex; flex-direction: column;
                background: var(--fond); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, .15);
@@ -534,8 +534,8 @@
       <button type="button" id="vue-liste" aria-pressed="true">☰ Liste</button>
       <button type="button" id="vue-semaine" aria-pressed="false">📅 Semaine</button>
     </div>
-    <span class="resume-filtres" id="resume-filtres"></span>
   </div>
+  <p class="resume-filtres" id="resume-filtres"></p>
   <div id="liste"><div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div></div>
   <div id="calendrier" hidden>
     <div class="semaine">
