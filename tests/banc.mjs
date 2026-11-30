@@ -173,7 +173,14 @@ export function donneesEssai() {
       ...['Adam', 'Alice', 'Arthur', 'Chloé', 'Emma', 'Gabriel', 'Hugo', 'Jade', 'Louise', 'Nina', 'Raphaël', 'Rose']
         .map((p, i) => [`E${20 + i}`, p, ['LEFEBVRE', 'GARCIA', 'ROUSSEL', 'FONTAINE'][i % 4], i % 2 ? 'Maternelle' : 'Primaire', 'P002', VRAI]),
     ],
-    missions: [['date', 'type', 'mission', 'debut', 'fin', 'lieu', 'benevoles_necessaires', 'benevole_1', 'benevole_2', 'benevole_3', 'benevole_4', 'remarques']],
+    missions: [
+      ['date', 'type', 'mission', 'debut', 'fin', 'lieu', 'benevoles_necessaires', 'benevole_1', 'benevole_2', 'benevole_3', 'benevole_4', 'remarques'],
+      // Quelques missions inventées, pour voir la liste et la vue semaine des missions.
+      ['jeu. 03/12/2026', 'Périscolaire', 'Permanence du soir', '16:15', '17:15', 'École', 2, 'Lise MAROT', '', '', '', ''],
+      ['jeu. 03/12/2026', 'Périscolaire', 'Permanence du soir', '17:15', '18:15', 'École', 2, 'Lise MAROT', 'Thomas PETIT', '', '', ''],
+      ['ven. 04/12/2026', 'Ménage', 'Ménage de la classe', '18:30', '20:00', 'École', 2, '', '', '', '', ''],
+      ['mar. 08/12/2026', 'Entretien', 'Jardin', '09:00', '11:00', 'Jardin', 3, 'Claire BUREAU', '', '', '', ''],
+    ],
     peri_creneaux: [
       ['code', 'libelle', 'debut', 'fin', 'jours'],
       ['matin', 'Matin', '08:15', '08:45', 'lundi, mardi, jeudi, vendredi'],

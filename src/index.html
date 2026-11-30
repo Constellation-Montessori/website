@@ -17,6 +17,11 @@
     body { margin: 0; font-family: Nunito, system-ui, -apple-system, "Segoe UI", sans-serif;
            background: var(--fond); color: var(--encre); }
     main { position: relative; max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+    /* Sur ordinateur : conteneur plus large, le calendrier de la semaine a de la place pour les intitulés. */
+    @media (min-width: 900px) {
+      main { max-width: 1040px; padding: 28px 32px 64px; }
+      .logo { right: 32px; }
+    }
     h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 16px; padding-right: 76px; }
     /* Logo en haut à droite, hors du flux : il ne décale rien en dessous.
        « multiply » fond le blanc de l'image dans le crème de la page. */
@@ -212,6 +217,58 @@
     .modale .aide { margin: 0 0 12px; }
     .modale-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
     .modale-actions .action { min-height: 46px; }
+    /* Vue semaine des missions : une colonne par jour, une étiquette par mission. */
+    .cal-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 4px 0 0; }
+    .cal-jour { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 112px; padding: 4px 3px 6px;
+                border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); color: var(--encre);
+                font-family: inherit; text-align: left; cursor: pointer; }
+    .cal-jour[aria-pressed="true"] { border-color: var(--encre); box-shadow: 0 0 0 1px var(--encre); }
+    .cal-jour.passe { opacity: .55; }
+    .cal-tete { display: flex; flex-direction: column; align-items: center; margin-bottom: 2px; line-height: 1.1; }
+    .cal-nom { font-size: .72rem; color: var(--gris); font-weight: 700; }
+    .cal-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+               border-radius: 50%; font-weight: 800; font-size: .95rem; }
+    .cal-jour.aujourdhui .cal-num { background: var(--orange); color: #2b1a08; }
+    .cal-mission { position: relative; display: block; min-width: 0; padding: 3px 4px; border-radius: 6px;
+                   border-left: 3px solid var(--type, var(--bord)); background: var(--vert-pale);
+                   background: color-mix(in srgb, var(--type, #888) 13%, #fff); font-size: .7rem; line-height: 1.2; }
+    .cal-mission.complet { opacity: .7; }
+    .cal-mission.mienne { box-shadow: inset 0 0 0 2px var(--encre); }
+    /* Point orange : il manque du monde sur cette mission. */
+    .cal-mission.manque::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px;
+                                 border-radius: 50%; background: var(--orange); }
+    .cal-heure { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-emoji { margin-right: 2px; }
+    .cal-titre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                 overflow-wrap: anywhere; color: var(--encre); }
+    .cal-plus { display: block; font-size: .7rem; font-weight: 700; color: var(--gris); text-align: center; }
+    /* Sur téléphone : la semaine défile horizontalement, environ 2 jours et demi visibles à la fois
+       (le jour coupé à droite montre qu'on peut faire glisser). Colonnes hautes, étiquettes lisibles. */
+    @media (max-width: 600px) {
+      .cal-semaine { position: relative; grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: 40%;
+                     gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px;
+                     margin: 4px -16px 0; padding: 2px 16px 8px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+      .cal-semaine::-webkit-scrollbar { display: none; }
+      .cal-jour { scroll-snap-align: start; min-height: 260px; gap: 6px; padding: 8px 6px 10px; border-radius: 14px; }
+      .cal-nom { font-size: .85rem; }
+      .cal-num { width: 34px; height: 34px; font-size: 1.15rem; }
+      .cal-mission { padding: 7px 8px; border-left-width: 4px; border-radius: 8px; font-size: .85rem; line-height: 1.25; }
+      .cal-mission.manque::after { top: 6px; right: 6px; width: 8px; height: 8px; }
+      .cal-heure { font-size: .9rem; }
+      .cal-emoji { margin-right: 6px; }
+      .cal-titre { -webkit-line-clamp: 3; margin-top: 2px; }
+      .cal-plus { font-size: .85rem; padding: 4px 0; }
+    }
+    .cal-legende { margin-top: 8px; }
+    .cal-legende i { display: inline-block; width: 14px; height: 12px; border-radius: 3px; background: var(--vert-pale); }
+    .cal-legende i.point { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+    .cal-legende i.cadre { box-shadow: inset 0 0 0 2px var(--encre); }
+    .cal-vide-actions { text-align: center; }
+    /* Calendrier sur ordinateur (conteneur élargi) : colonnes plus hautes, étiquettes plus lisibles. */
+    @media (min-width: 900px) {
+      .cal-jour { min-height: 160px; padding: 6px 5px 8px; }
+      .cal-mission { font-size: .78rem; padding: 4px 6px; }
+    }
     /* ----- Pointage du jour (encadrants) ----- */
     /* Boutons à deux choix (Jour / Semaine, Matin / Soir) */
     .bascule-vue { margin-left: auto; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--vert-pale); }
@@ -465,9 +522,26 @@
     <button class="bouton-filtres" id="ouvrir-filtres" type="button" aria-haspopup="dialog" aria-controls="panneau-filtres">
       <span aria-hidden="true">⚙︎</span> Filtres <span class="nb" id="nb-filtres" hidden></span>
     </button>
+    <div class="bascule-vue" role="group" aria-label="Affichage des missions">
+      <button type="button" id="vue-liste" aria-pressed="true">☰ Liste</button>
+      <button type="button" id="vue-semaine" aria-pressed="false">📅 Semaine</button>
+    </div>
     <span class="resume-filtres" id="resume-filtres"></span>
   </div>
   <div id="liste"><div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div></div>
+  <div id="calendrier" hidden>
+    <div class="semaine">
+      <button type="button" id="cal-precedente" aria-label="Semaine précédente">‹</button>
+      <strong id="cal-titre-semaine"></strong>
+      <button type="button" id="cal-suivante" aria-label="Semaine suivante">›</button>
+    </div>
+    <div class="cal-semaine" id="cal-grille" role="group" aria-label="Jours de la semaine"></div>
+    <div class="legende cal-legende" aria-hidden="true">
+      <span><i class="point"></i>il manque du monde</span>
+      <span><i class="cadre"></i>vous y êtes inscrit·e</span>
+    </div>
+    <div id="cal-detail" aria-live="polite"></div>
+  </div>
   </div>
   </section>
 
@@ -1137,13 +1211,50 @@
     $('mes').appendChild(bloc);
   }
 
+  // ----- Missions : vue « Liste » ou vue « Semaine » -----
+  const CLE_VUE = 'petons.vueMissions';
+  let vueMissions = 'liste';   // 'liste' ou 'semaine' (mémorisé sur l'appareil)
+  let semaineMissions = '';    // lundi (yyyy-MM-dd) de la semaine affichée dans la vue semaine
+  let jourChoisi = '';         // jour dont le détail est affiché sous la grille
+  let chargementMissions = false;
+  const ROUE_MISSIONS = '<div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div>';
+  const MAX_PAR_JOUR = 4;      // au-delà, la colonne affiche « +N »
+
+  /** Lundi de la semaine qui contient ce jour (yyyy-MM-dd). */
+  function lundiDe(iso) {
+    const d = new Date(iso + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  }
+
+  /**
+   * Cartes affichées avec les filtres actuels : une mission, ou les deux heures d'une soirée de périscolaire.
+   * La mission qu'on vient de remplir reste visible le temps de la confirmation, même si un filtre la cache.
+   */
+  function cartesVisibles() {
+    return grouperMissions(missions).filter((ms) =>
+      confirmeCarte(ms) || (typeAffiche(ms[0].type) && (!seulementManquantes || ms.some(manque))));
+  }
+
+  function choisirVue(vue) {
+    vueMissions = vue === 'semaine' ? 'semaine' : 'liste';
+    ecrire(CLE_VUE, vueMissions);
+    rendre();
+  }
+
   function rendre() {
     rendreMes();
+    const enSemaine = vueMissions === 'semaine';
+    $('liste').hidden = enSemaine;
+    $('calendrier').hidden = !enSemaine;
+    $('vue-liste').setAttribute('aria-pressed', !enSemaine);
+    $('vue-semaine').setAttribute('aria-pressed', enSemaine);
+    if (enSemaine) { rendreSemaine(); return; }
+
     const liste = $('liste');
+    if (chargementMissions) { liste.innerHTML = ROUE_MISSIONS; return; }
     liste.innerHTML = '';
-    // La mission qu'on vient de remplir reste visible le temps de la confirmation, même si un filtre la cache.
-    const visibles = grouperMissions(missions).filter((ms) =>
-      confirmeCarte(ms) || (typeAffiche(ms[0].type) && (!seulementManquantes || ms.some(manque))));
+    const visibles = cartesVisibles();
     if (!visibles.length) {
       liste.innerHTML = '<p class="vide">' +
         (missions.some((m) => typeAffiche(m.type)) ? 'Aucune mission à venir ici. Essayez d’élargir les filtres.' : 'Aucun type de mission choisi dans les filtres.') + '</p>';
@@ -1152,52 +1263,181 @@
 
     let jourCourant = '';
     for (const ms of visibles) {
-      const m = ms[0];
-      if (m.date !== jourCourant) {
-        jourCourant = m.date;
+      if (ms[0].date !== jourCourant) {
+        jourCourant = ms[0].date;
         const h = document.createElement('div');
-        h.className = 'jour'; h.textContent = formatJour(m.date);
+        h.className = 'jour'; h.textContent = formatJour(jourCourant);
         liste.appendChild(h);
       }
-      const places = Math.max(...ms.map((x) => x.necessaires - x.inscrits.length));
-      // Soirée dont une seule heure est incomplète : on détaille heure par heure.
-      const parHeure = ms.length === 2 && manque(ms[0]) !== manque(ms[1]);
-      const carte = document.createElement('div');
-      carte.className = 'mission ' + (places > 0 ? 'manque' : 'complet');
-      carte.innerHTML =
-        '<div class="infos"><div class="titre"></div><div class="detail"></div>' +
-        '<div class="noms"></div><div class="etat"></div></div><div class="actions"></div>';
-      carte.querySelector('.titre').textContent = horaireCarte(ms) + ' · ' + m.intitule;
-      carte.style.setProperty('--type', infosType(m.type).couleur);
-      if (m.type) carte.querySelector('.infos').prepend(pastilleType(m.type));
-      remplirAvecLiens(carte.querySelector('.detail'), [m.lieu, m.remarques].filter(Boolean).join(' · '));
-      if (parHeure) {
-        for (const x of ms) {
-          const ligne = document.createElement('div');
-          const libres = Array(Math.max(0, x.necessaires - x.inscrits.length)).fill('libre');
-          ligne.textContent = horaire(x) + ' : ' + x.inscrits.concat(libres).join(', ');
-          carte.querySelector('.noms').appendChild(ligne);
-        }
-      } else {
-        carte.querySelector('.noms').textContent = [...new Set(ms.flatMap((x) => x.inscrits))].join(', ');
-      }
-      const incomplete = ms.find(manque);
-      carte.querySelector('.etat').textContent = places > 0
-        ? 'Il manque ' + places + (places > 1 ? ' personnes' : ' personne') + (parHeure ? ' de ' + incomplete.debut + ' à ' + incomplete.fin : '')
-        : 'Complet ✓';
-
-      // Pendant la confirmation, le bouton désactivé évite un second toucher.
-      const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : boutonsCarte(ms);
-      for (const b of boutons) {
-        const bouton = document.createElement('button');
-        bouton.className = b.classe || 'action';
-        bouton.textContent = b.texte;
-        bouton.disabled = !nom() || !b.lancer;
-        bouton.onclick = () => b.lancer(bouton);
-        carte.querySelector('.actions').appendChild(bouton);
-      }
-      liste.appendChild(carte);
+      liste.appendChild(creerCarte(ms));
     }
+  }
+
+  /**
+   * Vue semaine : une colonne par jour (lundi → vendredi, + le week-end s'il y a des missions),
+   * une étiquette colorée par carte (une soirée de périscolaire = une étiquette). Toucher un jour affiche
+   * ses missions en détail sous la grille, avec les mêmes cartes et les mêmes boutons que la vue liste.
+   */
+  function rendreSemaine() {
+    const aujourdhui = aujourdhuiClient();
+    const lundiMin = lundiDe(aujourdhui);
+    const derniere = missions.reduce((max, m) => (m.date > max ? m.date : max), aujourdhui);
+    const lundiMax = lundiDe(derniere);
+    if (!semaineMissions || semaineMissions < lundiMin) semaineMissions = lundiMin;
+    if (semaineMissions > lundiMax) semaineMissions = lundiMax;
+
+    const visibles = cartesVisibles();
+    const dimanche = ajouterJoursClient(semaineMissions, 6);
+    const vendredi = ajouterJoursClient(semaineMissions, 4);
+    const deLaSemaine = visibles.filter((ms) => ms[0].date >= semaineMissions && ms[0].date <= dimanche);
+    // Week-end masqué s'il est vide : 5 colonnes, plus lisibles sur téléphone.
+    const nbJours = deLaSemaine.some((ms) => ms[0].date > vendredi) ? 7 : 5;
+    const jours = [];
+    for (let i = 0; i < nbJours; i++) jours.push(ajouterJoursClient(semaineMissions, i));
+    // Nouveau jour choisi automatiquement (autre semaine, première ouverture) : on fera défiler la grille jusqu'à lui.
+    const recentrer = jours.indexOf(jourChoisi) === -1;
+    if (recentrer) {
+      // Par défaut : le premier jour (à partir d'aujourd'hui) qui a des missions, sinon aujourd'hui, sinon lundi.
+      jourChoisi = jours.find((j) => j >= aujourdhui && deLaSemaine.some((ms) => ms[0].date === j)) ||
+        (jours.indexOf(aujourdhui) !== -1 ? aujourdhui : jours[0]);
+    }
+
+    // En-tête : semaine et flèches.
+    const fin = jours[jours.length - 1];
+    $('cal-titre-semaine').textContent = 'Semaine du ' + jourDuMois(semaineMissions) + ' ' + moisCourt(semaineMissions) +
+      ' au ' + jourDuMois(fin) + ' ' + moisCourt(fin);
+    $('cal-precedente').disabled = semaineMissions <= lundiMin;
+    $('cal-suivante').disabled = semaineMissions >= lundiMax;
+
+    // Grille des jours.
+    const grille = $('cal-grille');
+    const defilement = grille.scrollLeft; // garder la position quand on touche un jour (sur téléphone)
+    grille.innerHTML = '';
+    grille.style.gridTemplateColumns = 'repeat(' + nbJours + ', minmax(0, 1fr))';
+    const n = nom();
+    for (const j of jours) {
+      const duJour = deLaSemaine.filter((ms) => ms[0].date === j);
+      const nbManque = duJour.filter((ms) => ms.some(manque)).length;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cal-jour' + (j === aujourdhui ? ' aujourdhui' : '') + (j < aujourdhui ? ' passe' : '');
+      b.setAttribute('aria-pressed', j === jourChoisi);
+      b.setAttribute('aria-label', formatJour(j) + ', ' +
+        (duJour.length ? duJour.length + ' mission' + (duJour.length > 1 ? 's' : '') : 'aucune mission') +
+        (nbManque ? ', il manque du monde sur ' + nbManque : ''));
+      const tete = document.createElement('span');
+      tete.className = 'cal-tete';
+      tete.innerHTML = '<span class="cal-nom"></span><span class="cal-num"></span>';
+      tete.firstChild.textContent = JOURS_COURTS[new Date(j + 'T12:00:00Z').getUTCDay()];
+      tete.lastChild.textContent = jourDuMois(j);
+      b.appendChild(tete);
+      for (const ms of duJour.slice(0, MAX_PAR_JOUR)) {
+        const m = ms[0];
+        const e = document.createElement('span');
+        e.className = 'cal-mission ' + (ms.some(manque) ? 'manque' : 'complet') + (ms.some((x) => estInscrit(x, n)) ? ' mienne' : '');
+        e.style.setProperty('--type', infosType(m.type).couleur);
+        e.innerHTML = '<span class="cal-heure"><span class="cal-emoji"></span><span class="cal-debut"></span></span><span class="cal-titre"></span>';
+        e.querySelector('.cal-emoji').textContent = emoji(m.type);
+        e.querySelector('.cal-debut').textContent = m.debut || '';
+        e.querySelector('.cal-titre').textContent = m.intitule;
+        b.appendChild(e);
+      }
+      if (duJour.length > MAX_PAR_JOUR) {
+        const plus = document.createElement('span');
+        plus.className = 'cal-plus';
+        plus.textContent = '+' + (duJour.length - MAX_PAR_JOUR);
+        b.appendChild(plus);
+      }
+      b.onclick = () => { jourChoisi = j; rendreSemaine(); };
+      grille.appendChild(b);
+    }
+    // Sur téléphone (grille qui défile) : on montre le jour choisi, ou on reste où l'on était.
+    if (grille.scrollWidth > grille.clientWidth) {
+      const choisi = grille.querySelector('[aria-pressed="true"]');
+      grille.scrollLeft = recentrer && choisi ? choisi.offsetLeft - 16 : defilement;
+    }
+
+    // Détail du jour choisi.
+    const detail = $('cal-detail');
+    detail.innerHTML = '';
+    if (chargementMissions) { detail.innerHTML = ROUE_MISSIONS; return; }
+    if (!deLaSemaine.length) {
+      const p = document.createElement('p');
+      p.className = 'vide';
+      p.textContent = missions.some((m) => typeAffiche(m.type))
+        ? 'Aucune mission cette semaine avec ces filtres.' : 'Aucun type de mission choisi dans les filtres.';
+      detail.appendChild(p);
+      // Raccourci vers la semaine de la prochaine mission visible.
+      const prochaine = visibles.find((ms) => ms[0].date > dimanche);
+      if (prochaine) {
+        const zone = document.createElement('div');
+        zone.className = 'cal-vide-actions';
+        const aller = document.createElement('button');
+        aller.type = 'button';
+        aller.className = 'action secondaire';
+        aller.textContent = 'Voir la prochaine : ' + formatJour(prochaine[0].date);
+        aller.onclick = () => { semaineMissions = lundiDe(prochaine[0].date); jourChoisi = prochaine[0].date; rendreSemaine(); };
+        zone.appendChild(aller);
+        detail.appendChild(zone);
+      }
+      return;
+    }
+    const h = document.createElement('div');
+    h.className = 'jour';
+    h.textContent = formatJour(jourChoisi);
+    detail.appendChild(h);
+    const duJourChoisi = deLaSemaine.filter((ms) => ms[0].date === jourChoisi);
+    if (!duJourChoisi.length) {
+      const p = document.createElement('p');
+      p.className = 'vide';
+      p.textContent = 'Aucune mission ce jour-là. Touchez un autre jour.';
+      detail.appendChild(p);
+      return;
+    }
+    for (const ms of duJourChoisi) detail.appendChild(creerCarte(ms));
+  }
+
+  /** Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues. */
+  function creerCarte(ms) {
+    const m = ms[0];
+    const places = Math.max(...ms.map((x) => x.necessaires - x.inscrits.length));
+    // Soirée dont une seule heure est incomplète : on détaille heure par heure.
+    const parHeure = ms.length === 2 && manque(ms[0]) !== manque(ms[1]);
+    const carte = document.createElement('div');
+    carte.className = 'mission ' + (places > 0 ? 'manque' : 'complet');
+    carte.innerHTML =
+      '<div class="infos"><div class="titre"></div><div class="detail"></div>' +
+      '<div class="noms"></div><div class="etat"></div></div><div class="actions"></div>';
+    carte.querySelector('.titre').textContent = horaireCarte(ms) + ' · ' + m.intitule;
+    carte.style.setProperty('--type', infosType(m.type).couleur);
+    if (m.type) carte.querySelector('.infos').prepend(pastilleType(m.type));
+    remplirAvecLiens(carte.querySelector('.detail'), [m.lieu, m.remarques].filter(Boolean).join(' · '));
+    if (parHeure) {
+      for (const x of ms) {
+        const ligne = document.createElement('div');
+        const libres = Array(Math.max(0, x.necessaires - x.inscrits.length)).fill('libre');
+        ligne.textContent = horaire(x) + ' : ' + x.inscrits.concat(libres).join(', ');
+        carte.querySelector('.noms').appendChild(ligne);
+      }
+    } else {
+      carte.querySelector('.noms').textContent = [...new Set(ms.flatMap((x) => x.inscrits))].join(', ');
+    }
+    const incomplete = ms.find(manque);
+    carte.querySelector('.etat').textContent = places > 0
+      ? 'Il manque ' + places + (places > 1 ? ' personnes' : ' personne') + (parHeure ? ' de ' + incomplete.debut + ' à ' + incomplete.fin : '')
+      : 'Complet ✓';
+
+    // Pendant la confirmation, le bouton désactivé évite un second toucher.
+    const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : boutonsCarte(ms);
+    for (const b of boutons) {
+      const bouton = document.createElement('button');
+      bouton.className = b.classe || 'action';
+      bouton.textContent = b.texte;
+      bouton.disabled = !nom() || !b.lancer;
+      bouton.onclick = () => b.lancer(bouton);
+      carte.querySelector('.actions').appendChild(bouton);
+    }
+    return carte;
   }
 
   /** Boutons d'une carte. Sur une soirée, « Je m’inscris » vaut pour les deux heures. */
@@ -1261,14 +1501,16 @@
   }
 
   async function charger() {
-    $('liste').innerHTML = '<div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div>';
+    chargementMissions = true;
+    rendre();
     try {
       const frais = await appeler('chargerTout', nom());
       garderJeton(frais.jeton);
       missions = frais.missions;
+      chargementMissions = false;
       rendreFiltres(); rendre();
     }
-    catch (e) { afficherMessage(e.message, true); $('liste').innerHTML = ''; }
+    catch (e) { chargementMissions = false; afficherMessage(e.message, true); $('liste').innerHTML = ''; $('cal-detail').innerHTML = ''; }
   }
 
   /** periConnu : vue périscolaire déjà reçue (undefined = à charger). */
@@ -2055,6 +2297,11 @@
     rendreFiltres(); rendre();
   };
   $('changer-nom').onclick = () => seDeconnecter();
+  vueMissions = lire(CLE_VUE) === 'semaine' ? 'semaine' : 'liste';
+  $('vue-liste').onclick = () => choisirVue('liste');
+  $('vue-semaine').onclick = () => choisirVue('semaine');
+  $('cal-precedente').onclick = () => { semaineMissions = ajouterJoursClient(semaineMissions, -7); jourChoisi = ''; rendreSemaine(); };
+  $('cal-suivante').onclick = () => { semaineMissions = ajouterJoursClient(semaineMissions, 7); jourChoisi = ''; rendreSemaine(); };
   $('onglet-missions').onclick = () => choisirOnglet('missions');
   $('onglet-peri').onclick = () => choisirOnglet('peri');
   $('onglet-pointage').onclick = () => choisirOnglet('pointage');
