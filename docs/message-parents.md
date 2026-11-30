@@ -1,24 +1,70 @@
-# Message pour présenter l'Espace parents (Slack)
+# Messages pour annoncer l'Espace parents
 
-> À adapter, puis à poster quand l'URL de démo est prête.
+> À poster **le jour J**, une fois l'URL `/exec` testée (étape B.12 de [mise-en-prod.md](mise-en-prod.md)).
+> Remplacer `[lien]` par l'URL `/exec` et `[contact]` par la personne à joindre en cas de souci.
 
 ---
 
+## 1. Message à toutes les familles (Slack, puis e-mail)
+
 Bonjour à toutes et à tous 🌱
 
-S'inscrire aux missions depuis son téléphone, dans le tableur, c'est souvent galère. Je vous propose un petit essai : **une page web toute simple** pour voir les missions à venir et s'inscrire en un clic.
+À partir d'aujourd'hui, les missions et le périscolaire se gèrent depuis **l'Espace parents**, une page faite pour le téléphone :
 
-👉 **[lien de démo]**
+👉 **[lien]**
 
-**Comment ça marche ?**
-1. Vous choisissez votre nom une fois : il est mémorisé sur votre téléphone.
-2. Vous voyez les prochaines missions (périscolaire, ménage, entretien…) et celles où il manque du monde.
-3. « Je m'inscris » ou « Me retirer », et c'est tout.
+Vous la trouverez aussi derrière le bouton « Espace parents » du site et sur le QR code de la porte de l'école.
 
-**Qu'est-ce qui change ?** Rien dans l'organisation. La page écrit votre nom dans le **même tableur « Planning des bénévoles »**, exactement comme si vous le faisiez à la main. Les heures, le calendrier et les statuts continuent de se calculer comme avant. Si la page s'arrête un jour, le tableur reste là.
+**Se connecter (une seule fois)**
+1. Tapez votre numéro de mobile, celui que vous avez donné au recensement.
+2. Vous recevez un code à 6 chiffres par SMS : tapez-le, c'est tout.
+3. Vous restez connecté·e tant que vous revenez au moins une fois tous les deux mois.
 
-**Ce n'est pas encore là :** l'inscription des enfants au périscolaire. Ça viendra ensuite.
+Astuce : ajoutez la page à l'écran d'accueil de votre téléphone (menu « Partager » ou ⋮ → « Sur l'écran d'accueil »), elle s'ouvrira comme une appli.
 
-À terme, le lien sera derrière le bouton « Espace parents » du site et sur un QR code collé sur la porte de l'école.
+**🙋 Missions** (périscolaire du soir, ménage, entretien…)
+- Vous voyez les missions à venir, en liste ou en semaine. Par défaut, seules celles où il manque du monde s'affichent : le bouton « Filtres » permet de tout voir.
+- « Je m'inscris » ou « Me retirer », jusqu'à l'heure de début de la mission.
+- Pour une soirée de périscolaire (16 h 15 – 18 h 15), « Je m'inscris » prend les deux heures ; « Seulement 1 h ? » permet d'en choisir une seule.
 
-Vous pouvez tester pendant une semaine ? Dites-moi en fil de discussion ce qui coince ou ce qui manque 🙏
+**🧒 Périscolaire des enfants** (si votre enfant y est rattaché)
+- Une grille par semaine : matin, soir jusqu'à 17 h 15, soir jusqu'à 18 h 15. Touchez une case pour inscrire ou désinscrire.
+- Modifiable jusqu'à **midi le jour même**. Après, prévenez l'équipe du périscolaire.
+- « Recopier cette semaine » reporte la même organisation sur les semaines suivantes.
+- Avec plusieurs enfants, une case les inscrit tous ; une case orange signale qu'un seul est inscrit.
+
+**Qu'est-ce qui change ?**
+- **L'ancien Google Sheets « Planning des bénévoles » n'est plus utilisé** : merci de ne plus y écrire. Tout passe par l'Espace parents.
+- Vos heures de bénévolat continuent d'être comptées comme avant.
+
+**Ça ne marche pas ?**
+- Pas de SMS reçu : vérifiez le numéro tapé, puis attendez une minute. Si votre numéro a changé ou n'est pas reconnu, écrivez à [contact].
+- Pas d'onglet « Missions » : votre inscription comme bénévole n'est pas encore validée, écrivez à [contact].
+- Pas d'onglet « Périscolaire » : votre enfant n'est pas encore rattaché à votre numéro, écrivez à [contact].
+- Un bandeau gris de Google s'affiche en haut de la page : c'est normal, il n'y a rien à faire.
+
+Dites-nous en fil de discussion ce qui coince ou ce qui manque 🙏
+
+---
+
+## 2. Message aux encadrants du périscolaire (salariés et parents encadrants)
+
+> À envoyer en plus du message 1, aux personnes cochées `encadrant_peri`, aux salariés et aux administrateurs.
+
+Bonjour 🌱
+
+Dans l'Espace parents ([lien]), vous avez un onglet **📋 Pointage** pour le périscolaire :
+
+- Les enfants inscrits du créneau sont déjà listés : touchez l'enfant à son arrivée, puis « Parent arrivé » quand on vient le chercher. Un enfant venu sans inscription s'ajoute depuis la liste.
+- Les adultes prévus sont listés aussi ; une alerte reste affichée tant qu'il n'y a pas assez d'adultes le soir.
+- Sans réseau, pas de souci : les saisies attendent sur le téléphone et partent toutes seules au retour du réseau.
+- On peut corriger jusqu'à minuit le jour même ; ensuite, demandez à un administrateur.
+- **Mode essai** : pour vous entraîner sans rien enregistrer pour de vrai.
+
+Pensez à pointer **chaque départ** : c'est ce qui sert à la facturation.
+
+---
+
+## 3. Message court (WhatsApp, SMS, affiche)
+
+Les missions et le périscolaire, c'est désormais ici 👉 [lien] (ou QR code sur la porte de l'école). Connexion avec votre numéro de mobile et un code reçu par SMS. L'ancien tableur n'est plus utilisé. Un souci : [contact].

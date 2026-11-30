@@ -6,7 +6,23 @@ Tout se fait dans l'**éditeur Apps Script du projet de l'école**, connecté av
 
 Le code est envoyé dans le projet par `npm run push` (depuis le compte perso, éditeur du projet). Le déploiement, lui, se fait toujours dans l'éditeur avec le compte de l'école, jamais avec `clasp deploy`.
 
+**Où on en est** : le projet de l'école a été autorisé, `CLE_API_BREVO` est posée, et le classeur de prod a été créé (`creerClasseurProd`) puis migré une première fois. Il reste la répétition avec le pointage, puis le jour J.
+
 ## A. Répétition (quelques jours avant)
+
+**0. Envoyer le dernier code**
+
+Depuis le dépôt, à jour de `main` :
+
+```bash
+cp .clasp.ecole.json .clasp.json
+```
+
+```bash
+npm run push
+```
+
+Dans l'éditeur, recharger la page : les fichiers doivent être à jour (par exemple `Pointage.gs` et `Slack.gs` présents).
 
 **1. Vérifier les propriétés du script**
 
@@ -15,14 +31,18 @@ Dans ⚙️ **Paramètres du projet**, section **Propriétés du script** :
 - `CLASSEUR_ID` : l'ID du **nouveau** classeur de prod.
 - `ANCIEN_CLASSEUR_ID` : le « Planning des bénévoles » actuel.
 - `SHEET_ID` : le classeur pilote, d'où viennent les parents, les enfants et les inscriptions au périscolaire.
-- `CLE_API_BREVO` : doit être présente.
-- `EXPEDITEUR_SMS` : facultative (par défaut « Petons »).
+- `CLE_API_BREVO` : doit être présente. Dans Brevo, vérifier qu'il reste des **crédits SMS** pour le jour J (au moins un SMS par famille, plus une marge).
+- `EXPEDITEUR_SMS` : facultative (par défaut « Petons »), 11 caractères au plus, lettres et chiffres.
 - **`MODE_DEV` ne doit pas exister.** Si elle est là, la supprimer, sinon le code 000000 connecte n'importe qui.
 - `SLACK_WEBHOOK_PERI` : seulement si on veut les messages Slack.
 
 **2. Lancer `migrerDonnees`**
 
 Si Google demande une autorisation, l'accepter. Le journal affiche ensuite le bilan (nombre de missions, de parents…) et le résultat de `verifierClasseur`.
+
+Corriger ce qu'il signale **dans les fichiers d'origine** (l'ancien planning et le classeur pilote), pas dans le nouveau classeur : la migration finale le remplacera. En particulier, un parent actif **sans numéro de téléphone ne pourra pas se connecter**.
+
+Dans le nouveau classeur, ouvrir l'onglet `peri_encadrement` et cliquer sur **Autoriser l'accès** dans la case A2 (à faire une seule fois, avec le compte de l'école).
 
 **3. Lancer `installerPointage`**
 
@@ -33,6 +53,8 @@ Le classeur de prod a été créé avant le pointage, il lui manque donc les ong
 - L'onglet `salaries`, avec les numéros de téléphone au format +33….
 - La ligne `admins` de l'onglet `parametres`.
 - La case `encadrant_peri` de une ou deux personnes dans l'onglet `parents`.
+
+**Noter dans un coin** la ligne `admins` et la liste des encadrants : la migration finale les effacera (voir B.4).
 
 **5. Tester sur `@HEAD`**
 
@@ -62,9 +84,9 @@ Elle bloque `migrerDonnees` pour toujours, ce qui protège les vraies données.
 
 **4. Relancer `installerPointage`**
 
-⚠️ C'est indispensable : `migrerDonnees` **remplace** les onglets `parametres` et `parents`. Les réglages du pointage, la ligne `admins` et les cases `encadrant_peri` ont donc été effacés. L'onglet `salaries`, lui, est conservé.
+⚠️ C'est indispensable : `migrerDonnees` **remplace** les onglets `parametres` et `parents`. La ligne `admins` est donc vide, les cases `encadrant_peri` sont décochées, et les réglages du pointage (tarifs, heures des messages Slack…) sont revenus à leurs valeurs par défaut. L'onglet `salaries`, lui, est conservé. `installerPointage` repose les formules et réinstalle tous les déclencheurs.
 
-Il faut ensuite **remplir à nouveau** la ligne `admins` et les cases `encadrant_peri`.
+Il faut ensuite **remplir à nouveau** la ligne `admins` et les cases `encadrant_peri` (notées en A.4), et reprendre les réglages qu'on avait changés.
 
 **5. Lancer `verifierClasseur`**
 
@@ -95,7 +117,7 @@ La mettre derrière le bouton « Espace parents » du site et dans le QR code de
 
 **10. Partage du classeur**
 
-Il doit appartenir au compte de l'association et être partagé seulement avec des e-mails précis, sans l'option « toute personne disposant du lien ».
+Il doit appartenir au compte de l'association et être partagé seulement avec des e-mails précis (les administrateurs), sans l'option « toute personne disposant du lien ». Les familles n'en ont pas besoin : elles passent par l'appli.
 
 **11. Archiver l'ancien planning**
 
@@ -103,7 +125,9 @@ Le mettre en lecture seule et ajouter un bandeau « ne plus utiliser ».
 
 **12. Prévenir les familles**
 
-Leur envoyer le lien et expliquer la connexion par SMS.
+Les messages sont prêts dans [message-parents.md](message-parents.md) : un pour toutes les familles, un pour les encadrants du périscolaire, un court pour WhatsApp ou une affiche. Y mettre l'URL `/exec` et la personne à contacter.
+
+Les jours suivants, surveiller l'onglet `journal` et les **Exécutions** de l'éditeur (erreurs en rouge), et répondre aux parents qui ne reçoivent pas de SMS : le plus souvent, leur numéro manque ou est faux dans `parents`.
 
 ## C. Après (quand tout tourne)
 
