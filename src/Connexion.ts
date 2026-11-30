@@ -116,7 +116,8 @@ interface Identite {
  * Vérifie le JWT et retrouve la personne liée au numéro (un parent, ou à défaut un salarié), avec ses droits :
  *  - bénévole (missions) : case « benevole_valide » cochée dans l'onglet parents ;
  *  - parent (périscolaire) : son id figure dans la colonne « parents » d'un enfant actif ;
- *  - encadrant (pointage du périscolaire) : case « encadrant_peri » cochée, ou salarié actif (onglet salaries) ;
+ *  - encadrant (pointage du périscolaire) : case « encadrant_peri » cochée, salarié actif (onglet salaries),
+ *    ou bénévole inscrit aujourd'hui à une mission « Périscolaire » (onglet missions) ;
  *  - admin (corrige les pointages des jours passés) : numéro ou e-mail listé dans la ligne « admins » de parametres.
  * Un numéro égale une personne (le nom envoyé par la page est ignoré).
  */
@@ -139,7 +140,7 @@ function identifier_(jeton: string, _nom: string): Identite {
       benevole: parent.benevoleValide,
       parent: enfants.some((e) => e.parents.indexOf(parent.id) !== -1),
       salarie: false,
-      encadrant: parent.encadrant || admin,
+      encadrant: parent.encadrant || admin || benevolePeriLe_(parent.id, aujourdhui_()),
       admin,
     },
   };

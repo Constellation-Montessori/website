@@ -176,8 +176,11 @@ export function donneesEssai() {
     missions: [
       ['date', 'type', 'mission', 'debut', 'fin', 'lieu', 'benevoles_necessaires', 'benevole_1', 'benevole_2', 'benevole_3', 'benevole_4', 'remarques'],
       // Quelques missions inventées, pour voir la liste et la vue semaine des missions.
-      ['jeu. 03/12/2026', 'Périscolaire', 'Permanence du soir', '16:15', '17:15', 'École', 2, 'Lise MAROT', '', '', '', ''],
-      ['jeu. 03/12/2026', 'Périscolaire', 'Permanence du soir', '17:15', '18:15', 'École', 2, 'Lise MAROT', 'Thomas PETIT', '', '', ''],
+      // Bénévoles du périscolaire : inscrits aux missions « Périscolaire » (peri_encadrement ne liste que les salariés).
+      ['jeu. 03/12/2026', 'Périscolaire', 'Permanence du soir', '16:15', '17:15', 'École', 1, 'Lise MAROT', '', '', '', ''],
+      ['jeu. 03/12/2026', 'Périscolaire', 'Permanence du soir', '17:15', '18:15', 'École', 1, 'Lise MAROT', '', '', '', ''],
+      ['ven. 04/12/2026', 'Périscolaire', 'Permanence du soir', '16:15', '17:15', 'École', 1, 'Thomas PETIT', '', '', '', ''],
+      ['ven. 04/12/2026', 'Périscolaire', 'Permanence du soir', '17:15', '18:15', 'École', 1, '', '', '', '', ''],
       ['ven. 04/12/2026', 'Ménage', 'Ménage de la classe', '18:30', '20:00', 'École', 2, '', '', '', '', ''],
       ['mar. 08/12/2026', 'Entretien', 'Jardin', '09:00', '11:00', 'Jardin', 3, 'Claire BUREAU', '', '', '', ''],
     ],
@@ -202,8 +205,8 @@ export function donneesEssai() {
     peri_encadrement: [
       ['jour', 'creneau', 'horaires', 'adultes_necessaires', 'adulte_1', 'adulte_2', 'adulte_3', 'duree_h'],
       ['Jeudi', 'Matin', '8h15-8h45', 1, 'Pauline', '', '', 0.5],
-      ['Jeudi', 'Soir', '16h15-18h15', 2, 'Antoine', 'Lise MAROT', 'Bob INCONNU', 2],
-      ['Vendredi', 'Soir', '16h15-18h15', 2, 'Antoine', 'Thomas PETIT (16h15-17h15)', '', 2],
+      ['Jeudi', 'Soir', '16h15-18h15', 2, 'Antoine', 'Bob INCONNU', '', 2],
+      ['Vendredi', 'Soir', '16h15-18h15', 2, 'Antoine', '', '', 2],
     ],
     parametres: [
       ['parametre', 'valeur', 'remarque'],

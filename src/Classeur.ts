@@ -28,12 +28,11 @@ const ONGLETS = {
   parametres: 'parametres',
   salaries: 'salaries',
   pointages: 'peri_pointages',
-  essais: 'peri_pointages_essai',
   synthese: 'peri_synthese',
 } as const;
 
 /** Onglets du pointage : tant que installerPointage n'a pas été lancé, ils manquent, et c'est normal (lus vides). */
-const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.essais, ONGLETS.synthese];
+const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.synthese];
 
 /** Colonnes de chaque onglet, dans l'ordre de création. L'appli s'arrête si l'une manque. */
 const COLONNES: Record<string, string[]> = {
@@ -52,7 +51,6 @@ const COLONNES: Record<string, string[]> = {
   parametres: ['parametre', 'valeur', 'remarque'],
   salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif'],
   peri_pointages: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
-  peri_pointages_essai: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
   peri_synthese: ['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
     'montant_eur', 'hors_inscription', 'anomalies', 'heures'],
 };
@@ -197,9 +195,10 @@ function cleCache_(cle: string): string {
 }
 
 function viderCacheClasseur_(): void {
-  // Inscriptions du jour et du lendemain gardées pour le pointage (voir presencesDuJour_) : une correction
-  // faite à la main dans peri_inscriptions doit se voir tout de suite.
-  const jours = [aujourdhui_(), ajouterJours_(aujourdhui_(), 1)].map((d) => cleCache_(clePresencesDuJour_(d)));
+  // Inscriptions et bénévoles du périscolaire du jour et du lendemain, gardés pour le pointage (presencesDuJour_,
+  // missionsPeriDuJour_) : une correction faite à la main dans le classeur doit se voir tout de suite.
+  const jours = [aujourdhui_(), ajouterJours_(aujourdhui_(), 1)]
+    .flatMap((d) => [cleCache_(clePresencesDuJour_(d)), cleCache_(cleMissionsPeri_(d))]);
   CacheService.getScriptCache().removeAll(ONGLETS_EN_CACHE.map((o) => cleCache_(`onglet|${o}`)).concat(jours));
 }
 

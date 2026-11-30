@@ -70,7 +70,7 @@ function chargerTout(jeton: string, nom: string): {
     missions: moi.benevole ? missionsAVenir_() : [],
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
     // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
-    pointage: moi.encadrant ? vuePointage_(moi, '', '', false) : null,
+    pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,
   };
 }
 
@@ -183,6 +183,8 @@ function modifierMissions_(
       date_mission: mission.date, debut: mission.debut, mission: mission.intitule, ligne,
     })));
     SpreadsheetApp.flush();
+    // Les bénévoles du périscolaire de ces jours ont changé : le pointage doit le voir tout de suite.
+    viderMissionsPeri_(ecritures.map(({ mission }) => mission.date));
 
     return lignes.map((ligne) => versMission_(lire(ligne), ligne, colonnes)!);
   });

@@ -66,7 +66,7 @@ Dans **Déployer → Tester les déploiements**, ouvrir l'URL `/dev` sur un tél
 - le pointage, avec un compte encadrant ;
 - `essayerSlack`, si le webhook est posé.
 
-Les données saisies pendant ces tests seront écrasées par la migration finale, ce n'est pas un problème.
+Les données saisies pendant ces tests seront écrasées par la migration finale, **sauf les pointages** : `migrerDonnees` ne touche pas `peri_pointages`. Le jour J, avant la mise en ligne, vider ses lignes (en gardant les en-têtes), puis cocher `recalculer_synthese_peri`, sinon ces essais seraient facturés.
 
 ## B. Jour J
 

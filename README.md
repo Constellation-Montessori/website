@@ -25,7 +25,6 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑ | Les administrateurs : les salariés du périscolaire, qui se connectent par SMS comme les parents |
 | `peri_pointages` | `horodatage` · `date` · `creneau` · `type` · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par` | **L'appli uniquement** : une ligne par saisie, la plus récente gagne |
 | `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures` | **Calculé** chaque nuit (facturation par enfant, heures par salarié et par bénévole) |
-| `peri_pointages_essai` | comme `peri_pointages` | Créé et masqué par le mode essai de l'écran de pointage : jamais facturé, on peut le supprimer |
 
 ### L'onglet `parents`
 
@@ -47,19 +46,18 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 |---|---|
 | `benevole_valide` coché | 🙋 Missions |
 | Son id figure dans la colonne `parents` d'un enfant actif | 🧒 Périscolaire |
-| `encadrant_peri` coché (parents), ou salarié actif (`salaries`), ou numéro/e-mail dans la ligne `admins` de `parametres` | 📋 Pointage |
+| `encadrant_peri` coché (parents), salarié actif (`salaries`), numéro/e-mail dans la ligne `admins` de `parametres`, ou inscrit ce jour-là à une mission « Périscolaire » | 📋 Pointage |
 
 ## Le pointage du périscolaire
 
 L'onglet **📋 Pointage** sert à l'adulte qui encadre, sur son téléphone :
 - les enfants inscrits du créneau (matin ou soir) sont déjà listés : on touche l'enfant à son arrivée, puis « Parent arrivé » à son départ ; un enfant venu sans inscription s'ajoute depuis la liste ;
-- les adultes prévus viennent de `peri_encadrement` ; le matin, les salariés actifs sont présents d'office (leurs heures du matin ne sont pas comptées) ; une alerte reste affichée tant qu'il y a moins de `adultes_min_soir` adultes le soir ;
+- les adultes prévus : les salariés de `peri_encadrement`, et les bénévoles inscrits aux missions « Périscolaire » du jour (cases `benevole_N` de `missions`) ; le matin, les salariés actifs sont présents d'office (leurs heures du matin ne sont pas comptées) ; une alerte reste affichée tant qu'il y a moins de `adultes_min_soir` adultes le soir ;
 - sans réseau, les saisies attendent sur le téléphone et partent toutes seules au retour du réseau ;
 - le matin est pointé par les salariés, le soir par tout encadrant ; on corrige jusqu'à minuit, ensuite seuls les administrateurs (ligne `admins`) corrigent les jours passés ;
 - **Semaine** (salariés et administrateurs) : les effectifs attendus de la semaine, avec les manques d'adultes ;
-- **Mode essai** : pour se former un dimanche, rien n'est facturé ni compté.
 
-Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_synthese_peri`) : `tarif_matin` le matin ; le soir, `tarif_soir_court` si le parent arrive au plus tard à `heure_bascule_soir`, `tarif_soir_long` après ; un départ non pointé est signalé et non facturé. Les heures pointées des bénévoles remplissent `heures_periscolaire` de l'onglet `heures`. Aucun montant n'est affiché dans l'appli.
+Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_synthese_peri`) : `tarif_matin` le matin ; le soir, `tarif_soir_court` si le parent arrive au plus tard à `heure_bascule_soir`, `tarif_soir_long` après ; un départ non pointé est signalé et non facturé. Les heures des bénévoles viennent des missions (pas du pointage, pour ne pas les compter deux fois). Aucun montant n'est affiché dans l'appli.
 
 **Messages Slack** (facultatif) : résumé du jour, liste définitive du soir à midi, rappel aux encadrants, bilan du pointage à 19 h, aperçu de la semaine suivante le vendredi. Mettre l'adresse d'un webhook entrant Slack dans la propriété du script `SLACK_WEBHOOK_PERI`, régler les heures dans `parametres` (lignes `slack_…`, case vide = message coupé), puis lancer `essayerSlack`.
 
@@ -67,7 +65,7 @@ Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_
 
 Une ligne par parent actif, calculée automatiquement, comme dans l'ancien « Planning des bénévoles » :
 - `heures_missions` : durée des missions de l'année scolaire (depuis le 1er septembre, passées et à venir) où figure le nom. Un nom annoté (« Camille EXEMPLE (16h15-17h15) ») compte pour la durée complète ;
-- `heures_periscolaire` : durée hebdomadaire des créneaux d'encadrement (`peri_encadrement`) où figure le nom × `semaines_periscolaire` ;
+- `heures_periscolaire` : dont missions « Périscolaire », déjà comptées dans `heures_missions` (pour information) ; `total_benevole` = `heures_missions` ;
 - `total_benevole`, `total_famille` (somme des parents de la même `famille`), `engagement_famille` (paramètre), `reste_a_faire_famille` (0 au minimum).
 
 `peri_encadrement` est importé avec `IMPORTRANGE` : la première fois, ouvrez l'onglet et cliquez sur **Autoriser l'accès** dans la case A2. Le compte de l'école doit pouvoir lire le classeur de recensement périscolaire.

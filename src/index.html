@@ -359,18 +359,6 @@
     .pt-etat.ok { color: #2f5a3a; font-weight: 700; }
     .pt-etat.attente { color: #6b3d0f; font-weight: 700; background: #fdf1e4; }
     .pt-etat .roue { width: 16px; height: 16px; border-width: 2px; }
-    /* Mode essai : bandeau rayé orange, bien visible. */
-    .pt-essai { margin: 12px 0 4px; padding: 12px; border-radius: 12px; border: 2px dashed var(--orange);
-                background: repeating-linear-gradient(-45deg, #fdf1e4 0 10px, #fbe6cf 10px 20px); color: #6b3d0f; }
-    .pt-essai strong { display: block; font-size: 1rem; }
-    .pt-essai p { margin: 4px 0 10px; font-size: .85rem; line-height: 1.35; }
-    .pt-essai-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .pt-essai-ligne label { margin: 0; font-size: .9rem; }
-    .pt-essai-ligne input { padding: 6px 8px; border-radius: 8px; border: 1px solid #e2b98b; background: #fff; color: var(--encre); font-family: inherit; }
-    .pt-essai-ligne .action { min-height: 40px; padding: 6px 12px; font-size: .9rem; }
-    .pt-essai-ligne .pousse { margin-left: auto; }
-    .pt-entrer-essai { display: block; margin: 18px auto 0; padding: 8px 4px; border: none; background: none; color: var(--gris);
-                       font-family: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
     /* Fenêtre de correction des heures */
     .pt-reglage { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px; margin: 4px 0 12px; }
     .pt-reglage .libelle { font-weight: 700; }
@@ -497,16 +485,6 @@
         <button type="button" id="pt-soir" aria-pressed="false">🌙 Soir<small></small></button>
       </div>
     </div>
-    <div class="pt-essai" id="pt-essai" hidden>
-      <strong>🧪 Mode essai</strong>
-      <p>Vraies listes, mais rien n’est enregistré pour de vrai : ni facturé, ni compté en heures. Choisissez un jour avec ‹ ›.</p>
-      <div class="pt-essai-ligne">
-        <label for="pt-essai-heure">Heure simulée</label>
-        <input type="time" id="pt-essai-heure" step="300">
-        <button class="action secondaire pousse" id="pt-essai-recommencer" type="button">Recommencer</button>
-        <button class="action" id="pt-essai-quitter" type="button">Quitter</button>
-      </div>
-    </div>
     <p class="pt-info" id="pt-info" hidden></p>
     <div class="pt-alerte" id="pt-alerte" role="alert" hidden></div>
     <div id="pt-corps">
@@ -519,7 +497,6 @@
       <button class="action secondaire pt-ajout" id="pt-ajout-enfant" type="button">+ Enfant non inscrit</button>
       <p class="aide" id="pt-aide-appui">Appui long sur une ligne (ou ✎) pour corriger les heures.</p>
     </div>
-    <button class="pt-entrer-essai" id="pt-essai-entrer" type="button">🧪 Essayer l’écran sans rien enregistrer (mode essai)</button>
     </div>
     <div class="pt-etat" id="pt-etat" role="status" aria-live="polite"></div>
   </div>
@@ -972,7 +949,7 @@
   }
 
   // ----- Activité avec le serveur -----
-  const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire', 'effacerEssaisPointage'];
+  const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire'];
   const TEXTES_ACTIVITE = { demanderCodeConnexion: 'Envoi du code…', validerCodeConnexion: 'Connexion…' };
   const enCours = [];          // un élément par appel en cours : 'ecriture', 'lecture' ou un texte
   let activiteDelai = null, activiteFin = null;
@@ -1575,7 +1552,7 @@
   function sauverInstantane() {
     if (!nom()) return;
     // Le pointage n'est gardé que s'il s'agit du créneau en cours (pas d'un jour passé consulté par un administrateur).
-    const pt = pointage && !ptChoix && !ptEssai ? pointage : null;
+    const pt = pointage && !ptChoix ? pointage : null;
     try { localStorage.setItem(CLE_INSTANTANE, JSON.stringify({ personne, missions, peri, pointage: pt })); } catch (e) {}
   }
   function lireInstantane() {
@@ -1659,11 +1636,10 @@
   let ptRelance = null;
   let ptFinOk = null;
   let ptFile = lireFilePointage();
-  let ptEssai = false;          // mode essai : saisies dans un onglet à part, jamais facturées
-  let ptDecalage = 0;           // mode essai : minutes ajoutées à l'heure réelle (heure simulée)
 
   function lireFilePointage() {
-    try { const f = JSON.parse(localStorage.getItem(CLE_FILE_POINTAGE) || '[]'); return Array.isArray(f) ? f : []; }
+    // Les saisies d'un ancien mode essai (supprimé) restées sur l'appareil sont oubliées : jamais envoyées pour de vrai.
+    try { const f = JSON.parse(localStorage.getItem(CLE_FILE_POINTAGE) || '[]'); return Array.isArray(f) ? f.filter((s) => !s.essai) : []; }
     catch (e) { return []; }
   }
   function sauverFilePointage() {
@@ -1674,10 +1650,7 @@
 
   /** Heure de Paris, « 16:21 ». */
   function heureParis() {
-    const h = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
-    if (!ptEssai || !ptDecalage) return h;
-    const m = Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)) + ptDecalage;
-    return versHeure(((m % 1440) + 1440) % 1440);
+    return new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
   }
   const versMinutes = (h) => (h ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)) : 0);
   const versHeure = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -1687,7 +1660,7 @@
   function appliquerFileSurVue(v) {
     if (!v) return v;
     for (const s of fileDeMoi()) {
-      if (s.date !== v.date || s.creneau !== v.creneau || !!s.essai !== !!v.essai) continue;
+      if (s.date !== v.date || s.creneau !== v.creneau) continue;
       const liste = s.type === 'enfant' ? v.enfants : v.adultes;
       let pers = liste.find((x) => x.id === s.personne_id);
       if (!pers) {
@@ -1711,9 +1684,9 @@
     $('pt-date').textContent = 'Chargement…';
     $('pt-corps').classList.add('en-charge-estompe');
     try {
-      const v = await appeler('getPointage', nom(), date || '', creneau || '', ptEssai);
+      const v = await appeler('getPointage', nom(), date || '', creneau || '');
       appliquerPointage(v);
-      if (!ptChoix && !ptEssai && v) sauverInstantane();
+      if (!ptChoix && v) sauverInstantane();
     } catch (e) {
       afficherMessage(e.message, true);
       rendrePointage();
@@ -1727,9 +1700,7 @@
     if (!pointage) return;
     const auj = pointage.aujourdhui;
     // Retour au jour et au créneau en cours : on suit de nouveau l'heure.
-    ptChoix = !ptEssai && date === auj && creneau === creneauEnCours() ? null : { date, creneau };
-    // Essai : changer de créneau règle l'heure simulée juste après son début.
-    if (ptEssai && creneau !== pointage.creneau && pointage.moments[creneau]) reglerHeureEssai(versMinutes(pointage.moments[creneau].debut) + 5);
+    ptChoix = date === auj && creneau === creneauEnCours() ? null : { date, creneau };
     await chargerPointage(date, creneau);
   }
   function creneauEnCours() {
@@ -1748,8 +1719,8 @@
     if (p.statut !== 'present') { p.arrivee = p.arrivee || ''; }
     pers.pointage = p;
     const s = {
-      uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), essai: !!v.essai,
-      cle: (v.essai ? 'essai|' : '') + [v.date, v.creneau, type, id].join('|'), auteur: nom(), saisi_le: Date.now(),
+      uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      cle: [v.date, v.creneau, type, id].join('|'), auteur: nom(), saisi_le: Date.now(),
       date: v.date, creneau: v.creneau, type, personne_id: id, arrivee: p.arrivee || '', depart: p.depart || '', statut: p.statut,
     };
     // Une saisie pas encore partie pour la même personne est remplacée (seul le dernier état compte).
@@ -1765,9 +1736,7 @@
   async function envoyerFilePointage() {
     clearTimeout(ptRelance);
     if (ptEnvoi || !jeton || !nom()) return;
-    // Un envoi = un seul mode (essai ou vrai), dans l'ordre de la file.
-    const file = fileDeMoi();
-    const lot = file.filter((s) => !!s.essai === !!(file[0] && file[0].essai)).slice(0, 50);
+    const lot = fileDeMoi().slice(0, 50);
     if (!lot.length) { afficherEtatPointage(); return; }
     ptEnvoi = true;
     lot.forEach((s) => { s.enVol = true; });
@@ -1775,8 +1744,8 @@
     let ok = false;
     try {
       const res = await appeler('enregistrerPointages', nom(),
-        lot.map(({ saisi_le, date, creneau, type, personne_id, arrivee, depart, statut, cle, essai }) =>
-          ({ saisi_le, date, creneau, type, personne_id, arrivee, depart, statut, cle, essai: !!essai })));
+        lot.map(({ saisi_le, date, creneau, type, personne_id, arrivee, depart, statut, cle }) =>
+          ({ saisi_le, date, creneau, type, personne_id, arrivee, depart, statut, cle })));
       const partis = new Set(lot.map((s) => s.uid));
       ptFile = ptFile.filter((s) => !partis.has(s.uid));
       sauverFilePointage();
@@ -1786,7 +1755,6 @@
         afficherMessage((res.refusees.length > 1 ? res.refusees.length + ' saisies refusées : ' : 'Saisie refusée : ') +
           res.refusees[0].raison, true);
         if (pointage) chargerPointage(pointage.date, pointage.creneau);
-        else if (ptEssai) chargerPointage();
       }
     } catch (e) {
       lot.forEach((s) => { delete s.enVol; });
@@ -1832,14 +1800,11 @@
     const v = pointage;
     if (!v) { $('pt-date').textContent = 'Chargement…'; afficherEtatPointage(); return; }
     const d = new Date(v.date + 'T12:00:00');
-    $('pt-date').textContent = (v.date === v.aujourdhui && !v.essai ? 'Aujourd’hui, ' : '') +
+    $('pt-date').textContent = (v.date === v.aujourdhui ? 'Aujourd’hui, ' : '') +
       d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-    // Les jours passés : seulement pour les administrateurs. En essai : tous les jours, pour tout le monde.
-    $('pt-precedent').hidden = $('pt-suivant').hidden = !v.admin && !v.essai;
-    $('pt-suivant').disabled = !v.essai && v.date >= v.aujourdhui;
-    $('pt-essai').hidden = !v.essai;
-    $('pt-essai-entrer').hidden = !!v.essai;
-    if (v.essai && document.activeElement !== $('pt-essai-heure')) $('pt-essai-heure').value = heureParis();
+    // Les jours passés : seulement pour les administrateurs.
+    $('pt-precedent').hidden = $('pt-suivant').hidden = !v.admin;
+    $('pt-suivant').disabled = v.date >= v.aujourdhui;
     for (const c of ['matin', 'soir']) {
       const b = $('pt-' + c);
       const m = v.moments[c];
@@ -1848,7 +1813,7 @@
       if (m) b.querySelector('small').textContent = heureCourte(m.debut) + ' – ' + heureCourte(m.fin);
     }
     const info = !v.ouvert ? (v.fermeture ? 'École fermée : ' + v.fermeture + '.'
-        : v.date === v.aujourdhui && !v.essai ? 'Pas de périscolaire ' + (v.creneau === 'matin' ? 'ce matin' : 'ce soir') + '. Pour essayer l’écran, utilisez le mode essai ci-dessous.'
+        : v.date === v.aujourdhui ? 'Pas de périscolaire ' + (v.creneau === 'matin' ? 'ce matin' : 'ce soir') + '.'
         : 'Pas de périscolaire ce ' + (v.creneau === 'matin' ? 'matin' : 'soir') + '-là.')
       : v.refus ? v.refus + (v.creneau === 'matin' && !v.salarie ? ' Vous pouvez consulter la liste.' : '') : '';
     $('pt-info').hidden = !info;
@@ -1888,7 +1853,7 @@
       ul.appendChild(li);
       return;
     }
-    const enAttente = new Set(fileDeMoi().filter((s) => s.date === v.date && s.creneau === v.creneau && s.type === type && !!s.essai === !!v.essai)
+    const enAttente = new Set(fileDeMoi().filter((s) => s.date === v.date && s.creneau === v.creneau && s.type === type)
       .map((s) => s.personne_id));
     for (const pers of personnes) {
       if (pers.doffice) { ul.appendChild(ligneDOffice(pers)); continue; }
@@ -2149,57 +2114,6 @@
     (type === 'enfant' ? v.enfants : v.adultes).push(pers);
     saisir(type, x.id, arriveeParDefaut(type, v, v.moments[v.creneau]));
   }
-  // ----- Mode essai -----
-  /** Règle l'heure simulée (minutes depuis minuit) ; elle avance ensuite avec l'horloge. */
-  function reglerHeureEssai(minutes) {
-    const h = new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
-    ptDecalage = minutes - versMinutes(h);
-    $('pt-essai-heure').value = versHeure(((minutes % 1440) + 1440) % 1440);
-  }
-  async function entrerEssai() {
-    await attendreFileVide();
-    ptEssai = true;
-    ptChoix = { date: '', creneau: 'soir' };
-    reglerHeureEssai(16 * 60 + 20);
-    afficherMessage('');
-    await chargerPointage('', 'soir');
-    if (pointage && pointage.moments.soir) reglerHeureEssai(versMinutes(pointage.moments.soir.debut) + 5);
-    if (pointage) ptChoix = { date: pointage.date, creneau: pointage.creneau };
-    rendrePointage();
-    window.scrollTo(0, 0);
-  }
-  async function quitterEssai() {
-    await attendreFileVide();
-    ptEssai = false;
-    ptDecalage = 0;
-    ptChoix = null;
-    afficherMessage('');
-    await chargerPointage();
-    window.scrollTo(0, 0);
-  }
-  async function recommencerEssai() {
-    const b = $('pt-essai-recommencer');
-    boutonEnAttente(b, 'Effacement…');
-    try {
-      await attendreFileVide();
-      const n = await appeler('effacerEssaisPointage', nom());
-      afficherMessage(n ? 'Vos essais sont effacés (' + n + ' saisie' + (n > 1 ? 's' : '') + ').' : 'Aucun essai à effacer.');
-      await chargerPointage(pointage.date, pointage.creneau);
-    } catch (e) { afficherMessage(e.message, true); }
-    boutonPret(b, 'Recommencer');
-  }
-  /** Attend que les saisies en cours d'envoi soient parties (au plus 10 secondes). */
-  async function attendreFileVide() {
-    envoyerFilePointage();
-    for (let i = 0; i < 40 && (ptEnvoi || fileDeMoi().length) && navigator.onLine; i++) await new Promise((ok) => setTimeout(ok, 250));
-  }
-  $('pt-essai-entrer').onclick = entrerEssai;
-  $('pt-essai-quitter').onclick = quitterEssai;
-  $('pt-essai-recommencer').onclick = recommencerEssai;
-  $('pt-essai-heure').onchange = () => {
-    const v = $('pt-essai-heure').value;
-    if (/^\d{2}:\d{2}$/.test(v)) { reglerHeureEssai(versMinutes(v)); rendrePointage(); }
-  };
   $('pt-ajout-enfant').onclick = () => ouvrirAjout('enfant');
   $('pt-ajout-adulte').onclick = () => ouvrirAjout('adulte');
   $('pt-ajout-fermer').onclick = fermerAjout;
@@ -2211,7 +2125,7 @@
   let psLundi = '';
   function afficherBasculePointage() {
     const v = pointage;
-    const permis = !!v && (v.salarie || v.admin) && !v.essai;
+    const permis = !!v && (v.salarie || v.admin);
     $('pt-vues').hidden = !permis;
     if (!permis) psVue = false;
     $('pt-vue-jour').setAttribute('aria-pressed', !psVue);
@@ -2309,7 +2223,7 @@
   $('ps-suivante').onclick = () => psLundi && chargerSemainePeri(ajouterJoursClient(psLundi, 7));
 
   $('pt-precedent').onclick = () => pointage && choisirPointage(ajouterJoursClient(pointage.date, -1), pointage.creneau);
-  $('pt-suivant').onclick = () => pointage && (pointage.essai || pointage.date < pointage.aujourdhui) && choisirPointage(ajouterJoursClient(pointage.date, 1), pointage.creneau);
+  $('pt-suivant').onclick = () => pointage && pointage.date < pointage.aujourdhui && choisirPointage(ajouterJoursClient(pointage.date, 1), pointage.creneau);
   window.addEventListener('online', () => { ptEchecs = 0; envoyerFilePointage(); });
   window.addEventListener('offline', () => afficherEtatPointage());
   // L'indicateur et les heures bougent avec le temps (fin du créneau, alerte adultes) : petit rafraîchissement.

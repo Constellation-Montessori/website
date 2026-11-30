@@ -207,12 +207,19 @@ essai('installerPointage sur un classeur sans les nouveaux onglets : les crée, 
   const pm = ss.getSheetByName('parametres');
   pm.lignes = pm.lignes.slice(0, 4);
   t.b.cache.clear();
-  // Sans la colonne ni l'onglet salaries, l'appli marche encore (personne n'est encadrant).
-  assert.equal(t.tout('lise').pointage, null);
+  // Sans la colonne ni l'onglet salaries, l'appli marche encore (Thomas n'est plus encadrant ;
+  // Lise, inscrite à une mission Périscolaire aujourd'hui, l'est encore).
+  assert.equal(t.tout('thomas').pointage, null);
   t.b.appeler('installerPointage', []);
   assert.ok(ss.getSheetByName('salaries') && ss.getSheetByName('peri_pointages') && ss.getSheetByName('peri_synthese'));
   assert.equal(par.lignes[0][par.lignes[0].length - 1], 'encadrant_peri');
   assert.ok(pm.objets().some((l) => l.parametre === 'admins'));
+  // Heures : le périscolaire vient des missions (déjà dans heures_missions), sans double comptage.
+  const heures = ss.getSheetByName('heures').lignes;
+  const formule = (c) => heures[1][heures[0].indexOf(c)];
+  assert.match(formule('heures_periscolaire'), /riscolaire/);
+  assert.doesNotMatch(formule('heures_periscolaire'), /peri_synthese/);
+  assert.equal(formule('total_benevole'), '=MAP(C2:C,LAMBDA(c,IF(c="","",c)))');
   const avant = pm.lignes.length;
   t.b.appeler('installerPointage', []); // relançable
   assert.equal(pm.lignes.length, avant);
@@ -232,41 +239,6 @@ essai('planning au format « Prénom I. » : rapproché par prénom + initiale, 
   assert.equal(qui('Lise M. (17h15-18h15)'), 'P001');
   assert.equal(qui('Thomas P.'), 'P003');
   assert.equal(qui('Céline G.'), null);
-});
-essai('mode essai un dimanche : prochain jour de péri, vraies listes, saisies à part, jamais facturées, effaçables', () => {
-  const t = nouveau('16:20');
-  reglerHorloge('2026-11-29T12:00'); // dimanche
-  const j = (e) => t.b.jeton(e);
-  const v = t.b.appeler('getPointage', [j('lise'), '', '', 'soir', true]);
-  assert.equal(v.essai, true);
-  assert.equal(v.date, '2026-11-30'); // lundi
-  assert.equal(v.aujourdhui, '2026-11-30');
-  assert.equal(v.modifiable, true);
-  const v2 = t.b.appeler('getPointage', [j('lise'), '', JOUR_ESSAI, 'soir', true]); // jour à venir : permis en essai
-  assert.deepEqual(v2.enfants.map((e) => e.id), ['E05', 'E01', 'E02', 'E03']);
-  // Sans le mode essai, ce jour à venir est refusé.
-  assert.equal(t.b.appeler('getPointage', [j('lise'), '', JOUR_ESSAI, 'soir']).date, '2026-11-29');
-  const r = t.saisir('lise', '', [s({ essai: true, creneau: 'soir', type: 'enfant', personne_id: 'E01', arrivee: '16:15', depart: '17:40' })]);
-  assert.equal(r.enregistrees, 1);
-  assert.equal(t.pointages().length, 0); // rien dans les vrais pointages
-  const ess = t.b.ss.getSheetByName('peri_pointages_essai');
-  assert.ok(ess && ess.masque);
-  assert.equal(ess.objets().length, 1);
-  // Antoine ne voit pas les essais de Lise.
-  assert.equal(t.b.appeler('getPointage', [j('antoine'), '', JOUR_ESSAI, 'soir', true]).enfants.find((e) => e.id === 'E01').pointage, null);
-  assert.equal(t.b.appeler('getPointage', [j('lise'), '', JOUR_ESSAI, 'soir', true]).enfants.find((e) => e.id === 'E01').pointage.depart, '17:40');
-  assert.equal(t.synthese().length, 0); // jamais facturé
-  // Le matin reste aux salariés, même en essai.
-  assert.match(t.saisir('lise', '', [s({ essai: true, creneau: 'matin', type: 'enfant', personne_id: 'E01', arrivee: '08:20', depart: '08:45' })]).refusees[0].raison, /salariés/);
-  // Un envoi qui mélange essai et vrai : la saisie d'essai est refusée, la vraie est jugée normalement
-  // (ici refusée aussi : jeudi est à venir). Rien n'est écrit dans les vrais pointages.
-  const mix = t.saisir('lise', '', [s({ essai: true, creneau: 'soir', type: 'enfant', personne_id: 'E02', arrivee: '16:15' }),
-    s({ creneau: 'soir', type: 'enfant', personne_id: 'E02', arrivee: '16:15' })]);
-  assert.deepEqual([mix.enregistrees, mix.refusees.length, t.pointages().length], [0, 2, 0]);
-  assert.match(mix.refusees[0].raison, /mélangeant/);
-  t.saisir('antoine', '', [s({ essai: true, creneau: 'soir', type: 'enfant', personne_id: 'E03', arrivee: '16:15' })]);
-  assert.equal(t.b.appeler('effacerEssaisPointage', [j('lise'), '']), 1);
-  assert.deepEqual(ess.objets().map((l) => l.personne_id), ['E03']); // ceux d'Antoine restent
 });
 essai('enfants.parents : ids ou noms dans n’importe quel ordre ; nom inconnu signalé', () => {
   const t = nouveau();
@@ -329,12 +301,16 @@ essai('semaine : effectifs attendus pour salariés et admins, refusée aux bén�
   assert.deepEqual(matin.equipes[0].adultes.map((a) => [a.nom, a.doffice]), [['Antoine LEROY', true], ['Pauline ROUX', true]]);
   assert.deepEqual(soir.creneaux.map((c) => [c.code, c.enfants]), [['soir1', 2], ['soir2', 2]]);
   assert.deepEqual([...soir.enfants.find((e) => e.id === 'E02').codes], ['soir2']);
-  assert.deepEqual(soir.equipes[0].adultes.map((a) => a.nom), ['Antoine LEROY', 'Lise MAROT']);
+  // Le soir : une équipe par créneau. Antoine (planning, salarié) + Lise (mission Périscolaire, bénévole).
+  assert.deepEqual(soir.equipes.map((q) => [q.debut, q.fin, q.adultes.map((a) => a.nom), q.besoin, q.nbEnfants]),
+    [['16:15', '17:15', ['Antoine LEROY', 'Lise MAROT'], 2, 2], ['17:15', '18:15', ['Antoine LEROY', 'Lise MAROT'], 2, 2]]);
   assert.deepEqual([...soir.equipes[0].inconnus], ['Bob INCONNU']);
-  assert.deepEqual([soir.equipes[0].debut, soir.equipes[0].fin, soir.equipes[0].besoin, soir.equipes[0].nbEnfants], ['16:15', '18:15', 2, 4]);
-  // Sans ligne de planning (lundi soir) : équipe vide, besoin = adultes_min_soir.
+  // Vendredi : Thomas ne s'est inscrit que de 16h15 à 17h15.
+  const vendredi = v.jours.find((j) => j.date === '2026-12-04').moments.find((m) => m.moment === 'soir');
+  assert.deepEqual(vendredi.equipes.map((q) => q.adultes.map((a) => a.nom)), [['Antoine LEROY', 'Thomas PETIT'], ['Antoine LEROY']]);
+  // Sans planning ni mission (lundi soir) : équipes vides, besoin = adultes_min_soir.
   const lundi = v.jours[0].moments.find((m) => m.moment === 'soir');
-  assert.deepEqual([lundi.equipes[0].adultes.length, lundi.equipes[0].besoin], [0, 2]);
+  assert.deepEqual(lundi.equipes.map((q) => [q.adultes.length, q.besoin]), [[0, 2], [0, 2]]);
   // Un admin aussi, et n'importe quelle semaine.
   assert.equal(sem('claire', '2026-12-09').lundi, '2026-12-07');
 });
@@ -408,7 +384,7 @@ essai('Slack : résumé, liste de midi avec changements, rappel, oublis, semaine
   assert.match(semaine.blocks[2].text.text, /^\*👧 ENFANTS INSCRITS\*\n```\n/);
   assert.match(semaine.blocks[2].text.text, /\nlun\. 7 +0 +1   ⚠\n/);
   assert.equal(semaine.blocks[2].text.text.split('\n').length, 8); // titre + ``` + en-tête + 4 jours + ```
-  assert.match(semaine.blocks[4].text.text, /👤 ENCADREMENT\*\n⚠️ \*Lun\. 7 déc\., soir\* : personne au planning, il en faut 2/);
+  assert.match(semaine.blocks[4].text.text, /👤 ENCADREMENT\*\n⚠️ \*Lun\. 7 déc\., soir 16h15–17h15\* : personne au planning, il en faut 2/);
 
   // Une case vide dans parametres coupe le message.
   const n = b.slack.length;
@@ -453,6 +429,49 @@ essai('installerPointage ajoute la colonne telephone à un ancien onglet salarie
   assert.match(bilan, /colonne\(s\) ajoutée\(s\) à salaries : telephone/);
   assert.deepEqual(sal.lignes[0], ['id', 'prenom', 'nom', 'email', 'actif', 'telephone']);
   assert.match(b.appeler('verifierClasseur', []), /S001 \(Antoine LEROY\) est actif mais n’a pas de numéro/);
+});
+essai('bénévoles du périscolaire : lus dans les missions « Périscolaire », peuvent pointer le jour de leur mission', () => {
+  const t = nouveau('16:20');
+  const b = t.b;
+  // Lise (encadrant_peri) est inscrite à la mission du soir : elle est prévue, sans être dans peri_encadrement.
+  const vl = t.vue('antoine', '');
+  assert.deepEqual(vl.adultes.map((a) => [a.id, a.prevu]), [['S001', true], ['P001', true]]);
+  // Marc n'a ni encadrant_peri ni benevole_valide : pas de pointage…
+  assert.equal(t.tout('marc').pointage, null);
+  // …jusqu'à ce qu'il soit inscrit à une mission Périscolaire aujourd'hui (saisie à la main dans le classeur).
+  const mi = b.ss.getSheetByName('missions');
+  mi.lignes.find((l) => l[0] === 'jeu. 03/12/2026' && l[3] === '17:15')[8] = 'Marc DURAND';
+  b.appeler('viderCache', []);
+  const r = t.tout('marc');
+  assert.equal(r.personne.encadrant, true);
+  assert.ok(r.pointage.adultes.some((a) => a.id === 'P002' && a.prevu));
+  // Il peut pointer ce soir (lui-même et un enfant), mais pas le matin (réservé aux salariés).
+  const res = t.saisir('marc', '', [
+    s({ creneau: 'soir', type: 'adulte', personne_id: 'P002', arrivee: '17:10' }),
+    s({ creneau: 'soir', type: 'enfant', personne_id: 'E02', arrivee: '17:15' }),
+    s({ creneau: 'matin', type: 'enfant', personne_id: 'E01', arrivee: '08:20' }),
+  ]);
+  assert.deepEqual([res.enregistrees, res.refusees.length], [2, 1]);
+  assert.equal(t.pointages().find((l) => l.personne_id === 'P002').inscrit, 'oui');
+  // Le lendemain, plus de mission : plus de pointage.
+  reglerHorloge('2026-12-04T16:20');
+  assert.equal(t.tout('marc').pointage, null);
+  // Un parent ni encadrant ni inscrit ne peut pas être pointé comme adulte.
+  assert.match(t.saisir('antoine', '', [s({ date: '2026-12-04', creneau: 'soir', type: 'adulte', personne_id: 'P004', arrivee: '16:15' })]).refusees[0].raison,
+    /pas encadrant/);
+});
+essai('inscription à une mission Périscolaire depuis l’appli : visible tout de suite au pointage', () => {
+  const t = nouveau('10:00');
+  const b = t.b;
+  // Vue de vendredi soir lue une fois (mise en cache) : Thomas seul de 16h15 à 17h15.
+  reglerHorloge('2026-12-04T10:00');
+  const avant = t.vue('antoine', '', '2026-12-04', 'soir');
+  assert.ok(!avant.adultes.some((a) => a.id === 'P004'));
+  // Claire (bénévole validée) s'inscrit à la permanence du vendredi depuis l'onglet Missions.
+  const m = t.tout('claire').missions.find((x) => x.date === '2026-12-04' && x.type === 'Périscolaire');
+  b.appeler('inscrire', [b.jeton('claire'), '', m.cle]);
+  const apres = t.vue('antoine', '', '2026-12-04', 'soir');
+  assert.ok(apres.adultes.some((a) => a.id === 'P004' && a.prevu));
 });
 essai('verifierClasseur signale les noms de peri_encadrement introuvables', () => {
   const t = nouveau();

@@ -35,7 +35,7 @@ Astuce : ajoutez la page à l'écran d'accueil de votre téléphone (menu « Par
 
 **Qu'est-ce qui change ?**
 - **L'ancien Google Sheets « Planning des bénévoles » n'est plus utilisé** : merci de ne plus y écrire. Tout passe par l'Espace parents.
-- Vos heures de bénévolat continuent d'être comptées comme avant.
+- Vos heures de bénévolat sont comptées à partir des missions où vous êtes inscrit·e, permanences du périscolaire comprises.
 
 **Ça ne marche pas ?**
 - Pas de SMS reçu : vérifiez le numéro tapé, puis attendez une minute. Si votre numéro a changé ou n'est pas reconnu, écrivez à [contact].
@@ -59,7 +59,6 @@ Dans l'Espace parents ([lien]), vous avez un onglet **📋 Pointage** pour le p�
 - Les adultes prévus sont listés aussi ; une alerte reste affichée tant qu'il n'y a pas assez d'adultes le soir.
 - Sans réseau, pas de souci : les saisies attendent sur le téléphone et partent toutes seules au retour du réseau.
 - On peut corriger jusqu'à minuit le jour même ; ensuite, demandez à un administrateur.
-- **Mode essai** : pour vous entraîner sans rien enregistrer pour de vrai.
 
 Pensez à pointer **chaque départ** : c'est ce qui sert à la facturation.
 

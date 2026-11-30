@@ -91,8 +91,8 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` : formules `MAP/LAMBDA` posées par `poserFormules_` (reproduit le calcul de l'ancien onglet Bénévoles ; missions de l'année scolaire passées et à venir ; nom exact ou annoté). `poserFormule_` repose la formule avec des `;` si Sheets affiche `#ERROR!` (classeur fr) |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` |
 | `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑. Requises : `id`, `prenom`, `nom`, `telephone`, `actif` (`installerPointage` ajoute les colonnes manquantes à un ancien onglet). Se connectent par SMS ; un numéro égale une personne (parent prioritaire) |
-| `peri_pointages` | `horodatage` (heure de saisie sur le téléphone) · `date` · `creneau` (matin/soir) · `type` (enfant/adulte) · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par`. **Ajout seul, la ligne la plus récente gagne.** `peri_pointages_essai` : même chose pour le mode essai |
-| `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures`. Recalculée chaque nuit par `recalculerSynthesePeri` : sections enfant (forfaits, montant, anomalies), salarie et benevole (heures). Alimente `heures_periscolaire` |
+| `peri_pointages` | `horodatage` (heure de saisie sur le téléphone) · `date` · `creneau` (matin/soir) · `type` (enfant/adulte) · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par`. **Ajout seul, la ligne la plus récente gagne.** |
+| `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures`. Recalculée chaque nuit par `recalculerSynthesePeri` : sections enfant (forfaits, montant, anomalies), salarie et benevole (heures). Pour le suivi : les heures des bénévoles viennent des missions |
 
 ### Migration (en cours au 2026-11-27)
 
@@ -128,8 +128,8 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Pointage du périscolaire (`src/Pointage.ts`, `src/Slack.ts`)
 
-- **Qui** : encadrant = `encadrant_peri` coché (parents), salarié actif (`salaries`) ou admin (ligne `admins` de `parametres` : numéros ou e-mails). Matin pointé par les salariés, soir par tout encadrant. Corrections jusqu'à minuit, ensuite admins seulement. Le matin, les salariés sont présents d'office (heures du matin non comptées).
-- **Pré-remplissage** : enfants de `peri_inscriptions`, adultes de `peri_encadrement` (noms complets ou « Prénom I. »). Alerte tant que moins de `adultes_min_soir` adultes le soir.
+- **Qui** : encadrant = `encadrant_peri` coché (parents), salarié actif (`salaries`), bénévole inscrit ce jour-là à une mission « Périscolaire », ou admin (ligne `admins` de `parametres` : numéros ou e-mails). Matin pointé par les salariés, soir par tout encadrant. Corrections jusqu'à minuit, ensuite admins seulement. Le matin, les salariés sont présents d'office (heures du matin non comptées).
+- **Pré-remplissage** : enfants de `peri_inscriptions`, adultes : salariés de `peri_encadrement` (noms complets ou « Prénom I. ») et bénévoles des missions « Périscolaire » du jour (`missionsPeriDuJour_`, cache vidé à chaque inscription). Plus de mode essai. Alerte tant que moins de `adultes_min_soir` adultes le soir.
 - **Hors ligne** : file d'envoi dans `localStorage` (`petons.pointage.file`), un envoi à la fois, renvoi sans danger (chaque saisie porte l'état complet).
 - **Facturation** : `tarif_matin` ; soir ≤ `heure_bascule_soir` → `tarif_soir_court`, après → `tarif_soir_long` ; départ non pointé = anomalie, non facturé. Aucun montant n'est affiché dans l'appli. Les parents ne voient jamais les pointages.
 - **Semaine** (`getSemainePeri`) : effectifs attendus, pour salariés et admins.
