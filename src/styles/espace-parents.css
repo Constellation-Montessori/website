@@ -1,0 +1,436 @@
+/* Styles de la page /espace-parents (elle n'a que cette feuille de style, pas celles du site). */
+:root {
+  --encre: #2e5361; --orange: #e8964a; --fond: #fdfcf8; --carte: #ffffff;
+  --vert-pale: #eef3e8; --gris: #6b7b82; --bord: #e3e6e2; --rouge: #b4473a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; } /* sinon un display: flex l'emporte sur l'attribut hidden */
+/* Boutons et champs : même police et même taille que le texte (sinon le navigateur les réduit à ~13 px). */
+button, input, select { font-family: inherit; font-size: 1rem; }
+body { margin: 0; background: var(--fond); color: var(--encre); font-family: Nunito, system-ui, -apple-system, "Segoe UI", sans-serif; }
+#espace-parents { position: relative; max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+/* Sur ordinateur : conteneur plus large, le calendrier de la semaine a de la place pour les intitulés. */
+@media (min-width: 900px) {
+  #espace-parents { max-width: 1040px; padding: 28px 32px 64px; }
+}
+h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 16px; }
+/* Logo en haut : retour au site de l'école. */
+.retour-site { display: inline-block; margin: 0 0 12px; }
+.retour-site img { display: block; width: 150px; height: auto; }
+label { font-weight: 700; display: block; margin-bottom: 6px; }
+.aide { color: var(--gris); font-size: .9rem; margin: 8px 0 0; }
+/* « Mes prochaines missions » : une ligne par mission, la date en gros à gauche, la couleur du type en bordure. */
+.mes { background: var(--vert-pale); border-radius: 14px; padding: 14px; margin-top: 16px; }
+.mes-tete { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1rem; }
+.mes-tete .nb { min-width: 22px; padding: 2px 8px; border-radius: 999px; background: var(--encre); color: #fff;
+                font-size: .8rem; text-align: center; }
+.mes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mes-ligne { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 10px;
+             background: var(--carte); border-left: 4px solid var(--type, var(--bord)); }
+.mes-date { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.mes-jour, .mes-mois { font-size: .75rem; color: var(--gris); font-weight: 700; }
+.mes-num { font-size: 1.35rem; font-weight: 800; }
+.mes-infos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mes-heure { font-size: .85rem; font-weight: 700; color: var(--gris); }
+.mes-titre { font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+/* Bouton « Me retirer » à droite de la carte, centré verticalement. */
+.mes-retirer { flex: none; align-self: center; margin-left: auto; min-height: 38px; padding: 6px 14px; font-size: .9rem; }
+@media (max-width: 420px) { .mes-retirer { min-height: 36px; padding: 5px 10px; font-size: .82rem; } .mes-ligne { gap: 10px; } }
+.mes-suite { display: block; margin: 10px auto 0; padding: 6px 10px; border: none; background: none; color: var(--encre);
+             font-weight: 700; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+/* Sur ordinateur : les lignes se rangent sur plusieurs colonnes. */
+@media (min-width: 900px) {
+  .mes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+}
+/* Filtres : un bouton « Filtres » qui ouvre un panneau par le bas. Le panneau défile s'il y a beaucoup de types. */
+.barre-filtres { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
+.bouton-filtres { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px;
+                  border-radius: 999px; border: 1px solid var(--encre); background: var(--carte); color: var(--encre);
+                  font-weight: 700; font-size: 1rem; line-height: 1; font-family: inherit; cursor: pointer; }
+.bouton-filtres.actif { background: var(--encre); color: #fff; }
+.bouton-filtres .nb { min-width: 20px; padding: 2px 6px; border-radius: 999px; font-size: .75rem;
+                      background: var(--orange); color: #2b1a08; text-align: center; }
+/* Résumé des filtres : sur sa propre ligne, sous les boutons (à côté, il était coupé sur téléphone). */
+.resume-filtres { margin: -2px 0 10px; color: var(--gris); font-size: .9rem; line-height: 1.35; }
+.voile { position: fixed; inset: 0; z-index: 20; background: rgba(20, 35, 40, .45); }
+.panneau { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 85vh; display: flex; flex-direction: column;
+           background: var(--fond); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, .15);
+           max-width: 560px; margin: 0 auto; animation: monter .2s ease-out; }
+@keyframes monter { from { transform: translateY(100%); } to { transform: none; } }
+.panneau-poignee { width: 40px; height: 4px; border-radius: 2px; background: var(--bord); margin: 8px auto 0; }
+.panneau-tete { display: flex; align-items: center; padding: 8px 16px 4px; }
+.panneau-tete h2 { flex: 1; margin: 0; font-size: 1.15rem; }
+.fermer { width: 44px; height: 44px; border: none; background: none; color: var(--encre); font-size: 1.4rem; cursor: pointer; }
+.panneau-corps { overflow-y: auto; padding: 4px 16px 12px; }
+.panneau-corps h3 { display: flex; align-items: baseline; font-size: .85rem; text-transform: uppercase;
+                    letter-spacing: .04em; color: var(--gris); margin: 12px 0 4px; }
+.panneau-corps h3 button { margin-left: auto; border: none; background: none; color: var(--encre); font-weight: 700; font-size: .85rem;
+                           font-family: inherit; text-transform: none; letter-spacing: 0; text-decoration: underline; cursor: pointer; padding: 6px 0; }
+.option { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0;
+          border-bottom: 1px solid var(--bord); font-weight: 400; margin: 0; cursor: pointer; }
+.option input { width: 22px; height: 22px; margin: 0; accent-color: var(--encre); flex: none; }
+.option .emoji { font-size: 1.1rem; flex: none; width: 34px; height: 34px; border-radius: 50%;
+                 display: inline-flex; align-items: center; justify-content: center;
+                 border: 3px solid var(--type, var(--bord)); background: var(--carte); }
+.option .libelle { flex: 1; min-width: 0; }
+.option .nb { flex: none; font-size: .8rem; font-weight: 700; background: var(--vert-pale); border-radius: 999px; padding: 2px 8px; }
+.option.zero .libelle, .option.zero .emoji { opacity: .55; }
+.panneau-pied { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--bord); }
+.panneau-pied .action { flex: 1; min-height: 48px; }
+.panneau-pied .secondaire { flex: none; }
+.interrupteur { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px;
+                margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--bord); background: var(--carte);
+                color: var(--encre); font-weight: 400; font-size: 1rem; line-height: 1.2; font-family: inherit; text-align: left; cursor: pointer; }
+.interrupteur .piste { flex: none; width: 44px; height: 26px; border-radius: 999px; background: var(--bord);
+                       position: relative; transition: background .15s; }
+.interrupteur .piste::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+                              border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.interrupteur[aria-pressed="true"] { border-color: var(--orange); }
+.interrupteur[aria-pressed="true"] .piste { background: var(--orange); }
+.interrupteur[aria-pressed="true"] .piste::after { left: 21px; }
+.jour { margin: 18px 0 8px; font-weight: 700; text-transform: capitalize; }
+.mission { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px;
+           padding: 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
+/* Bande à gauche : couleur du type de mission (--type, posée par le script). */
+.mission { border-left: 6px solid var(--type, var(--bord)); }
+.mission.complet { background: var(--vert-pale); }
+.infos { flex: 1; min-width: 0; }
+.titre { font-weight: 700; }
+/* Pastille du type de mission : couleurs définies dans TYPES (script). */
+.pastille { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 999px;
+            font-size: .8rem; font-weight: 700; line-height: 1.5; background: var(--type); color: #fff; }
+.detail, .noms { color: var(--gris); font-size: .9rem; margin-top: 2px; overflow-wrap: anywhere; }
+.detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
+.etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
+.manque .etat { color: #a35a14; }
+.actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.lien-creneau { border: none; background: none; color: var(--encre); text-decoration: underline; cursor: pointer;
+                font-family: inherit; font-size: 1rem; font-weight: 700; padding: 10px 4px; min-height: 44px; }
+.panneau-corps .choix { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+/* Bouton d'une heure : horaire en gros, puis l'état et les inscrits. */
+.choix .creneau { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+                  white-space: normal; border-radius: 14px; padding: 12px 16px; }
+.choix .creneau .heures { font-size: 1.1rem; }
+.choix .creneau .etat-creneau { font-size: .9rem; }
+.choix .creneau .qui { font-size: .9rem; font-weight: 400; }
+.choix .secondaire .etat-creneau { color: #2f5a3a; }
+.choix .secondaire .qui { color: var(--gris); }
+.action { padding: 10px 14px; border-radius: 999px; border: none; font-weight: 700; font-family: inherit;
+          font-size: 1rem; background: var(--orange); color: #2b1a08; white-space: nowrap; cursor: pointer; }
+.action.secondaire { background: transparent; border: 1px solid var(--encre); color: var(--encre); }
+/* Confirmation sur le bouton lui-même, pendant 2 secondes après une action réussie. */
+.action.confirme, .action.confirme:disabled { background: #dfe7da; border: 1px solid #9fb59a; color: #2f5a3a; opacity: 1;
+                                              animation: confirme .35s ease-out; }
+@keyframes confirme { from { transform: scale(.92); } to { transform: none; } }
+.action:disabled { opacity: .5; }
+.message { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: var(--vert-pale); }
+.message.erreur { background: #fbeae7; color: var(--rouge); }
+.vide { color: var(--gris); text-align: center; padding: 24px 0; }
+/* Chargement : une roue qui tourne. Écran entier à l'ouverture, au-dessus de la grille quand on change de semaine. */
+.roue { display: inline-block; width: 32px; height: 32px; border-radius: 50%; flex: none;
+        border: 3px solid var(--bord); border-top-color: var(--orange); animation: tourner .8s linear infinite; }
+@keyframes tourner { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .roue { animation-duration: 2.4s; } }
+.chargement { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 64px 0; color: var(--gris); }
+.roue.dans-bouton { width: 16px; height: 16px; border-width: 2px; border-color: currentColor; border-top-color: transparent;
+                    vertical-align: -3px; margin-right: 8px; opacity: .8; }
+/* Activité avec le serveur : barre animée tout en haut + étiquette « Chargement… » / « Enregistrement… »
+   (affichée seulement si l'appel dure, pour ne pas clignoter), puis « Enregistré ✓ ». */
+#activite { position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 100; overflow: hidden; pointer-events: none;
+            opacity: 0; transition: opacity .2s; }
+#activite.actif { opacity: 1; }
+#activite::before { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: var(--orange);
+                    animation: glisser 1.1s ease-in-out infinite; }
+@keyframes glisser { to { left: 100%; } }
+#activite-texte { position: fixed; top: 10px; left: 50%; transform: translate(-50%, -6px); z-index: 100; pointer-events: none;
+                  display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; white-space: nowrap;
+                  background: var(--encre); color: #fff; font-size: .9rem; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+                  opacity: 0; transition: opacity .2s, transform .2s; }
+#activite-texte.visible { opacity: 1; transform: translate(-50%, 0); }
+#activite-texte.ok { background: #2f5a3a; }
+#activite-texte .roue { width: 16px; height: 16px; border-width: 2px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+@media (prefers-reduced-motion: reduce) { #activite::before { animation-duration: 3s; } }
+/* Écran du jour / semaine en cours de chargement : contenu estompé. */
+.en-charge-estompe { opacity: .45; pointer-events: none; transition: opacity .15s; }
+.grille-zone { position: relative; }
+.grille-attente { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; }
+.grille-zone.en-charge { min-height: 140px; } /* grille encore vide (première ouverture) : la roue reste visible */
+.grille-zone.en-charge .grille-attente { display: flex; }
+.grille-zone.en-charge .grille { opacity: .3; pointer-events: none; transition: opacity .15s; }
+/* Écran de connexion */
+.champ { width: 100%; padding: 12px; font-size: 1rem; border-radius: 10px; font-family: inherit;
+         border: 1px solid var(--bord); background: var(--carte); color: inherit; }
+.champ:focus { outline: 2px solid var(--encre); outline-offset: 1px; }
+.code-chiffres { font-size: 1.5rem; letter-spacing: .4em; text-align: center; font-weight: 700; }
+.lien { background: none; border: none; color: var(--gris); text-decoration: underline;
+        font-family: inherit; font-size: .85rem; padding: 0; margin-top: 32px; }
+.continuer { width: 100%; min-height: 52px; margin-top: 16px; font-size: 1rem; }
+.bonjour { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: 1rem; }
+.bonjour button { border: none; background: none; padding: 6px 0; color: var(--gris); font-size: .85rem;
+                  font-family: inherit; text-decoration: underline; cursor: pointer; }
+/* Onglets Missions / Périscolaire */
+.onglets { display: flex; gap: 4px; margin: 14px 0 4px; padding: 4px; border-radius: 999px; background: var(--vert-pale); }
+.onglets button { flex: 1; min-height: 44px; border: none; border-radius: 999px; background: none; color: var(--encre);
+                  font-weight: 700; font-size: 1rem; font-family: inherit; cursor: pointer; }
+.onglets button[aria-selected="true"] { background: var(--carte); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+/* Périscolaire : grille de la semaine */
+.enfants { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
+.enfants button { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--bord);
+                  background: var(--carte); color: var(--encre); font-weight: 700; font-size: 1rem; font-family: inherit; cursor: pointer; }
+.enfants button[aria-pressed="true"] { background: var(--encre); border-color: var(--encre); color: #fff; }
+.semaine { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; }
+.semaine strong { flex: 1; text-align: center; }
+.semaine button { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bord); background: var(--carte);
+                  color: var(--encre); font-size: 1.2rem; cursor: pointer; }
+.semaine button:disabled { opacity: .3; }
+.grille { width: 100%; border-collapse: separate; border-spacing: 6px; margin: 0 -6px; table-layout: fixed; }
+.grille th { font-size: .8rem; font-weight: 700; color: var(--gris); text-align: center; line-height: 1.2; }
+.grille th small { display: block; font-weight: 400; }
+.grille th[scope="row"] { text-align: left; color: var(--encre); font-size: .9rem; width: 62px; }
+/* Cases : 4 états bien distincts.
+   Modifiable : bordure franche, « + » si vide, fond foncé et ✓ si inscrit.
+   Verrouillé : sans bordure, fond hachuré si vide, fond pâle et ✓ gris si inscrit, petit cadenas. */
+.case { position: relative; width: 100%; height: 48px; border-radius: 10px; border: 2px solid var(--encre);
+        background: var(--carte); color: var(--encre); font-weight: 700; font-size: 1.25rem; line-height: 1; font-family: inherit; cursor: pointer; }
+.case .plus { color: var(--gris); font-weight: 400; font-size: 1.4rem; }
+/* Un seul des enfants : orange pointillé, pour ne pas confondre avec « inscrit, figé » (vert pâle). */
+.case[aria-pressed="mixed"] { background: #fdf1e4; border: 2px dashed var(--orange); color: #6b3d0f; }
+.case .mixte { display: block; font-size: .72rem; font-weight: 700; line-height: 1.1; padding: 0 2px;
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case.verrou[aria-pressed="mixed"] { background: #f7ebdd; border: 2px dashed #e9c9a6; color: #8a6a4a; }
+.case[aria-pressed="true"] { background: var(--encre); color: #fff; }
+.case.verrou { cursor: not-allowed; border: 2px solid transparent; color: var(--gris);
+               background: repeating-linear-gradient(-45deg, #eef0ec 0 6px, #f8f8f5 6px 12px); }
+.case.verrou[aria-pressed="true"] { background: #dfe7da; color: #5c7066; }
+.case.verrou::after { content: "🔒"; position: absolute; top: 2px; right: 4px; font-size: .6rem; opacity: .7; }
+/* Case en cours d'enregistrement : même aspect, avec une petite roue dans le coin. */
+.case.envoi::before { content: ""; position: absolute; top: 4px; left: 4px; width: 12px; height: 12px; border-radius: 50%;
+                      border: 2px solid var(--orange); border-right-color: transparent; animation: tourner .8s linear infinite; }
+.case.envoi { animation: pulser 1s ease-in-out infinite; }
+@keyframes pulser { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .case.envoi { animation: none; } }
+/* Ligne d'état sous la grille : « Enregistrement… » puis « Enregistré ✓ ». */
+.enregistrement { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 6px 0 0; font-size: .85rem; color: var(--gris); }
+.enregistrement .roue { width: 16px; height: 16px; border-width: 2px; }
+.enregistrement.fini { color: #2f5a3a; font-weight: 700; }
+.grille th.clos { color: var(--gris); font-weight: 400; }
+.grille th.clos small { display: block; font-size: .7rem; }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; color: var(--gris); font-size: .8rem; }
+.legende span { display: inline-flex; align-items: center; gap: 6px; }
+.legende .case { display: inline-flex; align-items: center; justify-content: center; flex: none;
+                 width: 26px; height: 22px; border-radius: 6px; font-size: .8rem; line-height: 1; cursor: default; pointer-events: none; }
+.legende .case .plus { font-size: .9rem; }
+.legende .case.verrou::after { display: none; }
+.ferme { text-align: center; color: var(--gris); font-size: .85rem; background: var(--vert-pale); border-radius: 10px; }
+.copier { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; padding: 12px;
+          border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); font-size: .9rem; }
+.copier select { width: auto; padding: 8px; font-size: 1rem; border-radius: 8px; border: 1px solid var(--bord);
+                 background: var(--carte); color: inherit; font-family: inherit; }
+/* Fenêtre au centre de l'écran (correction d'un pointage). */
+.modale { position: fixed; z-index: 22; left: 50%; top: 50%; transform: translate(-50%, -50%);
+          width: min(420px, calc(100% - 32px)); padding: 20px; border-radius: 16px; background: var(--fond);
+          box-shadow: 0 12px 40px rgba(0, 0, 0, .25); animation: apparaitre .15s ease-out; }
+/* Petite glissade à l'ouverture (sans fondu : la fenêtre reste lisible même si l'animation ne se joue pas). */
+@keyframes apparaitre { from { transform: translate(-50%, -46%); } to { transform: translate(-50%, -50%); } }
+.modale h2 { margin: 0 0 10px; font-size: 1.2rem; }
+.modale .aide { margin: 0 0 12px; }
+.modale-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.modale-actions .action { min-height: 46px; }
+/* Confirmation du retrait d'une mission : la mission, puis le rappel de prévenir sur Slack. */
+.modale-mission { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--carte);
+                  border-left: 4px solid var(--type, var(--bord)); }
+.modale-mission strong { display: block; }
+.modale-mission span { color: var(--gris); font-size: .9rem; }
+.modale-slack { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; padding: 10px 12px; border-radius: 10px;
+                background: #fdf1e4; border: 1px solid #f1c99c; color: #6b3d0f; font-size: .9rem; line-height: 1.35; }
+.modale-slack strong { font-size: .95rem; }
+.modale-slack a { align-self: flex-start; margin-top: 4px; color: #6b3d0f; font-weight: 700; }
+.action.danger { background: var(--rouge); color: #fff; }
+/* Vue semaine des missions : une colonne par jour, une étiquette par mission. */
+.cal-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 4px 0 0; }
+.cal-jour { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 112px; padding: 4px 3px 6px;
+            border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); color: var(--encre);
+            font-family: inherit; text-align: left; cursor: pointer; }
+.cal-jour[aria-pressed="true"] { border-color: var(--encre); box-shadow: 0 0 0 1px var(--encre); }
+.cal-jour.passe { opacity: .55; }
+.cal-tete { display: flex; flex-direction: column; align-items: center; margin-bottom: 2px; line-height: 1.1; }
+.cal-nom { font-size: .72rem; color: var(--gris); font-weight: 700; }
+.cal-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+           border-radius: 50%; font-weight: 800; font-size: .95rem; }
+.cal-jour.aujourdhui .cal-num { background: var(--orange); color: #2b1a08; }
+.cal-mission { position: relative; display: block; min-width: 0; padding: 3px 4px; border-radius: 6px;
+               border-left: 3px solid var(--type, var(--bord)); background: var(--vert-pale);
+               background: color-mix(in srgb, var(--type, #888) 13%, #fff); font-size: .7rem; line-height: 1.2; }
+.cal-mission.complet { opacity: .7; }
+.cal-mission.mienne { box-shadow: inset 0 0 0 2px var(--encre); }
+/* Point orange : il manque du monde sur cette mission. */
+.cal-mission.manque::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px;
+                             border-radius: 50%; background: var(--orange); }
+.cal-heure { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-emoji { margin-right: 2px; }
+.cal-titre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+             overflow-wrap: anywhere; color: var(--encre); }
+.cal-plus { display: block; font-size: .7rem; font-weight: 700; color: var(--gris); text-align: center; }
+/* Sur téléphone : la semaine défile horizontalement, environ 2 jours et demi visibles à la fois
+   (le jour coupé à droite montre qu'on peut faire glisser). Colonnes hautes, étiquettes lisibles. */
+@media (max-width: 600px) {
+  .cal-semaine { position: relative; grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: 40%;
+                 gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px;
+                 margin: 4px -16px 0; padding: 2px 16px 8px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .cal-semaine::-webkit-scrollbar { display: none; }
+  .cal-jour { scroll-snap-align: start; min-height: 260px; gap: 6px; padding: 8px 6px 10px; border-radius: 14px; }
+  .cal-nom { font-size: .85rem; }
+  .cal-num { width: 34px; height: 34px; font-size: 1.15rem; }
+  .cal-mission { padding: 7px 8px; border-left-width: 4px; border-radius: 8px; font-size: .85rem; line-height: 1.25; }
+  .cal-mission.manque::after { top: 6px; right: 6px; width: 8px; height: 8px; }
+  .cal-heure { font-size: .9rem; }
+  .cal-emoji { margin-right: 6px; }
+  .cal-titre { -webkit-line-clamp: 3; margin-top: 2px; }
+  .cal-plus { font-size: .85rem; padding: 4px 0; }
+}
+.cal-legende { margin-top: 8px; }
+.cal-legende i { display: inline-block; width: 14px; height: 12px; border-radius: 3px; background: var(--vert-pale); }
+.cal-legende i.point { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+.cal-legende i.cadre { box-shadow: inset 0 0 0 2px var(--encre); }
+.cal-vide-actions { text-align: center; }
+/* Calendrier sur ordinateur (conteneur élargi) : colonnes plus hautes, étiquettes plus lisibles. */
+@media (min-width: 900px) {
+  .cal-jour { min-height: 160px; padding: 6px 5px 8px; }
+  .cal-mission { font-size: .78rem; padding: 4px 6px; }
+}
+/* ----- Pointage du jour (encadrants) ----- */
+/* Boutons à deux choix (Jour / Semaine, Matin / Soir) */
+.bascule-vue { margin-left: auto; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--vert-pale); }
+.bascule-vue button { min-height: 38px; padding: 6px 12px; border: none; border-radius: 999px; background: none;
+                      color: var(--encre); font-weight: 700; font-size: .95rem; line-height: 1; cursor: pointer; }
+.bascule-vue button[aria-pressed="true"] { background: var(--carte); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.onglets button { min-width: 0; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 420px) { .onglets.trois button { font-size: .88rem; } }
+/* Semaine du périscolaire (salariés, administrateurs) */
+#ps-semaine .semaine { margin-top: 14px; }
+.ps-jour { margin: 12px 0; padding: 10px 12px 12px; border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); }
+.ps-jour.aujourdhui { border: 2px solid var(--encre); }
+.ps-jour.passe { opacity: .6; }
+.ps-jour h3 { margin: 0 0 6px; font-size: 1rem; }
+.ps-jour h3::first-letter { text-transform: uppercase; }
+.ps-ferme { margin: 0; color: var(--gris); font-style: italic; }
+.ps-moment { padding: 8px 0 0; border-top: 1px solid var(--bord); margin-top: 6px; }
+.ps-moment:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
+.ps-tete { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.ps-tete small { color: var(--gris); }
+.ps-nb { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.ps-creneaux { margin: 2px 0 0; font-size: .85rem; color: var(--gris); }
+.ps-equipe { margin: 4px 0 0; font-size: .9rem; line-height: 1.35; }
+.ps-equipe .ps-compte { font-weight: 700; white-space: nowrap; }
+.ps-equipe.manque .ps-compte { color: #8a4a0c; }
+.ps-equipe.manque { padding: 4px 8px; border-radius: 8px; background: #fdf1e4; }
+.ps-doffice { color: var(--gris); font-size: .8rem; }
+.ps-inconnu { color: var(--rouge); }
+.ps-moment details { margin-top: 4px; font-size: .9rem; }
+.ps-moment summary { cursor: pointer; color: var(--encre); padding: 4px 0; }
+.ps-moment details ul { margin: 2px 0 0; padding-left: 18px; columns: 2; column-gap: 14px; }
+.ps-moment details li small { color: var(--gris); }
+@media (max-width: 380px) { .ps-moment details ul { columns: 1; } }
+.pt-tete { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
+.pt-jour { margin: 0; }
+.pt-moments { margin: 0; align-self: stretch; display: flex; }
+.pt-moments button { flex: 1; min-height: 44px; }
+.pt-moments small { display: block; font-weight: 400; font-size: .75rem; color: var(--gris); margin-top: 2px; }
+.pt-info { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--vert-pale); font-size: .9rem; }
+.pt-alerte { margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: #fdf1e4; border: 2px solid var(--orange);
+             color: #6b3d0f; font-weight: 700; line-height: 1.35; }
+.pt-titre { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 8px; font-size: .85rem; text-transform: uppercase;
+            letter-spacing: .04em; color: var(--gris); }
+.pt-titre span { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: .85rem; }
+.pt-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pt-ligne { display: flex; align-items: stretch; gap: 6px; border-radius: 12px; background: var(--carte);
+            border: 1px solid var(--bord); border-left: 5px solid var(--bord); user-select: none; -webkit-user-select: none;
+            -webkit-touch-callout: none; }
+.pt-ligne.present { border-left-color: var(--encre); }
+.pt-ligne.parti { background: var(--vert-pale); border-left-color: #9fb59a; }
+.pt-ligne.anomalie { border-left-color: var(--rouge); }
+.pt-principal { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 4px 6px 10px;
+                border: none; background: none; color: var(--encre); font-family: inherit; font-size: 1rem; text-align: left; cursor: pointer; }
+.pt-principal:disabled { cursor: default; }
+.pt-coche { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--encre); display: inline-flex;
+            align-items: center; justify-content: center; font-weight: 800; font-size: 1rem; }
+.present .pt-coche { background: var(--encre); color: #fff; }
+.parti .pt-coche { background: #dfe7da; border-color: #9fb59a; color: #2f5a3a; }
+.absent .pt-coche { border-style: dashed; color: var(--gris); border-color: var(--gris); }
+.pt-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.pt-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-nom span { color: var(--gris); }
+.pt-heures { font-size: .85rem; color: var(--gris); font-variant-numeric: tabular-nums; }
+.present .pt-heures { color: var(--encre); font-weight: 700; }
+.pt-marque { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: #fdf1e4; color: #6b3d0f;
+             font-size: .7rem; font-weight: 700; vertical-align: 1px; }
+.pt-marque.rouge { background: #fbeae7; color: var(--rouge); }
+.pt-bouton { flex: none; align-self: center; min-height: 44px; padding: 6px 12px; font-size: .9rem; }
+.pt-corriger { flex: none; width: 44px; border: none; border-left: 1px solid var(--bord); background: none; color: var(--gris);
+               font-size: 1.1rem; font-family: inherit; cursor: pointer; border-radius: 0 11px 11px 0; }
+.pt-ligne.envoi .pt-coche { box-shadow: 0 0 0 3px #fdf1e4, 0 0 0 4px var(--orange); }
+.pt-ajout { display: block; width: 100%; min-height: 46px; margin-top: 8px; border-style: dashed; }
+.pt-vide { color: var(--gris); font-size: .9rem; padding: 10px 2px; }
+/* Ligne d'état collée en bas de l'écran : « 2 en attente » / « Tout est enregistré ✓ ». */
+.pt-etat { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 8px;
+           margin: 16px -16px -48px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--fond);
+           border-top: 1px solid var(--bord); font-size: .9rem; color: var(--gris); }
+.pt-etat.ok { color: #2f5a3a; font-weight: 700; }
+.pt-etat.attente { color: #6b3d0f; font-weight: 700; background: #fdf1e4; }
+.pt-etat .roue { width: 16px; height: 16px; border-width: 2px; }
+/* Fenêtre de correction des heures */
+.pt-reglage { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px; margin: 4px 0 12px; }
+.pt-reglage .libelle { font-weight: 700; }
+.pt-pas { display: inline-flex; align-items: center; gap: 6px; }
+.pt-pas button { width: 48px; height: 44px; border-radius: 10px; border: 1px solid var(--encre); background: var(--carte);
+                 color: var(--encre); font-weight: 700; font-size: .95rem; font-family: inherit; cursor: pointer; }
+.pt-pas button:disabled { opacity: .35; }
+.pt-pas output { min-width: 58px; text-align: center; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pt-liens { grid-column: 1 / -1; display: flex; gap: 14px; justify-content: flex-end; }
+.pt-liens button { border: none; background: none; padding: 4px 0; color: var(--encre); font-weight: 700; font-size: .85rem;
+                   font-family: inherit; text-decoration: underline; cursor: pointer; }
+.pt-statut { width: 100%; margin: 0 0 14px; }
+/* Panneau « + Enfant non inscrit » / « + Remplaçant » */
+/* Le panneau prend presque tout l'écran : la liste se voit tout de suite et défile. */
+#panneau-ajout { height: 85vh; }
+#panneau-ajout .panneau-corps { flex: 1; min-height: 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.pt-recherche { width: 100%; margin: 4px 0 8px; }
+.pt-ajout-aide { margin: 0 0 6px; color: var(--gris); font-size: .85rem; }
+.pt-choix { list-style: none; margin: 0; padding: 0; }
+.pt-choix button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 8px 4px; border: none;
+                   border-bottom: 1px solid var(--bord); background: none; color: var(--encre); font-size: 1rem; font-family: inherit;
+                   text-align: left; cursor: pointer; }
+.pt-choix button span:last-child { color: var(--gris); }
+.pt-choix .pt-coche { color: var(--encre); }
+
+/* ----- Accueil : une carte par rubrique (Missions, Périscolaire, Slack, Documents…) ----- */
+.hub { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 16px 0 0; }
+@media (min-width: 640px) { .hub { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hub-carte { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 14px;
+                             border-radius: 14px; border: 1px solid var(--bord); border-left: 6px solid var(--orange);
+                             background: var(--carte); color: var(--encre); text-align: left; text-decoration: none;
+                             font-family: inherit; font-size: 1rem; cursor: pointer; }
+.hub-carte:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.hub-carte:focus-visible { outline: 3px solid var(--encre); outline-offset: 2px; }
+.hub-emoji { flex: none; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center;
+                             justify-content: center; font-size: 1.4rem; background: var(--vert-pale); }
+.hub-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hub-titre { font-weight: 700; font-size: 1.1rem; }
+.hub-desc { color: var(--gris); font-size: .9rem; line-height: 1.35; }
+.hub-fleche { flex: none; color: var(--gris); font-size: 1.3rem; font-weight: 700; }
+/* Dans une rubrique : « ‹ Accueil » puis son nom. Collée en haut de l'écran quand on fait défiler. */
+.barre-section { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
+                                 margin: 10px -16px 0; padding: 6px 16px; background: var(--fond); border-bottom: 1px solid var(--bord); }
+@media (min-width: 900px) { .barre-section { margin-left: -32px; margin-right: -32px; padding: 6px 32px; } }
+.barre-section h2 { margin: 0; font-size: 1.15rem; }
+.retour { flex: none; min-height: 44px; padding: 6px 14px 6px 10px; border-radius: 999px; border: 1px solid var(--encre);
+                          background: var(--carte); color: var(--encre); font-weight: 700; cursor: pointer; }
+/* Une rubrique de liens (Documents…) */
+.liste-liens { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.liste-liens a { display: flex; align-items: center; min-height: 52px; padding: 10px 14px; border-radius: 12px;
+                                 border: 1px solid var(--bord); background: var(--carte); color: var(--encre); font-weight: 700;
+                                 text-decoration: none; }
+.liste-liens a::after { content: "↗"; margin-left: auto; padding-left: 10px; color: var(--gris); }
+.liste-liens a small { margin-left: 8px; color: var(--gris); font-weight: 400; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+                           clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

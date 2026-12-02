@@ -18,15 +18,19 @@ const nomAccessible = (element: HTMLElement, page: HTMLElement): string => {
   return `${element.text} ${images.join(' ')}`.replace(/\s+/g, ' ').trim();
 };
 
+/** Pages-applis, sans l'en-tête ni le pied du site : seul le repère main est exigé, sans lien d'évitement. */
+const PAGES_APPLI = ['espace-parents.html'];
+
 test('chaque page déclare le français, un seul h1, les repères et un lien d’évitement valide', () => {
   for (const { fichier, html } of pages) {
+    const appli = PAGES_APPLI.includes(fichier);
     const evitement = html.querySelector('a.skip')?.getAttribute('href') ?? '';
     expect({
       fichier,
       langue: html.querySelector('html')?.getAttribute('lang'),
       h1: html.querySelectorAll('h1').length,
-      reperes: ['header', 'nav', 'main', 'footer'].filter((balise) => !html.querySelector(balise)),
-      evitement: evitement.startsWith('#') && html.querySelector(evitement) !== null,
+      reperes: (appli ? ['main'] : ['header', 'nav', 'main', 'footer']).filter((balise) => !html.querySelector(balise)),
+      evitement: appli || (evitement.startsWith('#') && html.querySelector(evitement) !== null),
     }).toEqual({ fichier, langue: 'fr', h1: 1, reperes: [], evitement: true });
   }
 });

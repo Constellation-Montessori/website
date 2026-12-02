@@ -14,7 +14,8 @@ export default defineConfig({
   // (src/integrations/redirections-vercel.ts). Sans barre finale : /chenilles-petons/ redirige vers /chenilles-petons.
   build: { format: 'file' },
   trailingSlash: 'never',
-  // Toutes les pages restent statiques ; seule src/pages/api/formulaire.ts tourne sur Vercel (prerender = false).
+  // Toutes les pages restent statiques ; seules src/pages/api/formulaire.ts et src/pages/api/espace-parents.ts
+  // tournent sur Vercel (prerender = false).
   adapter: vercel(),
   integrations: [
     {
@@ -49,6 +50,10 @@ export default defineConfig({
     schema: {
       // Clé API Brevo : variables d'environnement Vercel, ou fichier .env en local. Voir docs/formulaires-brevo.md.
       BREVO_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Espace parents (relais vers Google Apps Script) : voir docs/espace-parents.md.
+      // Adresse /exec du déploiement Apps Script, et clé CLE_SITE (production) ou CLE_SITE_DEV (local, mode dev).
+      ESPACE_PARENTS_URL_SCRIPT: envField.string({ context: 'server', access: 'secret', optional: true }),
+      ESPACE_PARENTS_CLE: envField.string({ context: 'server', access: 'secret', optional: true }),
     },
   },
 });
