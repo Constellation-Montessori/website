@@ -524,11 +524,14 @@ async function appelerServeur(fonction, ...args) {
 
 // ----- Activité avec le serveur -----
 const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire'];
-const TEXTES_ACTIVITE = { demanderCodeConnexion: 'Envoi du code…', validerCodeConnexion: 'Connexion…' };
-const enCours = [];          // un élément par appel en cours : 'ecriture', 'lecture' ou un texte
+// Écran de connexion : le bouton montre déjà l'attente (« Envoi du code… », « Vérification… »).
+const ATTENTE_DANS_BOUTON = ['demanderCodeConnexion', 'validerCodeConnexion'];
+const enCours = [];          // un élément par appel en cours : 'ecriture' ou 'lecture'
 let activiteDelai = null, activiteFin = null;
 function debutActivite(fonction) {
-  const genre = ECRITURES.indexOf(fonction) !== -1 ? 'ecriture' : TEXTES_ACTIVITE[fonction] || 'lecture';
+  // Une seule roue à la fois : rien en haut si le bouton ou la roue plein écran montre déjà l'attente.
+  if (ATTENTE_DANS_BOUTON.indexOf(fonction) !== -1 || (fonction === 'chargerTout' && !$('chargement').hidden)) return () => {};
+  const genre = ECRITURES.indexOf(fonction) !== -1 ? 'ecriture' : 'lecture';
   enCours.push(genre);
   clearTimeout(activiteFin);
   $('activite').classList.add('actif');
@@ -555,9 +558,8 @@ function debutActivite(fonction) {
 function majActivite(siVisible) {
   const t = $('activite-texte');
   if (!enCours.length || (siVisible && !t.classList.contains('visible'))) return;
-  const g = enCours.indexOf('ecriture') !== -1 ? 'ecriture' : enCours.find((x) => x !== 'lecture') || 'lecture';
   const n = enCours.filter((x) => x === 'ecriture').length;
-  const texte = g === 'ecriture' ? (n > 1 ? 'Enregistrement (' + n + ')…' : 'Enregistrement…') : g === 'lecture' ? 'Chargement…' : g;
+  const texte = n > 1 ? 'Enregistrement (' + n + ')…' : n ? 'Enregistrement…' : 'Chargement…';
   t.className = 'visible';
   t.innerHTML = '<span class="roue" aria-hidden="true"></span>';
   t.appendChild(document.createTextNode(texte));
