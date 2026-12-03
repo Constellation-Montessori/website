@@ -2,6 +2,7 @@
 // méthode, origine, taille, configuration, anti-spam, validation, contenu (liens), puis envoi à Brevo.
 import { estConfiguree, type ConfigBrevo } from '../../data/brevo';
 import { creerClientBrevo, type Fetch } from '../brevo';
+import { origineDuSite } from '../origine';
 import { contientLien } from './antispam';
 import { traiter, type Journal } from './traitement';
 import { estSpam, valider, type Demande } from './validation';
@@ -17,17 +18,6 @@ interface Dependances {
 
 const repondre = (statut: number, motif?: 'lien') =>
   Response.json({ ok: statut === 200, ...(motif ? { motif } : {}) }, { status: statut, headers: { 'cache-control': 'no-store', ...(statut === 405 ? { allow: 'POST' } : {}) } });
-
-/** Origine de la requête si elle vient du même site (production, prévisualisation Vercel ou localhost), sinon null. */
-const origineDuSite = (requete: Request): string | null => {
-  const origine = requete.headers.get('origin');
-  if (!origine) return null;
-  try {
-    return new URL(origine).host === new URL(requete.url).host ? new URL(origine).origin : null;
-  } catch {
-    return null;
-  }
-};
 
 const lireCorps = async (requete: Request): Promise<string | null> => {
   if (Number(requete.headers.get('content-length') ?? 0) > TAILLE_MAX_OCTETS) return null;

@@ -65,6 +65,8 @@ export const mainNav: ReadonlyArray<NavItem> = [
     ],
   },
   { href: 'inscriptions-petons', label: 'Inscriptions' },
+  // Réservé aux familles (connexion par SMS) : voir docs/espace-parents.md.
+  { href: 'espace-parents', label: 'Espace parents' },
 ];
 
 export const contactCta: NavLink = { href: 'contact-petons', label: 'Rencontrons-nous' };

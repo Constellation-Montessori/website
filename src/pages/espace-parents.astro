@@ -1,0 +1,283 @@
+---
+// Espace parents : une page à part, sans l'en-tête ni le pied du site (c'est une appli, pas une page de présentation).
+// Connexion par SMS, missions, périscolaire, pointage : voir docs/espace-parents.md.
+// Styles et script dans ces deux fichiers ; les données arrivent après connexion, par /api/espace-parents.
+import Referencement from '../components/Referencement.astro';
+import cssEspaceParents from '../styles/espace-parents.css?raw';
+import jsEspaceParents from '../scripts/espace-parents.js?raw';
+---
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><link rel="preload" href="assets/fonts/kalam-700.woff2" as="font" type="font/woff2" crossorigin><Referencement title={"Espace parents | Les Petons dans l’Herbe · Nantes"} description={"Espace réservé aux familles de l’école : missions, périscolaire et documents de l’association, après connexion par SMS."} /><meta name="robots" content="noindex"><style is:inline>@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(assets/fonts/nunito-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(assets/fonts/nunito-700.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(assets/fonts/nunito-800.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Kalam';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(assets/fonts/kalam-700.woff2) format('woff2');
+}
+</style><style is:inline set:html={cssEspaceParents}></style></head><body>
+<main id="espace-parents">
+<a class="retour-site" href="/"><img src="assets/img/logo-petons-2026.svg" alt="Les Petons dans l’Herbe : retour au site" width="150" height="49"></a>
+<h1>Espace parents</h1>
+
+<section id="ecran-connexion" hidden>
+  <form id="form-telephone">
+    <label for="telephone">Votre numéro de mobile</label>
+    <input class="champ" id="telephone" type="tel" inputmode="tel" autocomplete="tel" required>
+    <p class="aide">Celui que vous avez donné à l’école. Vous allez recevoir un code à 6 chiffres par SMS. Ensuite, cet appareil restera connecté pendant 60 jours, renouvelés à chaque visite.</p>
+    <button class="action continuer" id="bouton-telephone" type="submit">Recevoir un code</button>
+  </form>
+  <form id="form-code" hidden>
+    <label for="code-recu">Code reçu par SMS</label>
+    <input class="champ code-chiffres" id="code-recu" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required>
+    <p class="aide" id="code-envoye-a"></p>
+    <button class="action continuer" id="bouton-code" type="submit">Valider</button>
+    <button class="lien" id="changer-telephone" type="button">Pas reçu ? Changer de numéro ou redemander un code</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+<div id="activite" aria-hidden="true"></div>
+<div id="activite-texte" role="status" aria-live="polite"></div>
+<div id="message" role="status" aria-live="polite"></div>
+<div class="chargement" id="chargement" role="status" hidden>
+  <span class="roue" aria-hidden="true"></span>
+  <span id="chargement-texte">Chargement…</span>
+</div>
+
+<section id="page-missions" hidden>
+<p class="bonjour">
+  <span>Bonjour <strong id="bonjour-nom"></strong></span>
+  <button id="changer-nom" type="button">Se déconnecter</button>
+</p>
+<!-- Dans une rubrique : « ‹ Accueil » et le nom de la rubrique. Le bouton Retour du téléphone fait pareil. -->
+<div class="barre-section" id="barre-section" hidden>
+  <button class="retour" id="retour-accueil" type="button">‹ Accueil</button>
+  <h2 id="titre-section"></h2>
+</div>
+
+<div id="vue-accueil" hidden>
+  <div class="hub" id="hub-cartes"></div>
+</div>
+
+<!-- Une rubrique de liens à plusieurs adresses (Documents…) : la liste de ses liens. -->
+<div id="vue-liens" hidden>
+  <p class="aide" id="liens-description"></p>
+  <ul class="liste-liens" id="liens-liste"></ul>
+</div>
+
+<!-- Périscolaire : Inscription (parents), Pointage (encadrants), Semaine (salariés, administrateurs). -->
+<div class="onglets" id="peri-onglets" role="tablist" aria-label="Périscolaire" hidden>
+  <button type="button" role="tab" id="onglet-inscription" aria-controls="vue-peri" aria-selected="true">🧒 Inscription</button>
+  <button type="button" role="tab" id="onglet-pointage" aria-controls="vue-pointage" aria-selected="false">📋 Pointage</button>
+  <button type="button" role="tab" id="onglet-semaine" aria-controls="vue-pointage" aria-selected="false">📅 Semaine</button>
+</div>
+
+<div id="vue-peri" hidden>
+  <div class="enfants" id="peri-enfants" role="group" aria-label="Enfant"></div>
+  <p class="aide" id="peri-fratrie" hidden></p>
+  <div class="semaine">
+    <button type="button" id="peri-precedente" aria-label="Semaine précédente">‹</button>
+    <strong id="peri-semaine"></strong>
+    <button type="button" id="peri-suivante" aria-label="Semaine suivante">›</button>
+  </div>
+  <p class="aide">Touchez une case pour inscrire ou désinscrire. Modifiable jusqu’à midi le jour même.</p>
+  <div class="grille-zone" id="peri-zone">
+    <table class="grille" id="peri-grille"></table>
+    <div class="grille-attente" aria-hidden="true"><span class="roue"></span></div>
+  </div>
+  <p class="enregistrement" id="peri-enregistrement" role="status" aria-live="polite"></p>
+  <div class="legende" aria-hidden="true">
+    <span><span class="case"><span class="plus">+</span></span>à cocher</span>
+    <span><span class="case" aria-pressed="true">✓</span>inscrit</span>
+    <span><span class="case verrou" aria-pressed="true">✓</span>inscrit, figé</span>
+    <span><span class="case verrou"></span>plus modifiable</span>
+    <span id="legende-fratrie" hidden><span class="case" aria-pressed="mixed">½</span>un seul des enfants (son prénom)</span>
+  </div>
+  <div class="copier">
+    <span>Recopier cette semaine sur</span>
+    <select id="peri-nb-semaines" aria-label="Nombre de semaines">
+      <option value="1">la semaine suivante</option>
+      <option value="2">les 2 semaines suivantes</option>
+      <option value="4" selected>les 4 semaines suivantes</option>
+      <option value="8">les 8 semaines suivantes</option>
+    </select>
+    <button class="action secondaire" id="peri-copier" type="button">Recopier</button>
+  </div>
+</div>
+
+<div id="vue-pointage" hidden>
+  <div id="ps-semaine" hidden>
+    <div class="semaine">
+      <button type="button" id="ps-precedente" aria-label="Semaine précédente">‹</button>
+      <strong id="ps-titre">Chargement…</strong>
+      <button type="button" id="ps-suivante" aria-label="Semaine suivante">›</button>
+    </div>
+    <p class="aide">Effectifs attendus : enfants inscrits et adultes prévus au planning (rien n’est pointé ici).</p>
+    <div id="ps-jours"></div>
+  </div>
+  <div id="pt-du-jour">
+  <div class="pt-tete">
+    <div class="semaine pt-jour">
+      <button type="button" id="pt-precedent" aria-label="Jour précédent">‹</button>
+      <strong id="pt-date">Chargement…</strong>
+      <button type="button" id="pt-suivant" aria-label="Jour suivant">›</button>
+    </div>
+    <div class="bascule-vue pt-moments" role="group" aria-label="Créneau">
+      <button type="button" id="pt-matin" aria-pressed="false">☀️ Matin<small></small></button>
+      <button type="button" id="pt-soir" aria-pressed="false">🌙 Soir<small></small></button>
+    </div>
+  </div>
+  <p class="pt-info" id="pt-info" hidden></p>
+  <div class="pt-alerte" id="pt-alerte" role="alert" hidden></div>
+  <div id="pt-corps">
+    <h2 class="pt-titre">Adultes <span id="pt-nb-adultes"></span></h2>
+    <ul class="pt-liste" id="pt-adultes"></ul>
+    <p class="aide" id="pt-inconnus" hidden></p>
+    <button class="action secondaire pt-ajout" id="pt-ajout-adulte" type="button">+ Remplaçant</button>
+    <h2 class="pt-titre">Enfants <span id="pt-nb-enfants"></span></h2>
+    <ul class="pt-liste" id="pt-enfants"></ul>
+    <button class="action secondaire pt-ajout" id="pt-ajout-enfant" type="button">+ Enfant non inscrit</button>
+    <p class="aide" id="pt-aide-appui">Appui long sur une ligne (ou ✎) pour corriger les heures.</p>
+  </div>
+  </div>
+  <div class="pt-etat" id="pt-etat" role="status" aria-live="polite"></div>
+</div>
+<div id="vue-missions" hidden>
+<div id="mes"></div>
+
+<div class="barre-filtres">
+  <button class="bouton-filtres" id="ouvrir-filtres" type="button" aria-haspopup="dialog" aria-controls="panneau-filtres">
+    <span aria-hidden="true">⚙︎</span> Filtres <span class="nb" id="nb-filtres" hidden></span>
+  </button>
+  <div class="bascule-vue" role="group" aria-label="Affichage des missions">
+    <button type="button" id="vue-liste" aria-pressed="true">☰ Liste</button>
+    <button type="button" id="vue-semaine" aria-pressed="false">📅 Semaine</button>
+  </div>
+</div>
+<p class="resume-filtres" id="resume-filtres"></p>
+<div id="liste"><div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement des missions…</div></div>
+<div id="calendrier" hidden>
+  <div class="semaine">
+    <button type="button" id="cal-precedente" aria-label="Semaine précédente">‹</button>
+    <strong id="cal-titre-semaine"></strong>
+    <button type="button" id="cal-suivante" aria-label="Semaine suivante">›</button>
+  </div>
+  <div class="cal-semaine" id="cal-grille" role="group" aria-label="Jours de la semaine"></div>
+  <div class="legende cal-legende" aria-hidden="true">
+    <span><i class="point"></i>il manque du monde</span>
+    <span><i class="cadre"></i>vous y êtes inscrit·e</span>
+  </div>
+  <div id="cal-detail" aria-live="polite"></div>
+</div>
+</div>
+</section>
+
+<div class="voile" id="voile" hidden></div>
+<div class="modale" id="modale-retrait" role="alertdialog" aria-modal="true" aria-labelledby="modale-titre" aria-describedby="modale-mission" hidden>
+  <h2 id="modale-titre">Vous retirer de cette mission ?</h2>
+  <div class="modale-mission" id="modale-mission"><strong></strong><span></span></div>
+  <p class="aide">Votre place sera libérée pour quelqu’un d’autre.</p>
+  <div class="modale-slack" id="modale-slack">
+    <strong>💬 Pensez à prévenir sur Slack</strong>
+    <span>Merci de signaler sur Slack que vous vous désinscrivez de ce créneau, pour que quelqu’un puisse vous remplacer.</span>
+    <a id="modale-slack-lien" target="_blank" rel="noopener" hidden>Ouvrir la discussion Slack</a>
+  </div>
+  <div class="modale-actions">
+    <button class="action secondaire" id="modale-annuler" type="button">Annuler</button>
+    <button class="action danger" id="modale-confirmer" type="button">Oui, me retirer</button>
+  </div>
+</div>
+<div class="modale" id="modale-pointage" role="dialog" aria-modal="true" aria-labelledby="pt-modale-titre" hidden>
+  <h2 id="pt-modale-titre"></h2>
+  <p class="aide" id="pt-modale-aide"></p>
+  <div class="pt-reglage" id="pt-reglage">
+    <span class="libelle">Arrivée</span>
+    <span class="pt-pas">
+      <button type="button" id="pt-arr-moins" aria-label="Arrivée 5 minutes plus tôt">−5</button>
+      <output id="pt-arr">—</output>
+      <button type="button" id="pt-arr-plus" aria-label="Arrivée 5 minutes plus tard">+5</button>
+    </span>
+    <span class="libelle">Départ</span>
+    <span class="pt-pas">
+      <button type="button" id="pt-dep-moins" aria-label="Départ 5 minutes plus tôt">−5</button>
+      <output id="pt-dep">—</output>
+      <button type="button" id="pt-dep-plus" aria-label="Départ 5 minutes plus tard">+5</button>
+    </span>
+    <div class="pt-liens">
+      <button type="button" id="pt-dep-maintenant">Départ maintenant</button>
+      <button type="button" id="pt-dep-effacer">Effacer le départ</button>
+    </div>
+  </div>
+  <button class="action secondaire pt-statut" id="pt-basculer-statut" type="button">Changer le statut</button>
+  <div class="modale-actions">
+    <button class="action secondaire" id="pt-modale-annuler" type="button">Annuler</button>
+    <button class="action" id="pt-modale-ok" type="button">Enregistrer</button>
+  </div>
+</div>
+<div class="panneau" id="panneau-ajout" role="dialog" aria-modal="true" aria-labelledby="pt-ajout-titre" tabindex="-1" hidden>
+  <div class="panneau-poignee" aria-hidden="true"></div>
+  <div class="panneau-tete">
+    <h2 id="pt-ajout-titre"></h2>
+    <button class="fermer" id="pt-ajout-fermer" type="button" aria-label="Fermer">✕</button>
+  </div>
+  <div class="panneau-corps">
+    <p class="pt-ajout-aide" id="pt-ajout-aide"></p>
+    <input class="champ pt-recherche" id="pt-ajout-recherche" type="search" aria-label="Filtrer par prénom" placeholder="Filtrer par prénom (facultatif)" autocomplete="off" enterkeyhint="done">
+    <ul class="pt-choix" id="pt-ajout-liste"></ul>
+  </div>
+</div>
+<div class="panneau" id="panneau-filtres" role="dialog" aria-modal="true" aria-labelledby="titre-filtres" tabindex="-1" hidden>
+  <div class="panneau-poignee" aria-hidden="true"></div>
+  <div class="panneau-tete">
+    <h2 id="titre-filtres">Filtres</h2>
+    <button class="fermer" id="fermer-filtres" type="button" aria-label="Fermer les filtres">✕</button>
+  </div>
+  <div class="panneau-corps">
+    <button class="interrupteur" id="manquantes" type="button" aria-pressed="true">
+      <span class="piste" aria-hidden="true"></span>
+      <span>Seulement les missions où il manque du monde</span>
+    </button>
+    <h3>Types de mission <button id="tout-types" type="button">Tout cocher</button></h3>
+    <div id="types" role="group" aria-label="Types de mission affichés"></div>
+  </div>
+  <div class="panneau-pied">
+    <button class="action secondaire" id="reinitialiser" type="button">Réinitialiser</button>
+    <button class="action" id="voir-missions" type="button">Voir les missions</button>
+  </div>
+</div>
+
+<div class="voile" id="voile-creneau" hidden></div>
+<div class="panneau" id="panneau-creneau" role="dialog" aria-modal="true" aria-labelledby="titre-creneau" tabindex="-1" hidden>
+  <div class="panneau-poignee" aria-hidden="true"></div>
+  <div class="panneau-tete">
+    <h2 id="titre-creneau">Une seule heure</h2>
+    <button class="fermer" id="fermer-creneau" type="button" aria-label="Fermer">✕</button>
+  </div>
+  <div class="panneau-corps">
+    <p class="aide">Vous ne pouvez venir qu’une heure ? Choisissez laquelle.</p>
+    <div class="choix" id="choix-creneau"></div>
+  </div>
+</div>
+</div>
+</main>
+<script is:inline set:html={jsEspaceParents}></script></body></html>
