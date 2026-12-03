@@ -211,7 +211,6 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 @media (prefers-reduced-motion: reduce) { .case.envoi { animation: none; } }
 /* Ligne d'état sous la grille : « Enregistrement… » puis « Enregistré ✓ ». */
 .enregistrement { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 6px 0 0; font-size: .85rem; color: var(--gris); }
-.enregistrement .roue { width: 16px; height: 16px; border-width: 2px; }
 .enregistrement.fini { color: #2f5a3a; font-weight: 700; }
 .grille th.clos { color: var(--gris); font-weight: 400; }
 .grille th.clos small { display: block; font-size: .7rem; }
