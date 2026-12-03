@@ -503,6 +503,28 @@ essai('un onglet plein (1000 lignes) est agrandi', () => {
   t.b.appeler('changerPresence', [t.b.jeton('lise'), '', ['E06'], '2026-12-07', 'soir1', true]);
   assert.equal(f.getLastRow(), 1001);
 });
+essai('semaine : un enfant venu sans être inscrit est compté, aux heures pointées', () => {
+  const t = nouveau('17:30');
+  const soir = (date = JOUR_ESSAI) => t.b.appeler('getSemainePeri', [t.b.jeton('antoine'), '', date]).jours.find((j) => j.date === date).moments.find((m) => m.moment === 'soir');
+  const enf = (id, arrivee, depart, statut = 'present') => t.saisir('antoine', '', [s({ creneau: 'soir', type: 'enfant', personne_id: id, arrivee, depart, statut })]);
+  const nb = () => soir().creneaux.map((c) => c.enfants);
+  assert.deepEqual([...nb()], [2, 2]);
+  enf('E04', '16:20', '17:10'); // Zoé, pas inscrite : première heure seulement
+  enf('E06', '16:20', ''); // Inès, désinscrite, encore là à 17h30 : les deux heures
+  enf('E01', '16:15', ''); // Léo, inscrit : pas compté deux fois
+  assert.deepEqual([...nb()], [4, 3]);
+  const v = soir();
+  assert.equal(v.enfants.length, 6);
+  assert.deepEqual(v.enfants.filter((e) => !e.inscrit).map((e) => [e.id, [...e.codes]]).sort(), [['E04', ['soir1']], ['E06', ['soir1', 'soir2']]]);
+  assert.deepEqual(v.equipes.map((q) => q.nbEnfants), [4, 3]);
+  // Le lendemain, départ d'Inès jamais pointé : seulement le créneau de son arrivée.
+  reglerHorloge('2026-12-04T10:00');
+  assert.deepEqual([...nb()], [4, 2]);
+  reglerHorloge(`${JOUR_ESSAI}T17:40`);
+  enf('E04', '', '', 'absent'); // pointée par erreur
+  assert.deepEqual([...nb()], [3, 3]);
+  assert.deepEqual(soir('2026-12-04').enfants.map((e) => [e.id, e.inscrit]), [['E01', true]]);
+});
 essai('semaine : effectifs attendus pour salariés et admins, refusée aux bénévoles', () => {
   const t = nouveau('16:20');
   const sem = (qui, lundi = '') => t.b.appeler('getSemainePeri', [t.b.jeton(qui), '', lundi]);

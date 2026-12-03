@@ -101,7 +101,7 @@ interface VuePointage {
 interface AdultePrevu { nom: string; court: string; doffice: boolean }
 interface Equipe { libelle: string; debut: string; fin: string; adultes: AdultePrevu[]; inconnus: string[]; besoin: number; nbEnfants: number }
 interface CreneauSemaine { code: string; libelle: string; debut: string; fin: string; enfants: number }
-interface EnfantSemaine { id: string; prenom: string; nom: string; codes: string[] }
+interface EnfantSemaine { id: string; prenom: string; nom: string; codes: string[]; inscrit: boolean }
 interface MomentSemaine { moment: string; debut: string; fin: string; creneaux: CreneauSemaine[]; enfants: EnfantSemaine[]; equipes: Equipe[] }
 interface JourSemaine { date: string; jour: number; fermeture: string; moments: MomentSemaine[] }
 interface SemainePeri { lundi: string; precedente: string; suivante: string; aujourdhui: string; jours: JourSemaine[] }
@@ -114,8 +114,8 @@ function getPointage(jeton: string, nomChoisi: string, date: string, creneau: st
   return vuePointage_(moi, date, creneau);
 }
 /**
- * Effectifs attendus d'une semaine (salariés et admins) : enfants inscrits et adultes prévus, jour par jour.
- * Rien n'est pointé ici : c'est le prévisionnel (peri_inscriptions + peri_encadrement).
+ * Effectifs d'une semaine (salariés et admins) : enfants inscrits et adultes prévus, jour par jour
+ * (peri_inscriptions + peri_encadrement), plus les enfants venus sans être inscrits (peri_pointages).
  */
 function getSemainePeri(jeton: string, nomChoisi: string, lundi: string): SemainePeri {
   const moi = encadrantConnecte_(jeton, nomChoisi);
@@ -256,8 +256,9 @@ function vuePointage_(moi: Personne, dateDemandee: string, creneauDemande: strin
 }
 /**
  * La semaine : pour chaque jour de périscolaire, chaque moment (matin, soir) avec
- *  - creneaux : les créneaux officiels (peri_creneaux) et le nombre d'enfants inscrits à chacun ;
- *  - enfants  : les inscrits du moment, avec les créneaux de chacun ;
+ *  - creneaux : les créneaux officiels (peri_creneaux) et le nombre d'enfants à chacun ;
+ *  - enfants  : les inscrits du moment, avec les créneaux de chacun, et ceux pointés présents sans être inscrits
+ *               (inscrit = false) : ils comptent dans tous les effectifs ;
  *  - equipes  : une par créneau officiel (le soir : 16h15–17h15, 17h15–18h15) avec les adultes prévus sur ce
  *               créneau : salariés du planning peri_encadrement, bénévoles inscrits aux missions « Périscolaire »
  *               de cette date, et le matin les salariés présents d'office ; le besoin (adultes_min_soir le soir).
@@ -270,6 +271,9 @@ function semainePeri_(lundiDemande: string): SemainePeri {
   const minSoir = tarifsPeri_().adultesMinSoir;
   const lundi = lundiDe_(dateIso_(lundiDemande) || semaineParDefaut_(lundiDe_(aujourdhui_()), creneaux));
   const salaries = ctx.encadrants.filter((a) => a.salarie);
+  const aujourdhui = aujourdhui_();
+  // Semaine à venir : rien n'est encore pointé, inutile de lire l'onglet.
+  const pointes = lundi > aujourdhui ? {} : etatPointages_();
   const jours: JourSemaine[] = [];
   for (let i = 0; i < 7; i++) {
     const date = ajouterJours_(lundi, i);
@@ -280,10 +284,19 @@ function semainePeri_(lundiDemande: string): SemainePeri {
       if (!moment || moment.jours.indexOf(jour) === -1)
         continue;
       const duMoment = creneaux.filter((c) => moment.codes.indexOf(c.code) !== -1 && c.jours.indexOf(jour) !== -1);
-      const inscrits = (code: string) => ctx.enfants.filter((e) => presences[`${date}|${code}|${e.id}`]).map((e) => e.id);
+      // Venus sans être inscrits : leurs créneaux d'après les heures pointées.
+      const venus: Record<string, string[]> = {};
+      for (const e of ctx.enfants) {
+        const p = pointes[`${date}|${m}|enfant|${e.id}`];
+        if (p && p.statut === 'present' && !duMoment.some((c) => presences[`${date}|${c.code}|${e.id}`]))
+          venus[e.id] = creneauxPointes_(p, duMoment);
+      }
+      const inscrits = (code: string) => ctx.enfants
+        .filter((e) => presences[`${date}|${code}|${e.id}`] || (venus[e.id] && venus[e.id].indexOf(code) !== -1)).map((e) => e.id);
       const parCode = duMoment.map((c) => ({ code: c.code, libelle: c.libelle, debut: c.debut, fin: c.fin, enfants: inscrits(c.code) }));
       const enfants = ctx.enfants
-        .map((e) => ({ id: e.id, prenom: e.prenom, nom: e.nom, codes: parCode.filter((c) => c.enfants.indexOf(e.id) !== -1).map((c) => c.code) }))
+        .map((e) => ({ id: e.id, prenom: e.prenom, nom: e.nom, codes: parCode.filter((c) => c.enfants.indexOf(e.id) !== -1).map((c) => c.code),
+          inscrit: !venus[e.id] }))
         .filter((e) => e.codes.length)
         .sort((a, b) => (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'));
       const plages = plagesPrevues_(date, m, ctx);
@@ -326,7 +339,17 @@ function semainePeri_(lundiDemande: string): SemainePeri {
     const fermee = fermetures.find((f) => date >= f.debut && date <= f.fin);
     jours.push({ date, jour, fermeture: fermee ? fermee.motif || 'Fermé' : '', moments: fermee ? [] : moments });
   }
-  return { lundi, precedente: ajouterJours_(lundi, -7), suivante: ajouterJours_(lundi, 7), aujourdhui: aujourdhui_(), jours };
+  return { lundi, precedente: ajouterJours_(lundi, -7), suivante: ajouterJours_(lundi, 7), aujourdhui, jours };
+}
+/**
+ * Les créneaux où un enfant pointé était là : de son arrivée à son départ. Pas encore parti : jusqu'à maintenant ;
+ * départ oublié un jour passé : seulement le créneau de son arrivée. Toujours au moins un créneau.
+ */
+function creneauxPointes_(p: LignePointage, creneaux: { code: string; debut: string; fin: string }[]): string[] {
+  const fin = p.depart || (p.date === aujourdhui_() ? Utilities.formatDate(new Date(), TZ, 'HH:mm') : '');
+  const codes = creneaux.filter((c) => p.arrivee < (c.fin || '24:00') && fin > c.debut).map((c) => c.code);
+  if (codes.length || !creneaux.length) return codes;
+  return [(creneaux.filter((c) => p.arrivee < (c.fin || '24:00'))[0] || creneaux[creneaux.length - 1]).code];
 }
 /** « Léo » + « MAROT » → « Léo M. » (Slack : pas de noms de famille en entier). */
 function nomCourt_(prenom: string, nom: string): string {

@@ -78,7 +78,7 @@ L'onglet **📋 Pointage** (dans 🧒 Périscolaire) sert à l'adulte qui encadr
 - sans réseau, les saisies attendent sur le téléphone et partent toutes seules au retour du réseau ;
 - un salarié peut remplacer un parent un soir : il s'inscrit à la mission « Périscolaire » comme un parent (refusé s'il est déjà au planning `peri_encadrement` sur ce créneau), et ses heures pointées vont dans la section `salarie` de `peri_synthese` ;
 - le matin est pointé par les salariés, le soir par tout encadrant ; on corrige jusqu'à minuit, ensuite seuls les administrateurs (ligne `admins`) corrigent les jours passés ;
-- l'onglet **📅 Semaine** (salariés et administrateurs) : les effectifs attendus de la semaine, avec les manques d'adultes.
+- l'onglet **📅 Semaine** (salariés et administrateurs) : les effectifs de la semaine (inscrits, plus les enfants pointés sans être inscrits), avec les manques d'adultes.
 
 Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_synthese_peri`) : `tarif_matin` le matin ; le soir, `tarif_soir_court` si le parent arrive au plus tard à `heure_bascule_soir`, `tarif_soir_long` après ; un départ non pointé est signalé et non facturé. **Parent bénévole** : quand un des parents de l'enfant est pointé présent comme encadrant, le créneau est offert (colonne `creneaux_offerts`). Le soir, chaque heure compte à part : s'il encadre une heure et que l'enfant en reste deux, l'autre heure est facturée `tarif_soir_court`. Les heures des bénévoles viennent des missions (pas du pointage, pour ne pas les compter deux fois). Aucun montant n'est affiché dans l'appli.
 
