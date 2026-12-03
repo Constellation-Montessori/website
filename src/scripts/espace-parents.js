@@ -455,6 +455,7 @@ let seulementManquantes = true;
     Pour un nouveau type : copier une ligne et changer le nom, l'emoji et la couleur. */
 const TYPES = {
   'Périscolaire':           { emoji: '🧒', couleur: '#1f6fd1' }, // bleu
+  'Surveillance du midi':   { emoji: '🍽️', couleur: '#a16207' }, // ocre
   'Ménage':                 { emoji: '🧹', couleur: '#17803f' }, // vert
   'Entretien':              { emoji: '🔧', couleur: '#c2410c' }, // orange brique
   'Tâches administratives': { emoji: '📋', couleur: '#7c3aed' }, // violet
