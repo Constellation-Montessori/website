@@ -413,8 +413,8 @@ function afficherEnregistrement(dernierOk) {
   clearTimeout(finEnregistrement);
   ligne.classList.remove('fini');
   if (periEnvois > 0) {
-    ligne.innerHTML = '<span class="roue" aria-hidden="true"></span>';
-    ligne.appendChild(document.createTextNode(periEnvois > 1 ? 'Enregistrement de ' + periEnvois + ' modifications…' : 'Enregistrement…'));
+    // Texte seul : la roue est déjà dans la case touchée.
+    ligne.textContent = periEnvois > 1 ? 'Enregistrement de ' + periEnvois + ' modifications…' : 'Enregistrement…';
     return;
   }
   if (dernierOk === false) { ligne.textContent = ''; return; }
@@ -426,7 +426,8 @@ function afficherEnregistrement(dernierOk) {
 async function copierSemainePeri() {
   const n = Number($('peri-nb-semaines').value);
   const bouton = $('peri-copier');
-  boutonEnAttente(bouton, 'Recopie…');
+  bouton.disabled = true;
+  bouton.textContent = 'Recopie…'; // la roue est sur la grille
   afficherMessage('');
   try {
     await periFile; // attendre les cases en cours d'envoi
@@ -492,7 +493,8 @@ function effacer(cle) { try { localStorage.removeItem(cle); } catch (e) {} }
 
 /**
  * Appel au serveur du site (/api/espace-parents), qui le transmet à Apps Script avec le jeton du cookie.
- * Réponse : { ok: true, resultat } ou { ok: false, erreur }. Chaque appel est signalé en haut de l'écran.
+ * Réponse : { ok: true, resultat } ou { ok: false, erreur }. Un appel un peu long est signalé en haut de l'écran,
+ * sauf si la page montre déjà une roue ailleurs (voir majActivite).
  * Un problème de réseau donne un message contenant « réseau » : le pointage le reconnaît et réessaie plus tard.
  */
 async function appelerServeur(fonction, ...args) {
@@ -525,43 +527,51 @@ async function appelerServeur(fonction, ...args) {
 
 // ----- Activité avec le serveur -----
 const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire'];
-// Écran de connexion : le bouton montre déjà l'attente (« Envoi du code… », « Vérification… »).
-const ATTENTE_DANS_BOUTON = ['demanderCodeConnexion', 'validerCodeConnexion'];
 const enCours = [];          // un élément par appel en cours : 'ecriture' ou 'lecture'
-let activiteDelai = null, activiteFin = null;
+let activiteSuivi = null, activiteFin = null;
 function debutActivite(fonction) {
-  // Une seule roue à la fois : rien en haut si le bouton ou la roue plein écran montre déjà l'attente.
-  if (ATTENTE_DANS_BOUTON.indexOf(fonction) !== -1 || (fonction === 'chargerTout' && !$('chargement').hidden)) return () => {};
   const genre = ECRITURES.indexOf(fonction) !== -1 ? 'ecriture' : 'lecture';
   enCours.push(genre);
-  clearTimeout(activiteFin);
-  $('activite').classList.add('actif');
-  // L'étiquette n'apparaît que si l'appel dure un peu (pas de clignotement pour un appel rapide).
-  if (!activiteDelai) activiteDelai = setTimeout(() => { activiteDelai = null; majActivite(); }, 350);
-  else majActivite(true);
+  // Rien tout de suite (pas de clignotement pour un appel rapide), puis on suit ce qui est à l'écran jusqu'à la réponse.
+  if (!activiteSuivi) activiteSuivi = setInterval(majActivite, 350);
   let fini = false;
   return (ok) => {
     if (fini) return;
     fini = true;
     enCours.splice(enCours.indexOf(genre), 1);
-    if (enCours.length) { majActivite(true); return; }
-    clearTimeout(activiteDelai); activiteDelai = null;
-    $('activite').classList.remove('actif');
+    if (enCours.length) return;
+    clearInterval(activiteSuivi); activiteSuivi = null;
     const t = $('activite-texte');
-    // Fin d'un enregistrement réussi : « Enregistré ✓ » un instant. Sinon on efface (l'erreur s'affiche ailleurs).
-    if (ok && genre === 'ecriture') {
+    const montrait = $('activite').classList.contains('actif');
+    $('activite').classList.remove('actif');
+    // Fin d'un enregistrement annoncé ici : « Enregistré ✓ » un instant. Sinon on efface (la confirmation ou l'erreur est ailleurs).
+    if (ok && montrait && genre === 'ecriture') {
       t.className = 'visible ok';
       t.textContent = 'Enregistré ✓';
       activiteFin = setTimeout(() => { t.className = ''; }, 1500);
-    } else t.className = '';
+    } else if (montrait) t.className = '';
   };
 }
-function majActivite(siVisible) {
+/** Une autre roue est-elle déjà à l'écran (dans un bouton, une case, une liste…) ? */
+function roueAilleurs() {
+  return [...document.querySelectorAll('.roue, .case.envoi')].some((e) => {
+    if (e.closest('#activite-texte')) return false;
+    const c = e.getBoundingClientRect(); // tout à zéro si l'élément est caché
+    return c.width > 0 && c.bottom > 0 && c.top < window.innerHeight;
+  });
+}
+/** Barre et étiquette du haut. Une seule roue à la fois : rien en haut si la page montre déjà l'attente. */
+function majActivite() {
   const t = $('activite-texte');
-  if (!enCours.length || (siVisible && !t.classList.contains('visible'))) return;
+  const montrer = !roueAilleurs();
+  if (!montrer && !$('activite').classList.contains('actif')) return;
+  clearTimeout(activiteFin);
+  $('activite').classList.toggle('actif', montrer);
+  t.className = montrer ? 'visible' : '';
+  if (!montrer) return;
   const n = enCours.filter((x) => x === 'ecriture').length;
   const texte = n > 1 ? 'Enregistrement (' + n + ')…' : n ? 'Enregistrement…' : 'Chargement…';
-  t.className = 'visible';
+  if (t.textContent === texte && t.querySelector('.roue')) return; // déjà affiché : la roue continue de tourner
   t.innerHTML = '<span class="roue" aria-hidden="true"></span>';
   t.appendChild(document.createTextNode(texte));
 }
@@ -1365,7 +1375,7 @@ function appliquerPointage(v) {
 }
 
 async function chargerPointage(date, creneau) {
-  $('pt-date').textContent = 'Chargement…';
+  $('pt-date').innerHTML = '<span class="roue dans-bouton" aria-hidden="true"></span>Chargement…';
   $('pt-corps').classList.add('en-charge-estompe');
   try {
     const v = await appeler('getPointage', nom(), date || '', creneau || '');
@@ -1815,7 +1825,7 @@ function afficherBasculePointage() {
   $('pt-etat').hidden = psVue && !fileDeMoi().length;
 }
 async function chargerSemainePeri(lundi) {
-  $('ps-titre').textContent = 'Chargement…';
+  $('ps-titre').textContent = lundi ? 'Semaine du ' + jourDuMois(lundi) + ' ' + moisCourt(lundi) : 'Semaine';
   $('ps-precedente').disabled = $('ps-suivante').disabled = true;
   $('ps-jours').innerHTML = '<div class="chargement"><span class="roue" aria-hidden="true"></span>Chargement de la semaine…</div>';
   try {
@@ -1852,6 +1862,9 @@ function rendreSemainePeri(s) {
       const n = m.enfants.length;
       tete.appendChild(el('span', 'ps-nb', n + (n > 1 ? ' enfants' : ' enfant')));
       bloc.appendChild(tete);
+      // Enfants pointés sans être inscrits : déjà dans les totaux, on dit combien.
+      const venus = m.enfants.filter((e) => e.inscrit === false).length;
+      if (venus) bloc.appendChild(el('p', 'ps-venus', 'dont ' + venus + ' sans inscription'));
       // Le soir : combien d'enfants à chaque créneau officiel (soir1, soir2…).
       if (m.creneaux.length > 1)
         bloc.appendChild(el('p', 'ps-creneaux', m.creneaux.map((c) => plage(c.debut, c.fin) + ' : ' + c.enfants).join(' · ')));
@@ -1886,6 +1899,7 @@ function rendreSemainePeri(s) {
           // Seulement une partie du soir : on dit laquelle.
           if (m.creneaux.length > 1 && e.codes.length < m.creneaux.length)
             li.appendChild(el('small', '', ' ' + e.codes.map((c) => { const x = m.creneaux.find((y) => y.code === c); return plage(x.debut, x.fin); }).join(', ')));
+          if (e.inscrit === false) li.appendChild(el('small', 'ps-venu', ' sans inscription'));
           ul.appendChild(li);
         }
         d.appendChild(ul);
