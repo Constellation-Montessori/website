@@ -67,15 +67,15 @@ function verifierClasseur(): string {
     });
   }
 
-  // Missions à venir : chaque nom inscrit doit être celui d'un parent (sinon ses heures ne comptent pas).
-  const noms = parents.map((p) => p.nom);
+  // Missions à venir : chaque nom inscrit doit être celui d'un parent (sinon ses heures ne comptent pas) ou d'un salarié.
+  const noms = parents.map((p) => p.nom).concat(lireSalaries_().map((s) => s.nom));
   const inconnus: Record<string, string> = {};
   for (const m of missionsAVenir_()) {
     for (const n of m.inscrits) {
       if (!noms.some((x) => memeNom_(n, x))) inconnus[n] = inconnus[n] || `${m.date} ${m.intitule}`;
     }
   }
-  for (const n of Object.keys(inconnus)) problemes.push(`missions : « ${n} » (ex. ${inconnus[n]}) ne correspond à aucun nom de l’onglet parents.`);
+  for (const n of Object.keys(inconnus)) problemes.push(`missions : « ${n} » (ex. ${inconnus[n]}) ne correspond à aucun nom des onglets parents et salaries.`);
 
   // Soirées de périscolaire à venir : une ligne par heure, et chaque heure a sa jumelle.
   const ecart: Record<string, number> = {};

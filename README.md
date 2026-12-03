@@ -45,7 +45,7 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 
 | Condition | Donne accès à |
 |---|---|
-| `benevole_valide` coché | La carte 🙋 Missions |
+| `benevole_valide` coché (parents), ou salarié actif (`salaries`) | La carte 🙋 Missions |
 | Son id figure dans la colonne `parents` d'un enfant actif | 🧒 Périscolaire, onglet Inscription |
 | `encadrant_peri` coché (parents), salarié actif (`salaries`), numéro/e-mail dans la ligne `admins` de `parametres`, ou inscrit ce jour-là à une mission « Périscolaire » | 🧒 Périscolaire, onglet 📋 Pointage |
 | Salarié actif, ou numéro/e-mail dans la ligne `admins` | 🧒 Périscolaire, onglet 📅 Semaine |
@@ -76,6 +76,7 @@ L'onglet **📋 Pointage** (dans 🧒 Périscolaire) sert à l'adulte qui encadr
 - les enfants inscrits du créneau (matin ou soir) sont déjà listés : on touche l'enfant à son arrivée, puis « Parent arrivé » à son départ ; un enfant venu sans inscription s'ajoute depuis la liste ;
 - les adultes prévus : les salariés de `peri_encadrement`, et les bénévoles inscrits aux missions « Périscolaire » du jour (cases `benevole_N` de `missions`) ; le matin, les salariés actifs sont présents d'office (leurs heures du matin ne sont pas comptées) ; une alerte reste affichée tant qu'il y a moins de `adultes_min_soir` adultes le soir ;
 - sans réseau, les saisies attendent sur le téléphone et partent toutes seules au retour du réseau ;
+- un salarié peut remplacer un parent un soir : il s'inscrit à la mission « Périscolaire » comme un parent (refusé s'il est déjà au planning `peri_encadrement` sur ce créneau), et ses heures pointées vont dans la section `salarie` de `peri_synthese` ;
 - le matin est pointé par les salariés, le soir par tout encadrant ; on corrige jusqu'à minuit, ensuite seuls les administrateurs (ligne `admins`) corrigent les jours passés ;
 - l'onglet **📅 Semaine** (salariés et administrateurs) : les effectifs attendus de la semaine, avec les manques d'adultes.
 

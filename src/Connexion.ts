@@ -126,7 +126,7 @@ interface Identite {
 
 /**
  * Vérifie le JWT et retrouve la personne liée au numéro (un parent, ou à défaut un salarié), avec ses droits :
- *  - bénévole (missions) : case « benevole_valide » cochée dans l'onglet parents ;
+ *  - bénévole (missions) : case « benevole_valide » cochée dans l'onglet parents, ou salarié actif ;
  *  - parent (périscolaire) : son id figure dans la colonne « parents » d'un enfant actif ;
  *  - encadrant (pointage du périscolaire) : case « encadrant_peri » cochée, salarié actif (onglet salaries),
  *    ou bénévole inscrit aujourd'hui à une mission « Périscolaire » (onglet missions) ;
@@ -140,7 +140,7 @@ function identifier_(jeton: string, _nom: string): Identite {
   if (!p && !s) throw new Error(ERREUR_CONNEXION); // numéro retiré ou désactivé depuis
   const admin = estAdminPeri_(telephone, p ? p.email : '');
   if (s) {
-    return { telephone, moi: { id: s.id, nom: s.nom, benevole: false, parent: false, salarie: true, encadrant: true, admin } };
+    return { telephone, moi: { id: s.id, nom: s.nom, benevole: true, parent: false, salarie: true, encadrant: true, admin } };
   }
   const parent = p as Parent;
   const enfants = lireEnfants_().filter((e) => e.actif);
@@ -163,7 +163,7 @@ function personneConnectee_(jeton: string, nom: string): Personne {
   return identifier_(jeton, nom).moi;
 }
 
-/** Pour les missions : il faut en plus que la case « benevole_valide » soit cochée. */
+/** Pour les missions : il faut en plus être salarié, ou avoir la case « benevole_valide » cochée. */
 function benevoleConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
   if (!moi.benevole) throw new Error('Les missions sont réservées aux bénévoles validés par les administrateurs.');

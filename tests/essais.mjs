@@ -24,11 +24,11 @@ function nouveau(heure = '16:20') {
 }
 const s = (o) => ({ saisi_le: maintenant(), date: JOUR_ESSAI, statut: 'present', arrivee: '', depart: '', ...o });
 
-essai('connexion : un salarié se connecte, est encadrant, ne voit ni missions ni périscolaire', () => {
+essai('connexion : un salarié se connecte, est encadrant, voit les missions mais pas les inscriptions des enfants', () => {
   const t = nouveau();
   const r = t.tout('antoine');
-  assert.deepEqual({ ...r.personne }, { id: 'S001', nom: 'Antoine LEROY', benevole: false, parent: false, salarie: true, encadrant: true, admin: false });
-  assert.deepEqual(r.missions, []);
+  assert.deepEqual({ ...r.personne }, { id: 'S001', nom: 'Antoine LEROY', benevole: true, parent: false, salarie: true, encadrant: true, admin: false });
+  assert.deepEqual([...r.missions], [...t.tout('lise').missions]);
   assert.equal(r.peri, null);
   assert.equal(r.pointage.creneau, 'soir');
 });
@@ -716,6 +716,32 @@ essai('bénévoles du périscolaire : lus dans les missions « Périscolaire »,
   // Un parent ni encadrant ni inscrit ne peut pas être pointé comme adulte.
   assert.match(t.saisir('antoine', '', [s({ date: '2026-12-04', creneau: 'soir', type: 'adulte', personne_id: 'P004', arrivee: '16:15' })]).refusees[0].raison,
     /pas encadrant/);
+});
+essai('salariés et missions : inscription et retrait comme un parent', () => {
+  const t = nouveau();
+  const menage = t.tout('antoine').missions.find((x) => x.type === 'Ménage');
+  // Vendredi, Antoine est au planning du soir : ça n'empêche pas une mission qui n'est pas du périscolaire.
+  assert.deepEqual([...t.b.appeler('inscrire', [t.b.jeton('antoine'), '', menage.cle])[0].inscrits], ['Antoine LEROY']);
+  assert.deepEqual([...t.b.appeler('desinscrire', [t.b.jeton('antoine'), '', menage.cle])[0].inscrits], []);
+  // Un parent sans benevole_valide reste refusé.
+  assert.throws(() => t.b.appeler('inscrire', [t.b.jeton('marc'), '', menage.cle]), /réservées aux bénévoles/);
+});
+essai('salariés et missions : remplacer un parent le soir, sauf si on y travaille déjà ; heures pointées payées', () => {
+  const t = nouveau('09:00');
+  const soir = (date) => t.tout('pauline').missions.filter((x) => x.date === date && x.type === 'Périscolaire').map((x) => x.cle);
+  // Antoine est au planning du vendredi soir : refusé, et rien n'est écrit.
+  assert.throws(() => t.b.appeler('inscrire', [t.b.jeton('antoine'), '', ...soir('2026-12-04')]), /Vous encadrez déjà/);
+  assert.ok(!JSON.stringify(t.tout('lise').missions).includes('Antoine'));
+  // Pauline n'est qu'au planning du jeudi matin : elle peut prendre le jeudi soir.
+  t.b.appeler('inscrire', [t.b.jeton('pauline'), '', ...soir(JOUR_ESSAI)]);
+  const adulte = t.b.appeler('getPointage', [t.b.jeton('pauline'), '', JOUR_ESSAI, 'soir']).adultes.find((a) => a.id === 'S002');
+  assert.ok(adulte.prevu && adulte.salarie);
+  assert.doesNotMatch(t.b.appeler('verifierClasseur', []), /Pauline ROUX/);
+  // Ses heures pointées vont aux salariés, pas aux bénévoles.
+  reglerHorloge(`${JOUR_ESSAI}T18:20`);
+  t.saisir('pauline', '', [s({ creneau: 'soir', type: 'adulte', personne_id: 'S002', arrivee: '16:15', depart: '18:15' })]);
+  const lignes = t.synthese().filter((l) => l.personne_id === 'S002');
+  assert.deepEqual(lignes.map((l) => [l.section, l.heures]), [['salarie', '2']]);
 });
 essai('inscription à une mission Périscolaire depuis l’appli : visible tout de suite au pointage', () => {
   const t = nouveau('10:00');

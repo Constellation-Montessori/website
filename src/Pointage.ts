@@ -443,13 +443,17 @@ function adultesPrevus_(date: string, moment: string, ctx: ContextePointage): { 
  */
 function missionsPeriDuJour_(date: string): { debut: string; fin: string; noms: string[]; necessaires: number }[] {
   return enCache_(cleMissionsPeri_(date), 600, () => lireLignes_(ONGLETS.missions)
-    .filter((l) => dateIso_(l.date) === date && clePersonne_(l.type).indexOf('periscolaire') !== -1)
+    .filter((l) => dateIso_(l.date) === date && estMissionPeri_(l.type))
     .map((l) => ({
       debut: heure_(l.debut),
       fin: heure_(l.fin),
       noms: Object.keys(l).filter((k) => CASE_BENEVOLE.test(k)).sort().map((k) => l[k]).filter(Boolean),
       necessaires: nombre_(l.benevoles_necessaires, 0),
     })));
+}
+/** « Périscolaire », « Accueil périscolaire »… */
+function estMissionPeri_(type: string): boolean {
+  return clePersonne_(type).indexOf('periscolaire') !== -1;
 }
 const cleMissionsPeri_ = (date: string) => `missionsPeri|${date}`;
 
@@ -465,6 +469,12 @@ function benevolePeriLe_(parentId: string, date: string): boolean {
   if (!missions.length) return false;
   const moi = encadrantsPeri_(true).filter((a) => a.id === parentId);
   return !!moi.length && missions.some((mi) => mi.noms.some((n) => !!trouverAdulte_(n, moi)));
+}
+
+/** Ce salarié est-il déjà au planning peri_encadrement, ce jour-là, sur une plage qui recouvre ces heures ? */
+function auPlanningPeri_(salarieId: string, date: string, debut: string, fin: string): boolean {
+  return plagesPrevues_(date, debut < HEURE_MIDI ? 'matin' : 'soir', contextePointage_())
+    .some((p) => p.planning && p.ids.indexOf(salarieId) !== -1 && p.debut < (fin || '24:00') && p.fin > debut);
 }
 
 /** « Matin », « Soir 1 », « 16h15-17h15 »… → matin ou soir. */

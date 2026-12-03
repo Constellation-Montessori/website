@@ -32,7 +32,7 @@ interface MissionVue {
 interface Personne {
   id: string;
   nom: string;
-  benevole: boolean; // missions
+  benevole: boolean; // missions (bénévoles validés et salariés)
   parent: boolean; // périscolaire de ses enfants
   salarie: boolean; // salarié du périscolaire (onglet salaries)
   encadrant: boolean; // pointage du périscolaire
@@ -134,7 +134,7 @@ function chargerTout(jeton: string, nom: string): {
   return {
     jeton: signerJeton_(telephone),
     personne: moi,
-    // Missions : pour les bénévoles. Périscolaire : pour les parents.
+    // Missions : pour les bénévoles et les salariés. Périscolaire : pour les parents.
     missions: moi.benevole ? missionsAVenir_() : [],
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
     // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
@@ -144,9 +144,14 @@ function chargerTout(jeton: string, nom: string): {
 
 /** cles : une mission, ou les deux heures d'une soirée de périscolaire. */
 function inscrire(jeton: string, nomChoisi: string, ...cles: string[]): MissionVue[] {
-  const nom = benevoleConnecte_(jeton, nomChoisi).nom;
-  return modifierMissions_(cles, nom, (cases) => {
+  const moi = benevoleConnecte_(jeton, nomChoisi);
+  const nom = moi.nom;
+  return modifierMissions_(cles, nom, (cases, mission) => {
     if (cases.some((c) => memeNom_(c, nom))) throw new Error('Vous êtes déjà inscrit·e sur cette mission.');
+    // Un salarié peut remplacer un parent le soir, mais pas s'il y travaille déjà : il compterait pour deux.
+    if (moi.salarie && estMissionPeri_(mission.type) && auPlanningPeri_(moi.id, mission.date, mission.debut, mission.fin)) {
+      throw new Error('Vous encadrez déjà le périscolaire sur ce créneau (planning des salariés) : cette place est pour une autre personne.');
+    }
     const libre = cases.findIndex((c) => c.trim() === '');
     if (libre === -1) throw new Error('Désolé, il n’y a plus de case libre sur cette mission.');
     return { index: libre, valeur: nom, action: 'inscription' };
@@ -222,7 +227,7 @@ function versMission_(l: string[], ligne: number, c: ColonnesMissions): MissionV
 function modifierMissions_(
   cles: string[],
   nom: string,
-  choisir: (cases: string[]) => { index: number; valeur: string; action: string },
+  choisir: (cases: string[], mission: MissionVue) => { index: number; valeur: string; action: string },
 ): MissionVue[] {
   const lignes = cles.map((cle) => Number(String(cle).split('|')[0]));
   if (!lignes.length || lignes.some((ligne) => !(ligne > 1))) throw new Error('Mission introuvable.');
@@ -243,7 +248,7 @@ function modifierMissions_(
       const mission = versMission_(avant, ligne, colonnes);
       if (!mission || mission.cle !== cles[i]) throw new Error(modifie);
       if (!mission.modifiable) throw new Error('Cette mission a déjà commencé : elle n’est plus modifiable ici.');
-      return { ligne, mission, choix: choisir(colonnes.cases.map((c) => avant[c])) };
+      return { ligne, mission, choix: choisir(colonnes.cases.map((c) => avant[c]), mission) };
     });
     for (const { ligne, choix } of ecritures) sh.getRange(ligne, colonnes.cases[choix.index] + 1).setValue(choix.valeur);
     ajouterLignes_(ONGLETS.journal, ecritures.map(({ ligne, mission, choix }) => ({
