@@ -54,7 +54,7 @@ const COLONNES: Record<string, string[]> = {
   salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif'],
   peri_pointages: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
   peri_synthese: ['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
-    'montant_eur', 'hors_inscription', 'anomalies', 'heures'],
+    'montant_eur', 'hors_inscription', 'anomalies', 'heures', 'creneaux_offerts'],
 };
 
 /**

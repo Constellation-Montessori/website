@@ -252,7 +252,7 @@ essai('facturation et synthèse : 3 € / 6 € / 9 €, bascule 17:15 incluse, 
   feuille.lignes[feuille.lignes.length - 1] = ['2026-12-03 08:50:00', JOUR_ESSAI, 'matin', 'adulte', 'S002', '08:10', '08:50', 'present', 'oui', 'S002'];
   reglerHorloge(`${JOUR_ESSAI}T18:20`);
   t.saisir('antoine', '', [
-    s({ creneau: 'soir', type: 'enfant', personne_id: 'E01', arrivee: '16:15', depart: '17:15' }), // 6 €
+    s({ creneau: 'soir', type: 'enfant', personne_id: 'E01', arrivee: '16:15', depart: '17:15' }), // offert : Lise, sa mère, encadre
     s({ creneau: 'soir', type: 'enfant', personne_id: 'E02', arrivee: '16:15', depart: '17:16' }), // 9 €
     s({ creneau: 'soir', type: 'enfant', personne_id: 'E03', arrivee: '16:15' }),                  // départ non pointé
     s({ creneau: 'soir', type: 'enfant', personne_id: 'E04', arrivee: '16:15', depart: '16:50' }), // hors inscription, 6 €
@@ -261,7 +261,7 @@ essai('facturation et synthèse : 3 € / 6 € / 9 €, bascule 17:15 incluse, 
   ]);
   const syn = t.synthese();
   const ligne = (section, id) => syn.find((l) => l.section === section && l.personne_id === id);
-  assert.deepEqual([ligne('enfant', 'E01').matins, ligne('enfant', 'E01').soirs_court, ligne('enfant', 'E01').montant_eur], ['1', '1', '9']);
+  assert.deepEqual([ligne('enfant', 'E01').matins, ligne('enfant', 'E01').soirs_court, ligne('enfant', 'E01').montant_eur], ['1', '0', '3']);
   assert.equal(ligne('enfant', 'E01').famille, 'MAROT');
   assert.deepEqual([ligne('enfant', 'E02').matins, ligne('enfant', 'E02').soirs_long, ligne('enfant', 'E02').montant_eur], ['0', '1', '9']);
   assert.equal(ligne('enfant', 'E03').montant_eur, '0');
@@ -281,6 +281,45 @@ essai('facturation et synthèse : 3 € / 6 € / 9 €, bascule 17:15 incluse, 
   const apres = t.synthese().find((l) => l.section === 'enfant' && l.personne_id === 'E03');
   assert.equal(apres.montant_eur, '9');
   assert.equal(apres.anomalies, '');
+});
+essai('facturation : les créneaux encadrés par un parent de l’enfant (pointé présent) sont offerts, heure par heure', () => {
+  // Léo (E01) et Inès (E06) sont les enfants de Lise (P001) ; Noé (E03) non.
+  const soir = (parent, depart = '18:15') => {
+    const t = nouveau('18:30');
+    t.saisir('antoine', '', [
+      ...['E01', 'E06', 'E03'].map((id) => s({ creneau: 'soir', type: 'enfant', personne_id: id, arrivee: '16:15', depart })),
+      ...(parent ? [s({ creneau: 'soir', type: 'adulte', personne_id: 'P001', ...parent })] : []),
+    ]);
+    const syn = t.synthese();
+    return ['E01', 'E06', 'E03'].map((id) => {
+      const l = syn.find((x) => x.section === 'enfant' && x.personne_id === id);
+      return [l.montant_eur, l.soirs_court, l.soirs_long, l.creneaux_offerts, l.anomalies].join('|');
+    });
+  };
+  const court = '6|1|0|0|', long = '9|0|1|0|', uneHeure = '6|1|0|1|', deux = '0|0|0|2|', une = '0|0|0|1|';
+  assert.deepEqual(soir(null), [long, long, long]);
+  assert.deepEqual(soir({ arrivee: '16:15', depart: '18:15' }), [deux, deux, long]); // toute la soirée, fratrie comprise
+  assert.deepEqual(soir({ arrivee: '16:20', depart: '17:20' }), [uneHeure, uneHeure, long]); // la 1re heure, à 5 minutes près
+  assert.deepEqual(soir({ arrivee: '17:10', depart: '18:15' }), [uneHeure, uneHeure, long]); // la 2e heure
+  assert.deepEqual(soir({ arrivee: '16:15', depart: '17:15' }, '17:15'), [une, une, court]);
+  assert.deepEqual(soir({ arrivee: '16:15', depart: '17:20' }, '17:20'), [deux, deux, long]); // part avec ses enfants
+  assert.deepEqual(soir({ statut: 'absent' }), [long, long, long]); // inscrit mais absent : facturé
+  // Départ du parent oublié : facturé normalement et signalé.
+  assert.deepEqual(soir({ arrivee: '16:15' })[0], '9|0|1|0|départ du parent bénévole non pointé 03/12 soir');
+});
+essai('facturation : matin offert aussi ; colonne creneaux_offerts ajoutée à un ancien onglet', () => {
+  const t = nouveau('08:50');
+  const syn = t.b.ss.getSheetByName('peri_synthese');
+  assert.equal(syn.lignes[0].indexOf('creneaux_offerts'), -1);
+  t.b.ss.getSheetByName('peri_pointages').lignes.push(
+    ['2026-12-03 08:20:00', JOUR_ESSAI, 'matin', 'enfant', 'E01', '08:15', '', 'present', 'oui', 'S002'],
+    ['2026-12-03 08:20:00', JOUR_ESSAI, 'matin', 'enfant', 'E02', '08:15', '', 'present', 'oui', 'S002'],
+    ['2026-12-03 08:50:00', JOUR_ESSAI, 'matin', 'adulte', 'P001', '08:15', '08:45', 'present', 'non', 'S002']);
+  const l = t.synthese().filter((x) => x.section === 'enfant');
+  assert.deepEqual(l.map((x) => [x.personne_id, x.montant_eur, x.matins, x.creneaux_offerts]).sort(), [['E01', '0', '0', '1'], ['E02', '3', '1', '0']]);
+  assert.equal(syn.lignes[0].filter((x) => x === 'creneaux_offerts').length, 1);
+  t.synthese();
+  assert.equal(syn.lignes[0].filter((x) => x === 'creneaux_offerts').length, 1);
 });
 essai('tarifs et bascule lus dans parametres', () => {
   const t = nouveau('18:20');

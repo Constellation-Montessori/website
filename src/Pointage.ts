@@ -625,16 +625,50 @@ function tarifsPeri_(): Tarifs {
  *  - matin présent : tarif_matin ;
  *  - soir : départ ≤ heure_bascule_soir → tarif_soir_court, après → tarif_soir_long (sans tolérance) ;
  *  - soir sans départ : 0 € et anomalie « départ non pointé » (rien n'est deviné : un admin corrige).
+ * Un de ses parents encadrait (pointé présent) : ses créneaux sont offerts, voir creneauxOfferts_. Le soir, s'il reste
+ * une heure sans le parent, elle est facturée tarif_soir_court.
  */
-function facturer_(l: LignePointage, tarifs: Tarifs): { montant: number; forfait: string; anomalie: string } {
+function facturer_(l: LignePointage, tarifs: Tarifs, moments: Moments, parentsPointes: LignePointage[]): {
+  montant: number; forfait: string; offerts: number; anomalie: string;
+} {
   if (!l || l.statut !== 'present')
-    return { montant: 0, forfait: '', anomalie: '' };
+    return { montant: 0, forfait: '', offerts: 0, anomalie: '' };
+  if (l.creneau === 'soir' && !l.depart)
+    return { montant: 0, forfait: '', offerts: 0, anomalie: 'départ non pointé' };
+  const { total, offerts } = creneauxOfferts_(l, tarifs, moments, parentsPointes);
+  // Sans l'heure de départ du parent, on ne sait pas ce qu'il a encadré : facturé normalement, et signalé.
+  const anomalie = parentsPointes.some((p) => !p.arrivee || !p.depart) ? 'départ du parent bénévole non pointé' : '';
+  if (offerts && offerts === total)
+    return { montant: 0, forfait: '', offerts, anomalie };
   if (l.creneau === 'matin')
-    return { montant: tarifs.matin, forfait: 'matin', anomalie: '' };
-  if (!l.depart)
-    return { montant: 0, forfait: '', anomalie: 'départ non pointé' };
-  return l.depart <= tarifs.bascule ? { montant: tarifs.soirCourt, forfait: 'soir_court', anomalie: '' }
-    : { montant: tarifs.soirLong, forfait: 'soir_long', anomalie: '' };
+    return { montant: tarifs.matin, forfait: 'matin', offerts, anomalie };
+  return offerts || l.depart <= tarifs.bascule ? { montant: tarifs.soirCourt, forfait: 'soir_court', offerts, anomalie }
+    : { montant: tarifs.soirLong, forfait: 'soir_long', offerts, anomalie };
+}
+/**
+ * Les créneaux où l'enfant était là (le matin, ou chaque heure du soir, coupée à heure_bascule_soir), et combien sont
+ * offerts : un de ses parents était pointé présent au moins la moitié du temps que l'enfant y a passé
+ * (un parent pointé à 16h20, ou parti à 17h20, ne change donc rien).
+ */
+function creneauxOfferts_(l: LignePointage, tarifs: Tarifs, moments: Moments, parentsPointes: LignePointage[]): { total: number; offerts: number } {
+  const m = moments[l.creneau];
+  if (!m)
+    return { total: 0, offerts: 0 };
+  const tranches = l.creneau === 'soir' ? [['00:00', tarifs.bascule], [tarifs.bascule, '24:00']] : [['00:00', '24:00']];
+  let total = 0;
+  let offerts = 0;
+  for (const [debut, fin] of tranches) {
+    const de = Math.max(minutes_(debut), minutes_(l.arrivee || m.debut));
+    const a = Math.min(minutes_(fin), minutes_(l.depart || m.fin));
+    if (a <= de)
+      continue;
+    total++;
+    const couvert = parentsPointes.some((p) => p.arrivee && p.depart
+      && Math.min(a, minutes_(p.depart)) - Math.max(de, minutes_(p.arrivee)) >= (a - de) / 2);
+    if (couvert)
+      offerts++;
+  }
+  return { total, offerts };
 }
 // ---------------------------------------------------------------------------
 // Synthèse (onglet peri_synthese)
@@ -645,7 +679,8 @@ function facturer_(l: LignePointage, tarifs: Tarifs): { montant: number; forfait
  *
  * Une ligne par personne et par mois :
  *  - section enfant   : matins, soirs_court, soirs_long, montant_eur, hors_inscription (nombre de créneaux),
- *                       anomalies (« départ non pointé 12/11 », non facturé tant qu'un admin n'a pas corrigé) ;
+ *                       anomalies (« départ non pointé 12/11 », non facturé tant qu'un admin n'a pas corrigé),
+ *                       creneaux_offerts (un de ses parents encadrait, pointé présent : non facturés) ;
  *  - section salarie  : heures réellement pointées (départ − arrivée), le soir seulement : le matin, les
  *                       salariés sont présents d'office et ces heures ne comptent pas ;
  *  - section benevole : idem, pour les parents encadrants. Ce sont elles qui remplissent heures_periscolaire
@@ -654,10 +689,12 @@ function facturer_(l: LignePointage, tarifs: Tarifs): { montant: number; forfait
 interface LigneSynthese {
   section: string; mois: string; annee_scolaire: string; personne_id: string; nom: string; famille: string;
   matins: number; soirs_court: number; soirs_long: number; montant_eur: number; hors_inscription: number; anomalies: string[]; heures: number;
+  creneaux_offerts: number;
 }
 
 function recalculerSynthesePeri(): string {
   const tarifs = tarifsPeri_();
+  const moments = momentsPeri_();
   const etat = etatPointages_();
   const enfants: Record<string, Enfant> = {};
   for (const e of lireEnfants_())
@@ -673,7 +710,7 @@ function recalculerSynthesePeri(): string {
     const cle = `${section}|${mois}|${id}`;
     return lignes[cle] || (lignes[cle] = {
       section, mois, annee_scolaire: anneeScolaire_(`${mois}-01`), personne_id: id, nom, famille,
-      matins: 0, soirs_court: 0, soirs_long: 0, montant_eur: 0, hors_inscription: 0, anomalies: [], heures: 0,
+      matins: 0, soirs_court: 0, soirs_long: 0, montant_eur: 0, hors_inscription: 0, anomalies: [], heures: 0, creneaux_offerts: 0,
     });
   };
   const cles = Object.keys(etat).sort();
@@ -685,7 +722,9 @@ function recalculerSynthesePeri(): string {
       const e = enfants[l.personne_id];
       const nom = e ? [e.prenom, e.nom].filter(Boolean).join(' ') : l.personne_id;
       const famille = e ? e.parents.map((id) => (parents[id] && parents[id].famille) || '').filter(Boolean)[0] || '' : '';
-      const f = facturer_(l, tarifs);
+      const parentsPointes = (e ? e.parents : []).map((id) => etat[`${l.date}|${l.creneau}|adulte|${id}`])
+        .filter((x) => x && x.statut === 'present');
+      const f = facturer_(l, tarifs, moments, parentsPointes);
       if (l.statut !== 'present')
         continue;
       const s = ligne('enfant', mois, l.personne_id, nom, famille);
@@ -696,6 +735,7 @@ function recalculerSynthesePeri(): string {
       if (f.forfait === 'soir_long')
         s.soirs_long++;
       s.montant_eur += f.montant;
+      s.creneaux_offerts += f.offerts;
       if (l.inscrit === 'non')
         s.hors_inscription++;
       if (f.anomalie)
@@ -723,6 +763,10 @@ function recalculerSynthesePeri(): string {
     montant_eur: Math.round(s.montant_eur * 100) / 100 }));
   avecVerrou_(() => {
     const sh = feuille_(ONGLETS.synthese);
+    // Onglet créé par une ancienne version : on ajoute les colonnes apparues depuis.
+    const presentes = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0].map(cleColonne_);
+    for (const c of COLONNES[ONGLETS.synthese].filter((x) => presentes.indexOf(x) === -1))
+      sh.getRange(1, sh.getLastColumn() + 1).setValue(c).setFontWeight('bold');
     if (sh.getLastRow() > 1)
       sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).clearContent();
     if (res.length) {
