@@ -418,6 +418,11 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .hub-titre { font-weight: 700; font-size: 1.1rem; }
 .hub-desc { color: var(--gris); font-size: .9rem; line-height: 1.35; }
 .hub-fleche { flex: none; color: var(--gris); font-size: 1.3rem; font-weight: 700; }
+/* Rubrique sans lien : carte grisée, non cliquable. */
+.hub-carte.bientot { cursor: default; border-left-color: var(--bord); opacity: .75; }
+.hub-carte.bientot:hover { box-shadow: none; }
+.hub-carte.bientot .hub-fleche { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: var(--vert-pale);
+                                 white-space: nowrap; }
 /* Dans une rubrique : « ‹ Accueil » puis son nom. Collée en haut de l'écran quand on fait défiler. */
 .barre-section { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
                                  margin: 10px -16px 0; padding: 6px 16px; background: var(--fond); border-bottom: 1px solid var(--bord); }

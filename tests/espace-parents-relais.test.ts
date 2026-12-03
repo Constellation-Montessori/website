@@ -209,12 +209,15 @@ describe('erreurs d’Apps Script', () => {
 });
 
 describe('liens de l’Accueil', () => {
-  test('seuls les liens https sont affichés, et les rubriques vides disparaissent', () => {
+  test('seuls les liens https sont affichés, et une rubrique vide reste (carte « Bientôt disponible »)', () => {
     expect(
       rubriquesAffichees([
         { emoji: '💬', titre: 'Slack', description: '', liens: [{ titre: 'À compléter', url: '' }] },
         { emoji: '📚', titre: 'Docs', description: '', liens: [{ titre: 'Statuts', url: 'https://drive.google.com/x' }, { titre: 'Faux', url: 'javascript:alert(1)' }] },
       ]),
-    ).toEqual([{ emoji: '📚', titre: 'Docs', description: '', liens: [{ titre: 'Statuts', url: 'https://drive.google.com/x' }] }]);
+    ).toEqual([
+      { emoji: '💬', titre: 'Slack', description: '', liens: [] },
+      { emoji: '📚', titre: 'Docs', description: '', liens: [{ titre: 'Statuts', url: 'https://drive.google.com/x' }] },
+    ]);
   });
 });

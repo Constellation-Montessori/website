@@ -159,19 +159,20 @@ function descriptionPeri() {
   return texte.charAt(0).toUpperCase() + texte.slice(1) + '.';
 }
 
-/** Une carte : bouton (rubrique de l'Espace) ou lien (adresse externe, nouvel onglet). */
+/** Une carte : bouton (rubrique de l'Espace), lien (adresse externe, nouvel onglet) ou, sans action, « Bientôt disponible ». */
 function creerCarteAccueil(emoji, titre, desc, action) {
   const externe = typeof action === 'string';
-  const carte = document.createElement(externe ? 'a' : 'button');
-  carte.className = 'hub-carte';
+  const carte = document.createElement(externe ? 'a' : action ? 'button' : 'div');
+  carte.className = action ? 'hub-carte' : 'hub-carte bientot';
   if (externe) { carte.href = action; carte.target = '_blank'; carte.rel = 'noopener'; }
-  else { carte.type = 'button'; carte.onclick = action; }
+  else if (action) { carte.type = 'button'; carte.onclick = action; }
   carte.innerHTML = '<span class="hub-emoji" aria-hidden="true"></span><span class="hub-texte"><span class="hub-titre"></span>' +
     '<span class="hub-desc"></span></span><span class="hub-fleche" aria-hidden="true"></span>';
   carte.querySelector('.hub-emoji').textContent = emoji;
   carte.querySelector('.hub-titre').textContent = titre;
   carte.querySelector('.hub-desc').textContent = desc || '';
-  carte.querySelector('.hub-fleche').textContent = externe ? '↗' : '›';
+  carte.querySelector('.hub-fleche').textContent = externe ? '↗' : action ? '›' : 'Bientôt disponible';
+  if (!action) carte.querySelector('.hub-fleche').removeAttribute('aria-hidden');
   if (externe) {
     const sr = document.createElement('span');
     sr.className = 'sr-only';
@@ -191,11 +192,10 @@ function rendreAccueil() {
     zone.appendChild(creerCarteAccueil(CARTES.periscolaire.emoji, CARTES.periscolaire.titre, descriptionPeri(), () => allerA('periscolaire')));
   }
   // Liens (Slack, Documents…) : ils viennent du serveur du site, jamais du HTML public.
-  // Une seule adresse : la carte l'ouvre directement. Plusieurs : la carte ouvre la liste.
+  // Une seule adresse : la carte l'ouvre directement. Plusieurs : la carte ouvre la liste. Aucune : « Bientôt disponible ».
   liens.forEach((r, i) => {
     const ls = r.liens || [];
-    if (!ls.length) return;
-    const action = ls.length === 1 ? ls[0].url : () => allerA('liens-' + i);
+    const action = ls.length === 0 ? null : ls.length === 1 ? ls[0].url : () => allerA('liens-' + i);
     zone.appendChild(creerCarteAccueil(r.emoji || '🔗', r.titre, r.description, action));
   });
   if (!zone.children.length) {

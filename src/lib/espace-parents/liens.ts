@@ -7,7 +7,7 @@
 // Chaque rubrique est une carte de l'Accueil : avec un seul lien, la carte l'ouvre directement ;
 // avec plusieurs, elle ouvre la liste des liens.
 // Pour ajouter un lien : une ligne { titre, url } dans la bonne rubrique (url complète en https://).
-// Un lien sans adresse n'est pas affiché ; une rubrique sans lien affiché non plus.
+// Un lien sans adresse n'est pas affiché ; une rubrique sans lien affiché devient une carte « Bientôt disponible ».
 
 export interface Lien {
   readonly titre: string;
@@ -25,31 +25,49 @@ export interface Rubrique {
 
 export const rubriques: ReadonlyArray<Rubrique> = [
   {
-    emoji: '💬',
-    titre: 'Slack de l’école',
-    description: 'Les échanges entre parents et avec l’équipe, par cercle et par sujet.',
+    emoji: "💬",
+    titre: "Slack de l’école",
+    description:
+      "Les échanges entre parents et avec l’équipe, par cercle et par sujet.",
     liens: [
-      // À COMPLÉTER : adresse de l'espace Slack (ex. https://….slack.com).
-      { titre: 'Ouvrir Slack', url: '' },
+      {
+        titre: "Ouvrir Slack",
+        url: "https://app.slack.com/client/T0BUUNZKBUL/C0BUJRWB8LT",
+      },
     ],
   },
   {
-    emoji: '📚',
-    titre: 'Association & documents',
-    description: 'Gouvernance, statuts, règlement, carte des cercles et chartes.',
+    emoji: "🌳",
+    titre: "Gouvernance",
+    description: "Le fonctionnement de l’association et la carte des cercles.",
+    liens: [
+      // À COMPLÉTER : adresse de la page ou du document.
+      { titre: "Gouvernance et carte des cercles", url: "" },
+    ],
+  },
+  {
+    emoji: "📚",
+    titre: "Documents",
+    description: "Statuts, règlement intérieur et chartes.",
     liens: [
       // À COMPLÉTER : adresses des documents (PDF ou Google Drive en partage restreint).
-      { titre: 'Statuts de l’association', url: '', detail: 'PDF' },
-      { titre: 'Règlement intérieur', url: '', detail: 'PDF' },
-      { titre: 'Gouvernance et carte des cercles', url: '' },
-      { titre: 'Chartes', url: '' },
-      { titre: 'Dossier partagé de l’association', url: '', detail: 'Google Drive' },
+      { titre: "Statuts de l’association", url: "", detail: "PDF" },
+      { titre: "Règlement intérieur", url: "", detail: "PDF" },
+      { titre: "Chartes", url: "" },
+      {
+        titre: "Dossier partagé de l’association",
+        url: "",
+        detail: "Google Drive",
+      },
     ],
   },
 ];
 
-/** Les rubriques prêtes à afficher : seulement les liens en https://, et les rubriques qui en ont au moins un. */
-export const rubriquesAffichees = (toutes: ReadonlyArray<Rubrique> = rubriques): Rubrique[] =>
-  toutes
-    .map((r) => ({ ...r, liens: r.liens.filter((l) => /^https:\/\/\S+$/.test(l.url)) }))
-    .filter((r) => r.liens.length > 0);
+/** Les rubriques prêtes à afficher : seulement les liens en https:// (une rubrique sans lien s'affiche « Bientôt disponible »). */
+export const rubriquesAffichees = (
+  toutes: ReadonlyArray<Rubrique> = rubriques,
+): Rubrique[] =>
+  toutes.map((r) => ({
+    ...r,
+    liens: r.liens.filter((l) => /^https:\/\/\S+$/.test(l.url)),
+  }));

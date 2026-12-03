@@ -34,7 +34,7 @@ Page /espace-parents  ──POST /api/espace-parents──▶  relais (fonction 
 
 ## Modifier les liens de l'Accueil
 
-Dans `src/lib/espace-parents/liens.ts`, une ligne `{ titre, url }` par lien, dans sa rubrique. L'adresse doit commencer par `https://`. Un lien sans adresse n'est pas affiché, et une rubrique sans lien affiché non plus.
+Dans `src/lib/espace-parents/liens.ts`, une ligne `{ titre, url }` par lien, dans sa rubrique. L'adresse doit commencer par `https://`. Un lien sans adresse n'est pas affiché, et une rubrique sans lien affiché devient une carte grisée « Bientôt disponible ».
 
 Chaque rubrique est une carte de l'Accueil. Avec une seule adresse (Slack), la carte l'ouvre directement ; avec plusieurs (Documents), elle ouvre la liste des liens.
 
