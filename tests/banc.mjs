@@ -125,10 +125,12 @@ class Feuille {
   nettoyer() { while (this.lignes.length && !this.lignes[this.lignes.length - 1].some((x) => affiche(x) !== '')) this.lignes.pop(); }
   getLastRow() { this.nettoyer(); return this.lignes.length; }
   getLastColumn() { return Math.max(0, ...this.lignes.map((l) => { let n = l.length; while (n && affiche(l[n - 1]) === '') n--; return n; })); }
-  getMaxRows() { return Math.max(1000, this.lignes.length); }
+  getMaxRows() { return this.max || 1000; }
+  insertRowsAfter(_, n) { this.max = this.getMaxRows() + n; return this; }
   getDataRange() { return new Plage(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); }
   getRange(r, c, nr, nc) {
     if (typeof r === 'string') { const m = r.match(/^([A-Z])(\d+)$/); return new Plage(this, Number(m[2]), m[1].charCodeAt(0) - 64); }
+    if (r > this.getMaxRows()) throw new Error('Plage hors de l’onglet.'); // par prudence : départ après la dernière ligne
     return new Plage(this, r, c, nr || 1, nc || 1);
   }
   deleteRow(r) { this.lignes.splice(r - 1, 1); return this; }

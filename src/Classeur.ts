@@ -29,13 +29,15 @@ const ONGLETS = {
   salaries: 'salaries',
   pointages: 'peri_pointages',
   synthese: 'peri_synthese',
+  recurrentes: 'missions_recurrentes',
 } as const;
 
-/** Onglets du pointage : tant que installerPointage n'a pas été lancé, ils manquent, et c'est normal (lus vides). */
-const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.synthese];
+/** Onglets créés par installerPointage et creerMissionsRecurrentes : avant, ils manquent, et c'est normal (lus vides). */
+const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.synthese, ONGLETS.recurrentes];
 
 /** Colonnes de chaque onglet, dans l'ordre de création. L'appli s'arrête si l'une manque. */
 const COLONNES: Record<string, string[]> = {
+  missions_recurrentes: ['type', 'mission', 'jours', 'debut', 'fin', 'lieu', 'benevoles_necessaires', 'remarques', 'du', 'au', 'cree_jusqu_au'],
   parents: ['id', 'famille', 'prenom', 'nom', 'email', 'telephone', 'actif', 'benevole_valide',
     'missions_souhaitees', 'disponibilites', 'competences', 'frequence', 'remarques', 'encadrant_peri'],
   enfants: ['id', 'prenom', 'nom', 'ambiance', 'parents', 'actif'],
@@ -162,7 +164,11 @@ function ajouterLignes_(onglet: string, objets: Record<string, unknown>[]): void
   const sh = feuille_(onglet);
   const entetes = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(cleColonne_);
   const lignes = objets.map((o) => entetes.map((c) => (o[c] === undefined ? '' : o[c])));
-  sh.getRange(sh.getLastRow() + 1, 1, lignes.length, entetes.length).setValues(lignes);
+  const derniere = sh.getLastRow();
+  // Un onglet a un nombre de lignes fixe (1000 au départ) : on l'agrandit quand il est plein.
+  const manque = derniere + lignes.length - sh.getMaxRows();
+  if (manque > 0) sh.insertRowsAfter(sh.getMaxRows(), manque);
+  sh.getRange(derniere + 1, 1, lignes.length, entetes.length).setValues(lignes);
 }
 
 // ---------------------------------------------------------------------------

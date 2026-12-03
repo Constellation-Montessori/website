@@ -8,6 +8,7 @@
  *  - deconnecterTout  : déconnecte tous les appareils (secret divulgué, changement d'équipe…).
  *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
  *                       qui en ajoute un (ex. : masquer les missions passées à l'ouverture).
+ *  - creerMissionsRecurrentes : (Recurrentes.ts) crée l'onglet missions_recurrentes, puis les missions qui en découlent.
  *  - installerSite    : crée les clés CLE_SITE et CLE_SITE_DEV qui autorisent le site de l'école à appeler le script.
  *
  * Pointage du périscolaire (Pointage.ts) et messages Slack (Slack.ts) :
@@ -87,6 +88,7 @@ function verifierClasseur(): string {
     if (ecart[date]) problemes.push(`missions : le ${date}, une heure de périscolaire (16:15–17:15 ou 17:15–18:15) n’a pas sa jumelle.`);
   }
 
+  problemes.push(...lireModelesMissions_().erreurs);
   problemes.push(...problemesPointage_(telsVus));
 
   const bilan = problemes.length ? `${problemes.length} point(s) à vérifier :\n- ${problemes.join('\n- ')}` : 'Aucun problème trouvé.';

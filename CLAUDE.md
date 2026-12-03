@@ -54,6 +54,7 @@
 src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
 src/Code.ts         # doPost (API du site : clé CLE_SITE / CLE_SITE_DEV, liste fonctionsSite_), doGet (renvoie vers le site),
                     # chargerTout, missions (inscrire, desinscrire, modifierMissions_)
+src/Recurrentes.ts  # missions_recurrentes → missions, chaque nuit (surNuitPeri) ou creerMissionsRecurrentes (éditeur)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
                     # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS
                     # mode dev = appel du site avec la clé CLE_SITE_DEV (requeteDev_, posé par doPost) : aucun SMS, code 000000
@@ -73,7 +74,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 
 **Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `creerMissionsRecurrentes` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -84,6 +85,7 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | Onglet | Colonnes |
 |---|---|
 | `missions` | `date` (vraie date, format `ddd dd/mm/yyyy`) · `type` · `mission` · `debut` · `fin` (texte `HH:mm`) · `lieu` · `benevoles_necessaires` · `benevole_1`…`benevole_4` (liste déroulante sur `parents!B2:B`, saisie libre acceptée) · `remarques` |
+| `missions_recurrentes` | `type` · `mission` · `jours` · `debut` · `fin` · `lieu` · `benevoles_necessaires` · `remarques` · `du` · `au` · `cree_jusqu_au`. Un modèle par ligne ; l'appli crée les dates `missions_recurrentes_semaines` (6) semaines à l'avance, hors `fermetures`, et ne revient jamais sur une date déjà traitée (`cree_jusqu_au`) |
 | `parents` | `id` (`P001`…) · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques` · `encadrant_peri` ☑ (pointe le périscolaire du soir). `telephone` (E.164) est la clé de connexion. Sont requises (`COLONNES_REQUISES`) : `id`, `nom`, `telephone`, `actif`, `benevole_valide`. L'e-mail et le reste viennent du recensement et ne sont jamais montrés |
 | `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` (ids séparés par « ; », ou noms des parents dans n'importe quel ordre, sans tenir compte des accents) · `actif` ☑ |
 | `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` |

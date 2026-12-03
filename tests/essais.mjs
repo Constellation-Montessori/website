@@ -391,6 +391,79 @@ essai('fratrie : une case inscrit tous les enfants, recopie pour chacun, refus s
   assert.equal(p()['2026-12-11|matin|E01'], undefined); // Léo n'y était pas : rien d'écrit
   assert.equal(p()['2026-12-11|soir2|E01'], true);
 });
+// Missions récurrentes : midi(t) crée l'onglet et y met des lignes, dates(t) = les missions du midi créées.
+const MIDI = ['Surveillance du midi', '', 'lundi, mardi, jeudi, vendredi', '12:00', '13:30', 'École', 2, '', '', '', ''];
+function midi(t, ...lignes) {
+  t.b.appeler('creerMissionsRecurrentes', []);
+  const f = t.b.ss.getSheetByName('missions_recurrentes');
+  f.lignes.push(...lignes.map((l) => l.slice()));
+  return f;
+}
+const dates = (t) => t.b.ss.getSheetByName('missions').objets().filter((m) => m.type === 'Surveillance du midi')
+  .map((m) => m.date.replace(/^(\d\d)\/(\d\d)\/(\d{4}).*/, '$3-$2-$1'));
+const laNuit = (t, jour) => { reglerHorloge(`${jour}T02:10`); t.b.cache.clear(); t.b.appeler('surNuitPeri', []); };
+essai('missions récurrentes : créées 6 semaines à l’avance, jours et fermetures respectés, ouvertes à l’inscription', () => {
+  const t = nouveau('09:00');
+  t.b.appeler('surNuitPeri', []); // sans l'onglet : rien, pas d'erreur
+  t.b.ss.getSheetByName('fermetures').lignes.push(['19/12/2026', '03/01/2027', 'Noël']);
+  const f = midi(t, MIDI);
+  t.b.appeler('creerMissionsRecurrentes', []);
+  const d = dates(t);
+  assert.equal(d[0], '2026-12-04'); // dès demain
+  assert.equal(d[d.length - 1], '2027-01-14'); // 6 semaines
+  assert.ok(!d.some((x) => x >= '2026-12-19' && x <= '2027-01-03'));
+  assert.ok(d.every((x) => [1, 2, 4, 5].includes(new Date(`${x}T12:00:00Z`).getUTCDay())));
+  assert.equal(d.length, 1 + 4 + 4 + 4 + 3);
+  assert.equal(f.lignes[1][10], '2027-01-14');
+  const m = t.tout('lise').missions.find((x) => x.type === 'Surveillance du midi');
+  assert.deepEqual([m.intitule, m.debut, m.fin, m.lieu, m.necessaires, m.casesLibres], ['Surveillance du midi', '12:00', '13:30', 'École', 2, 4]);
+  assert.deepEqual([...t.b.appeler('inscrire', [t.b.jeton('lise'), '', m.cle])[0].inscrits], ['Lise MAROT']);
+});
+essai('missions récurrentes : pas de doublon, une mission supprimée ne revient pas, la suite arrive chaque nuit', () => {
+  const t = nouveau('09:00');
+  const f = midi(t, MIDI);
+  const missions = t.b.ss.getSheetByName('missions');
+  // Déjà saisie à la main : pas recréée.
+  missions.lignes.push(['ven. 04/12/2026', 'Surveillance du midi', 'surveillance du midi', '12:00', '13:30', 'École', 2, 'Lise MAROT', '', '', '', '']);
+  laNuit(t, '2026-12-03');
+  const n = dates(t).length;
+  assert.equal(new Set(dates(t)).size, n);
+  missions.lignes.splice(missions.lignes.findIndex((l) => l[1] === 'Surveillance du midi' && l[7] === ''), 1);
+  laNuit(t, '2026-12-03');
+  assert.equal(dates(t).length, n - 1);
+  laNuit(t, '2026-12-04'); // un jour de plus : vendredi 15 janvier
+  assert.equal(dates(t).length, n);
+  assert.equal(dates(t).pop(), '2027-01-15');
+  // Case vidée : la mission supprimée revient, toujours sans doublon.
+  f.lignes[1][10] = '';
+  laNuit(t, '2026-12-04');
+  assert.equal(dates(t).length, new Set(dates(t)).size);
+});
+essai('missions récurrentes : période du / au, nombre de semaines, lignes mal remplies signalées', () => {
+  const t = nouveau('09:00');
+  const avec = (o) => { const l = MIDI.slice(); for (const k of Object.keys(o)) l[k] = o[k]; return l; };
+  midi(t, avec({ 8: '07/12/2026', 9: '11/12/2026' }), avec({ 2: 'du lundi au vendredi' }), avec({ 3: '' }), avec({ 8: '11/12/2026', 9: '07/12/2026' }));
+  const bilan = t.b.appeler('creerMissionsRecurrentes', []);
+  assert.deepEqual(dates(t), ['2026-12-07', '2026-12-08', '2026-12-10', '2026-12-11']);
+  assert.match(bilan, /4 mission\(s\) créée\(s\)/);
+  assert.match(bilan, /ligne 3 : jours illisibles[^]*ligne 4 : horaires illisibles[^]*ligne 5 : dates du \/ au/);
+  assert.match(t.b.appeler('verifierClasseur', []), /missions_recurrentes, ligne 3/);
+  laNuit(t, '2026-12-14'); // période finie
+  assert.equal(dates(t).length, 4);
+
+  const t2 = nouveau('09:00');
+  midi(t2, MIDI);
+  t2.b.ss.getSheetByName('parametres').lignes.find((l) => l[0] === 'missions_recurrentes_semaines')[1] = 1;
+  laNuit(t2, '2026-12-03');
+  assert.deepEqual(dates(t2), ['2026-12-04', '2026-12-07', '2026-12-08', '2026-12-10']);
+});
+essai('un onglet plein (1000 lignes) est agrandi', () => {
+  const t = nouveau('09:00');
+  const f = t.b.ss.getSheetByName('peri_inscriptions');
+  while (f.lignes.length < 1000) f.lignes.push(f.lignes[1].slice());
+  t.b.appeler('changerPresence', [t.b.jeton('lise'), '', ['E06'], '2026-12-07', 'soir1', true]);
+  assert.equal(f.getLastRow(), 1001);
+});
 essai('semaine : effectifs attendus pour salariés et admins, refusée aux bénévoles', () => {
   const t = nouveau('16:20');
   const sem = (qui, lundi = '') => t.b.appeler('getSemainePeri', [t.b.jeton(qui), '', lundi]);

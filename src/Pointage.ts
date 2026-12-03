@@ -730,8 +730,14 @@ function recalculerSynthesePeri(): string {
   console.log(bilan);
   return bilan;
 }
-/** Déclencheur de nuit. */
+/** Déclencheur de nuit : missions récurrentes (Recurrentes.ts), puis synthèse. L'un en échec n'empêche pas l'autre. */
 function surNuitPeri(): void {
+  try {
+    console.log(ajouterMissionsRecurrentes_());
+  }
+  catch (e) {
+    console.error(`Missions récurrentes : ${(e as Error).message}`);
+  }
   recalculerSynthesePeri();
 }
 /**

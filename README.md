@@ -13,6 +13,7 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | Onglet | Colonnes | Qui le remplit |
 |---|---|---|
 | `missions` | `date` · `type` · `mission` · `debut` · `fin` · `lieu` · `benevoles_necessaires` · `benevole_1` … `benevole_4` · `remarques` | Les administrateurs ajoutent les missions ; l'appli écrit les noms dans `benevole_N` |
+| `missions_recurrentes` | `type` · `mission` · `jours` · `debut` · `fin` · `lieu` · `benevoles_necessaires` · `remarques` · `du` · `au` · `cree_jusqu_au` | Les administrateurs : une ligne par mission qui se répète (voir ci-dessous). `cree_jusqu_au` est rempli par l'appli |
 | `parents` | `id` · `famille` · `prenom` · `nom` · `email` · `telephone` · `actif` ☑ · `benevole_valide` ☑ · `missions_souhaitees` · `disponibilites` · `competences` · `frequence` · `remarques` | Les administrateurs, et le formulaire de recensement une fois rebranché |
 | `enfants` | `id` · `prenom` · `nom` · `ambiance` · `parents` · `actif` ☑ | Les administrateurs |
 | `peri_creneaux` | `code` · `libelle` · `debut` · `fin` · `jours` | Les administrateurs (3 créneaux par défaut) |
@@ -50,6 +51,24 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | Salarié actif, ou numéro/e-mail dans la ligne `admins` | 🧒 Périscolaire, onglet 📅 Semaine |
 
 Tout le monde voit aussi les cartes Slack et Documents de l'Accueil (liens gérés dans le site, `src/lib/espace-parents/liens.ts`).
+
+## Les missions qui se répètent
+
+Pour la surveillance du midi, le ménage régulier… on ne saisit pas chaque date. Une ligne dans **`missions_recurrentes`** suffit :
+
+| type | jours | debut | fin | benevoles_necessaires | du | au |
+|---|---|---|---|---|---|---|
+| Surveillance du midi | lundi, mardi, jeudi, vendredi | 12:00 | 13:30 | 2 | 04/01/2027 | 02/07/2027 |
+
+Chaque nuit, l'appli ajoute les dates dans `missions`, 6 semaines à l'avance (`missions_recurrentes_semaines` dans `parametres`), en sautant l'onglet `fermetures`. Ensuite, ce sont des missions comme les autres.
+
+- **Annuler un jour** : supprimer sa ligne dans `missions`, elle ne reviendra pas.
+- **Changer les horaires ou le nombre de bénévoles** : seules les dates pas encore créées suivent.
+- **Fermeture ajoutée après coup** : supprimer à la main les missions déjà créées ces jours-là.
+- **Missions déjà saisies à la main** : mettre dans `du` le lendemain de la dernière, pour éviter les doublons si le nom diffère.
+- **Périscolaire du soir** : deux lignes, 16:15–17:15 et 17:15–18:15. Pour le midi, ne pas mettre le mot « périscolaire » dans le type.
+
+Pour commencer : lancer `creerMissionsRecurrentes` (crée l'onglet), remplir les lignes, puis relancer la fonction ou attendre la nuit.
 
 ## Le pointage du périscolaire
 
@@ -115,6 +134,7 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `scinderMissionsPeriscolaire` | Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux lignes. Un nom va sur les deux, sauf s'il est annoté « (16h15-17h15) » ou « (17h15-18h15) ». Relançable. |
 | `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
+| `creerMissionsRecurrentes` | La première fois : crée l'onglet `missions_recurrentes`. Ensuite : crée tout de suite les missions qui se répètent (sinon chaque nuit). Relançable. |
 | `installerSite` | Une fois : crée les clés `CLE_SITE` et `CLE_SITE_DEV` qui autorisent le site de l'école à appeler le script (à copier dans Vercel et dans le `.env` local du site). |
 | `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
@@ -174,6 +194,7 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 |---|---|
 | `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le cache, le verrou, les dates |
 | `src/Code.ts` | `doPost` (appels du site), `doGet` (renvoie vers le site), `chargerTout`, les missions (`inscrire`, `desinscrire`) |
+| `src/Recurrentes.ts` | Missions qui se répètent : création des dates dans `missions` |
 | `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |

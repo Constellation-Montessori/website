@@ -297,6 +297,9 @@ function migrerDonnees(): string {
     })
     .sort((a, b) => (a.date as Date).getTime() - (b.date as Date).getTime());
   remplacer_(cible, ONGLETS.missions, missions);
+  // Les missions récurrentes viennent d'être effacées avec le reste : la nuit prochaine, l'appli les recrée.
+  const recurrentes = cible.getSheetByName(ONGLETS.recurrentes);
+  if (recurrentes) plageColonne_(recurrentes, ONGLETS.recurrentes, 'cree_jusqu_au').clearContent();
   const soirees = scinderSoirees_().length;
   masquerMissionsPassees_();
   bilan.push(`missions depuis le ${debutAnnee} : ${missions.length} (+ ${soirees} soirée(s) de périscolaire coupée(s) en deux lignes)`);
