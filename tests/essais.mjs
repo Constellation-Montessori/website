@@ -66,6 +66,15 @@ essai('connexion : le vrai code reçu par SMS connecte, une seule fois', () => {
   assert.equal(site(t, 'chargerTout', [jeton, '']).personne.nom, 'Antoine LEROY');
   assert.throws(() => site(t, 'validerCodeConnexion', [TELEPHONES.antoine, code]), /pas le bon/);
 });
+essai('connexion : le SMS finit par « @domaine #code » (proposé par l’iPhone) et tient en un seul SMS', () => {
+  const t = nouveau();
+  site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
+  const texte = t.b.sms[0].content;
+  const code = texte.match(/\d{6}/)[0];
+  assert.equal(texte.split('\n').pop(), `@www.ecolemontessorinantes.com #${code}`);
+  assert.ok(texte.length <= 160);
+  assert.match(texte, /^[\x20-\x7e\n]+$/); // sans accent : un caractère hors alphabet SMS réduirait la limite à 70
+});
 essai('connexion : avec la clé de dev, aucun SMS, pas de limite, 000000 connecte une personne active seulement', () => {
   const t = nouveau();
   for (let i = 0; i < 5; i++) dev(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);

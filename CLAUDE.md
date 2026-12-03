@@ -1,6 +1,6 @@
 # Contexte projet — Espace parents · Les Petons dans l'Herbe
 
-> Ce récapitulatif sert de contexte pour Claude Code. Le placer à la racine du dépôt `megane-lepalud/app_petonsdanslherbe` sous le nom `CLAUDE.md`.
+> Ce récapitulatif sert de contexte pour Claude Code. Le placer à la racine du dépôt `Constellation-Montessori/app_petons_espaceparents` sous le nom `CLAUDE.md`.
 
 ## L'école et le besoin
 
@@ -46,7 +46,7 @@
   - Il doit appartenir à un **compte Google de l'association**, pas à un compte personnel.
 - L'appli Petons de Pauline reste une **cible possible à long terme**, si les besoins dépassent ce que le tableur sait faire. Un message de retour bienveillant a été préparé pour l'équipe.
 
-## Ce dépôt : `app_petonsdanslherbe` (v0.30, + PR #1 et #2 de Mathieu Derval, 2026-11-30)
+## Ce dépôt : `app_petons_espaceparents` (v0.30, + PR #1 et #2 de Mathieu Derval, 2026-11-30)
 
 **Stack** : TypeScript compilé avec `tsc` (`module: none`, pour obtenir des fonctions globales comme le veut Apps Script), puis envoyé avec `@google/clasp` 3.4.1 et `@types/google-apps-script`. TypeScript est figé en 5.9.3.
 

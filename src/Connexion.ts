@@ -248,6 +248,15 @@ function reglageSms_(): { cle: string; expediteur: string } {
   return { cle, expediteur };
 }
 
+/**
+ * Texte du SMS. La dernière ligne « @domaine #code » lie le code au site : l'iPhone le propose au-dessus du clavier,
+ * seulement sur la page de l'Espace parents. Format imposé (une espace, rien après le code) : ne pas le modifier.
+ */
+function texteSms_(code: string): string {
+  const domaine = URL_ESPACE_PARENTS.replace(/^https:\/\//, '').split('/')[0];
+  return `Votre code Espace parents : ${code}. Valable ${CONNEXION.dureeCodeMinutes} minutes.\n\n@${domaine} #${code}`;
+}
+
 /** Envoie le code. false si Brevo refuse : l'appelant retire alors le code du cache et répond quand même oui. */
 function envoyerSms_(telephone: string, code: string, sms: { cle: string; expediteur: string }): boolean {
   try {
@@ -260,7 +269,7 @@ function envoyerSms_(telephone: string, code: string, sms: { cle: string; expedi
         unicodeEnabled: false,
         sender: sms.expediteur,
         recipient: telephone.replace(/^\+/, ''),
-        content: `Votre code Espace parents : ${code}. Valable ${CONNEXION.dureeCodeMinutes} minutes.`,
+        content: texteSms_(code),
       }),
       muteHttpExceptions: true,
     });
