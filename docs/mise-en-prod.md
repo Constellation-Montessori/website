@@ -33,7 +33,8 @@ Dans ⚙️ **Paramètres du projet**, section **Propriétés du script** :
 - `SHEET_ID` : le classeur pilote, d'où viennent les parents, les enfants et les inscriptions au périscolaire.
 - `CLE_API_BREVO` : doit être présente. Dans Brevo, vérifier qu'il reste des **crédits SMS** pour le jour J (au moins un SMS par famille, plus une marge).
 - `EXPEDITEUR_SMS` : facultative (par défaut « Petons »), 11 caractères au plus, lettres et chiffres.
-- `MODE_DEV` ne sert plus : si elle est là, la supprimer. Le mode dev dépend maintenant de l'URL (voir l'étape 5).
+- `MODE_DEV` ne sert plus : si elle est là, la supprimer.
+- `CLE_SITE` et `CLE_SITE_DEV` : les clés qui autorisent le site de l'école à appeler le script. Lancer **`installerSite`** pour les créer (relançable, ne change jamais une clé existante).
 - `SLACK_WEBHOOK_PERI` : seulement si on veut les messages Slack.
 
 **2. Lancer `migrerDonnees`**
@@ -56,11 +57,16 @@ Le classeur de prod a été créé avant le pointage, il lui manque donc les ong
 
 **Noter dans un coin** la ligne `admins` et la liste des encadrants : la migration finale les effacera (voir B.4).
 
-**5. Tester sur `@HEAD`**
+**5. Tester avec le site, sur un déploiement d'essai**
 
-Dans **Déployer → Tester les déploiements**, ouvrir l'URL `/dev` sur un téléphone et vérifier :
+La page de l'Espace parents est maintenant sur le site de l'école (`/espace-parents`, dépôt `petons-website`) : le script ne fait plus que répondre au site (`doPost`). L'URL `/dev` ne sert donc plus.
 
-- la connexion avec le code **000000** : sur `/dev`, aucun SMS ne part (le vrai SMS se teste à l'étape 7, sur `/exec`) ;
+- Dans **Déployer → Nouveau déploiement** (Application Web, « Exécuter en tant que : Moi », « Tout le monde »), créer un déploiement **« Essai site »** et copier son URL `/exec`. Ce n'est pas l'URL publique : on peut la mettre à jour à chaque essai (**Gérer les déploiements → ✏️ → Nouvelle version**).
+- Dans le site, en local : fichier `.env` avec `ESPACE_PARENTS_URL_SCRIPT` = cette URL et `ESPACE_PARENTS_CLE` = la valeur de `CLE_SITE_DEV`, puis `bun run dev` et ouvrir http://localhost:4321/espace-parents (voir `docs/espace-parents.md` du site).
+
+Vérifier :
+
+- la connexion avec le code **000000** : avec la clé de dev, aucun SMS ne part (le vrai SMS se teste à l'étape 7, avec la clé de production) ;
 - une inscription à une mission, « Seulement 1 h ? », puis une désinscription ;
 - le périscolaire d'un enfant (cocher une case, puis la décocher) ;
 - le pointage, avec un compte encadrant ;
@@ -102,13 +108,22 @@ Dans **Déployer → Nouveau déploiement**, choisir le type ⚙️ **Applicatio
 
 Cliquer sur Déployer et **copier l'URL `/exec`**.
 
-**7. Tester l'URL `/exec`**
+**7. Brancher le site sur l'URL `/exec`**
 
-L'ouvrir sur un téléphone en navigation privée, se connecter par **vrai SMS** et faire une inscription. Vérifier aussi que le code 000000 est refusé.
+Dans Vercel (projet du site), **Settings → Environment Variables**, environnement **Production** :
 
-**8. Brancher l'URL**
+- `ESPACE_PARENTS_URL_SCRIPT` : l'URL `/exec` du déploiement public ;
+- `ESPACE_PARENTS_CLE` : la valeur de `CLE_SITE` (jamais `CLE_SITE_DEV`).
 
-La mettre derrière le bouton « Espace parents » du site et dans le QR code de la porte.
+Puis mettre en ligne le site avec la page `/espace-parents` (fusion de la pull request du site), ou le redéployer si la page y est déjà.
+
+**8. Tester et brancher le QR code**
+
+Ouvrir https://www.ecolemontessorinantes.com/espace-parents sur un téléphone en navigation privée, se connecter par **vrai SMS** et faire une inscription. Vérifier aussi que le code 000000 est refusé.
+
+Le QR code de la porte et les liens pointent maintenant vers cette adresse.
+
+L'ancienne appli (déploiement figé en v29) a une URL `/exec` déjà diffusée aux familles. Pour qu'elle renvoie vers le site, déployer dans ce projet-là une version dont `doGet` redirige : le plus simple est d'y pousser ce code (son `doGet` renvoie vers `/espace-parents`), puis **Gérer les déploiements → ✏️ → Nouvelle version**.
 
 **9. Rebrancher le formulaire de recensement**
 

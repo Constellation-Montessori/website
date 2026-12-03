@@ -1,7 +1,7 @@
 # Messages pour annoncer l'Espace parents
 
-> À poster **le jour J**, une fois l'URL `/exec` testée (étape B.12 de [mise-en-prod.md](mise-en-prod.md)).
-> Remplacer `[lien]` par l'URL `/exec` et `[contact]` par la personne à joindre en cas de souci.
+> À poster **le jour J**, une fois la page testée (étape B.12 de [mise-en-prod.md](mise-en-prod.md)).
+> `[lien]` = https://www.ecolemontessorinantes.com/espace-parents ; remplacer `[contact]` par la personne à joindre en cas de souci.
 
 ---
 
@@ -13,7 +13,7 @@ Bonjour à toutes et à tous 🌱
 
 👉 **[lien]**
 
-Vous la trouverez aussi derrière le bouton « Espace parents » du site et sur le QR code de la porte de l'école.
+Vous la trouverez aussi dans le menu du site de l'école (« Espace parents ») et sur le QR code de la porte. Elle donne aussi accès au Slack de l'école et aux documents de l'association.
 
 **Se connecter (une seule fois)**
 1. Tapez votre numéro de mobile, celui que vous avez donné au recensement.
@@ -39,9 +39,8 @@ Astuce : ajoutez la page à l'écran d'accueil de votre téléphone (menu « Par
 
 **Ça ne marche pas ?**
 - Pas de SMS reçu : vérifiez le numéro tapé, puis attendez une minute. Si votre numéro a changé ou n'est pas reconnu, écrivez à [contact].
-- Pas d'onglet « Missions » : votre inscription comme bénévole n'est pas encore validée, écrivez à [contact].
-- Pas d'onglet « Périscolaire » : votre enfant n'est pas encore rattaché à votre numéro, écrivez à [contact].
-- Un bandeau gris de Google s'affiche en haut de la page : c'est normal, il n'y a rien à faire.
+- Pas de carte « Missions » : votre inscription comme bénévole n'est pas encore validée, écrivez à [contact].
+- Pas de carte « Périscolaire » : votre enfant n'est pas encore rattaché à votre numéro, écrivez à [contact].
 
 Dites-nous en fil de discussion ce qui coince ou ce qui manque 🙏
 
@@ -53,7 +52,7 @@ Dites-nous en fil de discussion ce qui coince ou ce qui manque 🙏
 
 Bonjour 🌱
 
-Dans l'Espace parents ([lien]), vous avez un onglet **📋 Pointage** pour le périscolaire :
+Dans l'Espace parents ([lien]), la carte **🧒 Périscolaire** a un onglet **📋 Pointage** (pendant un créneau du périscolaire, la page l'ouvre directement) :
 
 - Les enfants inscrits du créneau sont déjà listés : touchez l'enfant à son arrivée, puis « Parent arrivé » quand on vient le chercher. Un enfant venu sans inscription s'ajoute depuis la liste.
 - Les adultes prévus sont listés aussi ; une alerte reste affichée tant qu'il n'y a pas assez d'adultes le soir.

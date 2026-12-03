@@ -7,8 +7,10 @@
  *    Un classeur ou un onglet introuvable lève quand même une erreur.
  * 2. Le parent tape le code (validerCodeConnexion). S'il est bon, le script renvoie un JWT :
  *    le numéro + une date d'expiration, signés en HS256 avec un secret que seul le script connaît.
- *    Le JWT est gardé sur l'appareil ; rien n'est enregistré côté serveur.
- * 3. À chaque appel, la page renvoie le JWT. Le script vérifie la signature et la date, puis
+ *    Le site de l'école (fonction serveur Vercel) le garde dans un cookie HttpOnly de 60 jours, posé par
+ *    le serveur : Safari sur iPhone ne l'efface pas au bout de 7 jours, et la page ne le voit jamais.
+ *    Rien n'est enregistré côté Apps Script.
+ * 3. À chaque appel, le site renvoie le JWT. Le script vérifie la signature et la date, puis
  *    retrouve QUI est derrière ce numéro. Le nom ne vient donc jamais de la page.
  *    Le JWT est renouvelé à chaque ouverture de la page : on reste connecté tant qu'on revient
  *    au moins tous les 60 jours.
@@ -23,9 +25,9 @@
  *  - CLE_API_BREVO     : clé API Brevo, à créer à la main. Sans elle, aucun SMS ne part.
  *  - EXPEDITEUR_SMS    : nom affiché sur le SMS (11 caractères, lettres et chiffres). Défaut : Petons.
  *
- * Mode dev : quand la page est ouverte par l'URL /dev (« Tester les déploiements »), aucun SMS
- * n'est envoyé et le code 000000 connecte. Par l'URL /exec (les parents), les SMS partent toujours.
- * Seuls les éditeurs du script peuvent ouvrir /dev : il n'y a rien à activer ni à couper.
+ * Mode dev : quand le site appelle avec la clé CLE_SITE_DEV (voir doPost, Code.ts), aucun SMS
+ * n'est envoyé et le code 000000 connecte. Avec la clé CLE_SITE (production), les SMS partent toujours.
+ * La clé de dev ne se met que dans le .env local (et éventuellement les prévisualisations protégées).
  */
 
 /** Message renvoyé quand il faut se (re)connecter : la page le reconnaît et affiche l'écran de connexion. */
@@ -49,7 +51,7 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   if (!telephone) throw new Error('Ce numéro ne semble pas complet. Ajoutez l’indicatif, par exemple +33.');
 
   const cache = CacheService.getScriptCache();
-  // En mode dev (URL /dev) aucun SMS ne part : pas de limite, rien n'est compté.
+  // En mode dev (clé CLE_SITE_DEV) aucun SMS ne part : pas de limite, rien n'est compté.
   const dev = modeDev_();
 
   // Réglage Brevo vérifié AVANT de regarder le numéro, pour répondre pareil à tout le monde.
@@ -75,7 +77,7 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   // La lecture ouvre le classeur et l'onglet : ceux-là lèvent s'ils manquent.
   cache.put(cle, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
   if (connuDuTelephone_(telephone)) {
-    if (dev) console.log('Mode dev (URL /dev) : aucun SMS envoyé, le code 000000 connecte.');
+    if (dev) console.log('Mode dev (clé CLE_SITE_DEV) : aucun SMS envoyé, le code 000000 connecte.');
     else if (sms && !envoyerSms_(telephone, code, sms)) cache.remove(cle);
   }
   return true;
@@ -87,7 +89,7 @@ function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeto
   const saisi = String(codeSaisi || '').replace(/\D/g, '');
   const cache = CacheService.getScriptCache();
   const cle = `code|${empreinte_(telephone)}`;
-  // 000000 ne connecte qu'en mode dev (URL /dev), et seulement pour une personne active.
+  // 000000 ne connecte qu'en mode dev (clé CLE_SITE_DEV), et seulement pour une personne active.
   if (saisi === CONNEXION.codeDev && modeDev_()) {
     if (!telephone || !connuDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
     cache.remove(cle);
@@ -222,13 +224,15 @@ function generationJetons_(): string {
   return PropertiesService.getScriptProperties().getProperty('GENERATION_JETONS') || '1';
 }
 
+/** Posé par doPost (Code.ts) à chaque appel : vrai si le site a appelé avec la clé CLE_SITE_DEV. */
+let requeteDev_ = false;
+
 /**
- * Vrai si la page a été ouverte par l'URL /dev (« Tester les déploiements »), faux par /exec.
- * C'est le serveur qui regarde sa propre URL : la page ne peut pas se dire « en dev ».
- * Sans risque : seuls les éditeurs du script peuvent ouvrir /dev.
+ * Vrai si l'appel en cours vient du site avec la clé de dev (CLE_SITE_DEV), faux avec la clé de production.
+ * C'est le script qui le décide d'après la clé reçue : la page ne peut pas se dire « en dev ».
  */
 function modeDev_(): boolean {
-  return /\/dev\/?(\?|$)/.test(ScriptApp.getService().getUrl() || '');
+  return requeteDev_;
 }
 
 // ---------------------------------------------------------------------------

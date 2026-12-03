@@ -44,18 +44,21 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 
 | Condition | Donne accès à |
 |---|---|
-| `benevole_valide` coché | 🙋 Missions |
-| Son id figure dans la colonne `parents` d'un enfant actif | 🧒 Périscolaire |
-| `encadrant_peri` coché (parents), salarié actif (`salaries`), numéro/e-mail dans la ligne `admins` de `parametres`, ou inscrit ce jour-là à une mission « Périscolaire » | 📋 Pointage |
+| `benevole_valide` coché | La carte 🙋 Missions |
+| Son id figure dans la colonne `parents` d'un enfant actif | 🧒 Périscolaire, onglet Inscription |
+| `encadrant_peri` coché (parents), salarié actif (`salaries`), numéro/e-mail dans la ligne `admins` de `parametres`, ou inscrit ce jour-là à une mission « Périscolaire » | 🧒 Périscolaire, onglet 📋 Pointage |
+| Salarié actif, ou numéro/e-mail dans la ligne `admins` | 🧒 Périscolaire, onglet 📅 Semaine |
+
+Tout le monde voit aussi les cartes Slack et Documents de l'Accueil (liens gérés dans le site, `src/lib/espace-parents/liens.ts`).
 
 ## Le pointage du périscolaire
 
-L'onglet **📋 Pointage** sert à l'adulte qui encadre, sur son téléphone :
+L'onglet **📋 Pointage** (dans 🧒 Périscolaire) sert à l'adulte qui encadre, sur son téléphone :
 - les enfants inscrits du créneau (matin ou soir) sont déjà listés : on touche l'enfant à son arrivée, puis « Parent arrivé » à son départ ; un enfant venu sans inscription s'ajoute depuis la liste ;
 - les adultes prévus : les salariés de `peri_encadrement`, et les bénévoles inscrits aux missions « Périscolaire » du jour (cases `benevole_N` de `missions`) ; le matin, les salariés actifs sont présents d'office (leurs heures du matin ne sont pas comptées) ; une alerte reste affichée tant qu'il y a moins de `adultes_min_soir` adultes le soir ;
 - sans réseau, les saisies attendent sur le téléphone et partent toutes seules au retour du réseau ;
 - le matin est pointé par les salariés, le soir par tout encadrant ; on corrige jusqu'à minuit, ensuite seuls les administrateurs (ligne `admins`) corrigent les jours passés ;
-- **Semaine** (salariés et administrateurs) : les effectifs attendus de la semaine, avec les manques d'adultes ;
+- l'onglet **📅 Semaine** (salariés et administrateurs) : les effectifs attendus de la semaine, avec les manques d'adultes.
 
 Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_synthese_peri`) : `tarif_matin` le matin ; le soir, `tarif_soir_court` si le parent arrive au plus tard à `heure_bascule_soir`, `tarif_soir_long` après ; un départ non pointé est signalé et non facturé. Les heures des bénévoles viennent des missions (pas du pointage, pour ne pas les compter deux fois). Aucun montant n'est affiché dans l'appli.
 
@@ -85,15 +88,17 @@ Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **R�
 
 ## Connexion : sans compte Google, avec un code reçu par SMS
 
-La page est ouverte à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOUS`), mais rien n'est montré sans connexion :
+La page est sur le **site de l'école** : https://www.ecolemontessorinantes.com/espace-parents (dépôt `petons-website`, voir son `docs/espace-parents.md`). Elle ne parle jamais directement à ce script : elle appelle le serveur du site (`/api/espace-parents`, Vercel), qui appelle `doPost` avec une **clé du site** (`CLE_SITE`). Sans cette clé, le script ne répond pas. L'ancienne adresse `/exec` renvoie vers la page du site.
+
+Le script reste ouvert à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOUS`) pour que le site puisse l'appeler, mais rien n'est montré sans connexion :
 
 1. Le parent tape son **numéro de mobile**. S'il est dans `parents` et `actif`, il reçoit un **code à 6 chiffres**, valable 10 minutes, par SMS (Brevo).
-2. Il tape le code. L'appareil garde alors un **JWT signé** : il reste connecté 60 jours, renouvelés à chaque visite.
+2. Il tape le code. Le serveur du site garde alors un **JWT signé** dans un cookie protégé (HttpOnly, posé par le serveur : Safari sur iPhone ne l'efface pas au bout de 7 jours) : l'appareil reste connecté 60 jours, renouvelés à chaque visite.
 3. À chaque action, le serveur vérifie le jeton et en déduit **qui** est connecté : on ne peut pas choisir le nom de quelqu'un d'autre.
 
 **Protections :** au plus 3 codes par numéro et par heure, 5 essais par code (ensuite, il faut en redemander un), et la même réponse que le numéro soit connu ou non.
 
-**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut). **Mode dev** : par l'URL `/dev` (« Tester les déploiements », ouverte aux seuls éditeurs du script), aucun SMS ne part et le code `000000` connecte ; par l'URL `/exec`, les SMS partent toujours et `000000` est refusé. Il n'y a rien à activer ni à couper.
+**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut). `CLE_SITE` et `CLE_SITE_DEV` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production). **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
 
 ## Les fonctions de l'éditeur Apps Script
 
@@ -105,13 +110,14 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `scinderMissionsPeriscolaire` | Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux lignes. Un nom va sur les deux, sauf s'il est annoté « (16h15-17h15) » ou « (17h15-18h15) ». Relançable. |
 | `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
+| `installerSite` | Une fois : crée les clés `CLE_SITE` et `CLE_SITE_DEV` qui autorisent le site de l'école à appeler le script (à copier dans Vercel et dans le `.env` local du site). |
 | `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 | `installerPointage` | Une fois, pour le pointage du périscolaire : crée `salaries`, `peri_pointages`, `peri_synthese`, la colonne `encadrant_peri`, les réglages, et réinstalle les déclencheurs. Relançable. |
 | `recalculerSynthesePeri` | Recalcule `peri_synthese` tout de suite (sinon chaque nuit). |
 | `essayerSlack` | Envoie un message d'essai et les messages du prochain jour de périscolaire dans le canal Slack. |
 
-Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont appelées par la page : il ne sert à rien de les lancer à la main.
+Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont appelées par le site, via `doPost` : il ne sert à rien de les lancer à la main.
 
 ## Passer au classeur de prod
 
@@ -150,7 +156,7 @@ npx clasp login                      # avec le compte Google de l'association
 cp .clasp.json.example .clasp.json   # puis y mettre l'ID du script et l'ID du déploiement
 npm run typecheck                    # vérifie le TypeScript
 npm test                             # compile et lance les essais automatiques (faux classeur, aucune donnée réelle)
-npm run banc                         # la page en local sur http://localhost:8787/?as=antoine, avec un faux classeur
+npm run banc                         # faux Apps Script sur http://localhost:8787/exec (faux classeur), pour le site en local
 npm run push                         # compile et envoie le code (sans toucher à l'appli publique)
 npm run deploy -- "v0.30 ce qui a changé"   # envoie et met à jour l'appli publique, même URL
 ```
@@ -162,7 +168,7 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 | Fichier | Contenu |
 |---|---|
 | `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le cache, le verrou, les dates |
-| `src/Code.ts` | `doGet`, `chargerTout`, les missions (`inscrire`, `desinscrire`) |
+| `src/Code.ts` | `doPost` (appels du site), `doGet` (renvoie vers le site), `chargerTout`, les missions (`inscrire`, `desinscrire`) |
 | `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
@@ -170,8 +176,7 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 | `src/Pointage.ts` | Pointage du périscolaire, vue de la semaine, synthèse et facturation, `installerPointage` |
 | `src/Slack.ts` | Messages Slack du périscolaire |
 | `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
-| `src/index.html` | La page, avec son style et son script |
-| `tests/` | Banc d'essai (`banc.mjs` : le code compilé sur un faux classeur en mémoire) et essais automatiques (`essais.mjs`) |
+| `tests/` | Banc d'essai (`banc.mjs` : le code compilé sur un faux classeur en mémoire, servi comme un faux `/exec` pour le site) et essais automatiques (`essais.mjs`) |
 
 Les fonctions dont le nom finit par `_` sont privées : la page ne peut pas les appeler. Les écritures passent par `LockService` : deux parents ne peuvent pas prendre la même case en même temps. Pour suivre les erreurs : **Exécutions** dans l'éditeur.
 
@@ -191,7 +196,6 @@ gh pr create            # ou depuis github.com
 
 ## Pistes pour la suite
 
-- Intégrer la page dans le site de l'école : adresse courte pour le QR code, et en général plus de bandeau « créée par un utilisateur de Google Apps Script ».
 - Afficher à chaque parent ses heures (déjà dans l'onglet `heures`).
 - Un rappel par e-mail la veille d'une mission (`MailApp` et un déclencheur horaire).
 - Saisir les missions depuis l'appli, à la place de l'ancien formulaire.

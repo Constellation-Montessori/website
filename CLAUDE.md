@@ -52,10 +52,11 @@
 
 ```
 src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
-src/Code.ts         # doGet, chargerTout, missions (inscrire, desinscrire, modifierMissions_)
+src/Code.ts         # doPost (API du site : clé CLE_SITE / CLE_SITE_DEV, liste fonctionsSite_), doGet (renvoie vers le site),
+                    # chargerTout, missions (inscrire, desinscrire, modifierMissions_)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
                     # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS
-                    # mode dev = URL /dev (modeDev_ lit ScriptApp.getService().getUrl()) : aucun SMS, code 000000
+                    # mode dev = appel du site avec la clé CLE_SITE_DEV (requeteDev_, posé par doPost) : aucun SMS, code 000000
 src/Parents.ts      # onglets parents et salaries (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
 src/Pointage.ts     # pointage du périscolaire (encadrants) : getPointage, enregistrerPointages, getSemainePeri,
@@ -64,14 +65,15 @@ src/Slack.ts        # messages Slack du périscolaire (webhook SLACK_WEBHOOK_PER
 tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
 src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
-src/index.html      # page mobile (HTML/CSS/JS inline, google.script.run)
+                    # La page est sur le site de l'école : petons-website, src/pages/espace-parents.astro,
+                    # src/scripts/espace-parents.js, src/styles/espace-parents.css, relais src/lib/espace-parents/relais.ts
 appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.external_request, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist + deploymentId (.clasp.json est ignoré par git)
 ```
 
 **Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par la page ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -112,15 +114,16 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 - Plus de modification à partir de l'heure de début, heure de Paris.
 - **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par SMS** (`src/Connexion.ts`, Brevo) :
   - le parent tape son numéro → code à 6 chiffres envoyé par Brevo (`UrlFetchApp`), gardé 10 min dans `CacheService` (5 essais puis il faut en redemander un, 3 envois par numéro et par heure, même réponse que le numéro soit connu ou non) ;
-  - **mode dev** : si le serveur est appelé par l'URL `/dev` (éditeurs du script seulement), aucun SMS ne part, pas de limite d'envois, et `000000` connecte une personne active. Par `/exec`, `000000` est toujours refusé. C'est le serveur qui lit sa propre URL (`ScriptApp.getService().getUrl()`), jamais la page ;
-  - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; gardé en `localStorage` (`petons.jeton`) et renouvelé par chaque `chargerTout` ;
+  - **la page est sur le site de l'école** (`/espace-parents`, Vercel). Elle appelle `/api/espace-parents` (relais du site), qui appelle `doPost` avec `{ cle, fonction, args }` et répond `{ ok, resultat | erreur }`. `doPost` refuse toute clé autre que `CLE_SITE` / `CLE_SITE_DEV` (« Accès refusé. ») et toute fonction hors de `fonctionsSite_` (« Fonction inconnue. ») ;
+  - **mode dev** : appel avec la clé `CLE_SITE_DEV` (`.env` local du site seulement) : aucun SMS ne part, pas de limite d'envois, et `000000` connecte une personne active. Avec `CLE_SITE`, `000000` est toujours refusé. L'URL `/dev` ne sert plus ;
+  - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; le relais du site le garde dans un **cookie HttpOnly de 60 jours posé par le serveur** (Safari sur iPhone efface au bout de 7 jours le `localStorage` et les cookies posés en JavaScript), et le renouvelle à chaque `chargerTout`. La page ne voit jamais le jeton ;
   - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` vérifie le jeton et retrouve le parent actif du numéro (le `nom` envoyé par la page est ignoré). Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
 - **Un numéro égale un parent.** `verifierClasseur` signale les numéros en double.
-- **Droits** : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `salarie` = actif dans `salaries` ; `encadrant` = `encadrant_peri` coché, salarié ou admin ; `admin` = numéro ou e-mail dans la ligne `admins`. `chargerTout` renvoie `jeton` renouvelé, une seule personne `{ id, nom, benevole, parent, salarie, encadrant, admin }` et, pour un encadrant, le pointage du jour. Les onglets n'apparaissent que selon ces rôles (📋 Pointage pour les encadrants).
+- **Droits** : `benevole` = `benevole_valide` coché ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `salarie` = actif dans `salaries` ; `encadrant` = `encadrant_peri` coché, salarié ou admin ; `admin` = numéro ou e-mail dans la ligne `admins`. `chargerTout` renvoie `jeton` renouvelé, une seule personne `{ id, nom, benevole, parent, salarie, encadrant, admin }` et, pour un encadrant, le pointage du jour. Les cartes de l'Accueil et les onglets du Périscolaire n'apparaissent que selon ces rôles : Missions (bénévole), Périscolaire → Inscription (parent), Pointage (encadrant), Semaine (salarié ou admin).
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
-Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi, jeudi, vendredi ; colonnes = Matin 8h15–8h45, Soir 1 16h15–17h15, Soir 2 17h15–18h15), plus un bouton « Recopier cette semaine sur les N semaines suivantes ». Le parent voit l'onglet « Périscolaire » seulement s'il a au moins un enfant rattaché.
+Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi, jeudi, vendredi ; colonnes = Matin 8h15–8h45, Soir 1 16h15–17h15, Soir 2 17h15–18h15), plus un bouton « Recopier cette semaine sur les N semaines suivantes ». Le parent voit l'onglet « Inscription » du Périscolaire seulement s'il a au moins un enfant rattaché.
 
 - **Règle : modifiable jusqu'à midi le jour même** (heure de Paris). Pas de limite de places.
 - **Semaine affichée à l'ouverture** (`semaineParDefaut_`) : la semaine en cours, ou la suivante si tous ses jours de périscolaire sont passés (vendredi après midi, week-end). La flèche « ‹ » permet de revenir à la semaine en cours.
@@ -149,22 +152,18 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Interface
 
-- Écran de connexion (numéro de mobile, puis code à 6 chiffres validé dès qu'il est complet), puis les missions avec « Bonjour … · Se déconnecter ».
+- Écran de connexion (numéro de mobile, puis code à 6 chiffres validé dès qu'il est complet), puis l'**Accueil** avec « Bonjour … · Se déconnecter » : une carte par rubrique (Missions, Périscolaire, puis Slack et Documents, liens envoyés par le relais du site depuis `src/lib/espace-parents/liens.ts`). Dans une rubrique, une barre « ‹ Accueil » ; le Périscolaire a des onglets Inscription / Pointage / Semaine. Chaque rubrique a son adresse (`#missions`, `#periscolaire/pointage`…) : le bouton Retour du téléphone ramène à l'Accueil. Pendant un créneau du périscolaire, un encadrant arrive sur le Pointage.
 - **Missions : bascule Liste / Semaine** (mémorisée en `localStorage`, `petons.vueMissions`). La vue Semaine est un calendrier : une colonne par jour, une étiquette par carte (une soirée de périscolaire = une étiquette), point orange s'il manque du monde, cadre si on y est inscrit ; toucher un jour affiche ses cartes avec les mêmes boutons que la liste. Une seule fonction construit les cartes des deux vues (`creerCarte`). Conteneur élargi sur ordinateur.
 - Filtres derrière un bouton « Filtres » qui ouvre un panneau par le bas (types à cocher, interrupteur « il manque du monde » activé par défaut).
 - **Chaque attente du serveur montre une roue** (`.roue`) : plein écran à l'ouverture (`afficherChargement`), dans le bouton (`boutonEnAttente` / `boutonPret` : envoi et vérification du code, inscription, recopie), sur la grille du périscolaire (`grilleEnAttente` : changement de semaine, recopie), dans la liste des missions (`charger`), et sur chaque case cochée avec la ligne « Enregistrement de N modifications… » puis « Enregistré ✓ » (`afficherEnregistrement`).
 - Pas de message de succès : la confirmation se fait **sur le bouton** (« Inscrit·e ✓ », « Retiré·e ✓ », « Recopié ✓ » pendant 2 s). Seules les erreurs s'affichent en message.
 - Toutes les tailles de police des boutons à `1rem`. Éviter le raccourci `font: … inherit` : il est invalide et ignoré par les navigateurs.
 
-### Décisions ouvertes
-
-- **Bandeau Google** « Cette application a été créée par un utilisateur de Google Apps Script » : disparaît en général si la page est intégrée dans le site de l'école (iframe + `setXFrameOptionsMode(ALLOWALL)`), à tester.
-
 ### Prochaines étapes possibles
 
-0. Mettre en service le périscolaire (PR #1 et #2, envoyées sur `@HEAD` seulement, pas encore déployées) : `installerPointage`, remplir `salaries` et `admins`, éventuellement `SLACK_WEBHOOK_PERI`, tester avec `@HEAD`, puis déployer.
+0. Mettre en service le périscolaire (PR #1 et #2, envoyées sur `@HEAD` seulement, pas encore déployées) : `installerPointage`, remplir `salaries` et `admins`, éventuellement `SLACK_WEBHOOK_PERI`, tester avec un déploiement d'essai et le site en local, puis déployer.
 1. Bascule en prod : suivre pas à pas [docs/mise-en-prod.md](docs/mise-en-prod.md) (migration, `installerPointage` à relancer après la migration finale, déploiement depuis l'éditeur avec le compte de l'école), puis supprimer `SHEET_ID`, `ANCIEN_CLASSEUR_ID`, `CODE_ECOLE`, `src/Migration.ts` et ce guide.
-2. Mettre l'URL `/exec` derrière le bouton « Espace parents » du site et dans le QR code.
+2. Mettre l'URL `/exec` dans les variables Vercel du site (`ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE` = `CLE_SITE`), et `https://www.ecolemontessorinantes.com/espace-parents` dans le QR code.
 3. Afficher à chaque parent ses heures (onglet `heures`).
 4. Saisir les missions depuis l'appli (remplace l'ancien formulaire « Saisie Mission »).
 

@@ -43,15 +43,83 @@ interface Personne {
 // Point d'entrée web
 // ---------------------------------------------------------------------------
 
+/** Adresse de l'Espace parents sur le site de l'école (la page vit désormais là-bas). */
+const URL_ESPACE_PARENTS = 'https://www.ecolemontessorinantes.com/espace-parents';
+
+/**
+ * L'adresse /exec, ouverte dans un navigateur (ancien lien, ancien QR code), renvoie vers l'Espace parents du site.
+ * La page Apps Script est dans un cadre Google : le lien ouvre la fenêtre entière (target _top), et le script
+ * essaie d'y aller tout seul (certains navigateurs le bloquent : le lien reste alors à toucher).
+ */
 function doGet(): GoogleAppsScript.HTML.HtmlOutput {
-  return HtmlService.createTemplateFromFile('index')
-    .evaluate()
+  const html = `<p style="font-family:sans-serif;font-size:1.1rem;padding:24px">L’Espace parents a déménagé sur le site de l’école :
+    <a href="${URL_ESPACE_PARENTS}" target="_top">${URL_ESPACE_PARENTS}</a></p>
+    <script>try { window.top.location.href = ${JSON.stringify(URL_ESPACE_PARENTS)}; } catch (e) {}</script>`;
+  return HtmlService.createHtmlOutput(html)
     .setTitle('Espace parents · Les Petons')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // ---------------------------------------------------------------------------
-// Fonctions appelées par la page (google.script.run)
+// API appelée par le site (doPost)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fonctions que le site peut appeler. Toutes les autres sont refusées, même publiques
+ * (les fonctions de l'éditeur, les déclencheurs…).
+ * La table est construite à l'appel : les fonctions des autres fichiers n'existent pas encore
+ * quand ce fichier est chargé.
+ */
+function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
+  return {
+    demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
+    getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
+  };
+}
+
+/**
+ * Point d'entrée du site de l'école (fonction serveur Vercel, voir le dépôt petons-website).
+ * Corps JSON : { cle, fonction, args }. Réponse JSON : { ok: true, resultat } ou { ok: false, erreur }.
+ *
+ *  - cle : CLE_SITE (production) ou CLE_SITE_DEV (mode dev : aucun SMS, le code 000000 connecte).
+ *    Sans l'une de ces clés, rien ne répond : seul le site peut appeler le script.
+ *  - args : les arguments de la fonction, jeton de connexion compris (le site le garde dans un cookie).
+ *
+ * Apps Script ne donne pas accès aux en-têtes HTTP : la clé voyage donc dans le corps.
+ */
+function doPost(e: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Content.TextOutput {
+  let reponse: { ok: true; resultat: unknown } | { ok: false; erreur: string };
+  requeteDev_ = false;
+  try {
+    const demande = JSON.parse((e && e.postData && e.postData.contents) || '{}') as { cle?: string; fonction?: string; args?: unknown[] };
+    requeteDev_ = verifierCleSite_(String(demande.cle || ''));
+    const fonctions = fonctionsSite_();
+    const fonction = String(demande.fonction || '');
+    if (!Object.prototype.hasOwnProperty.call(fonctions, fonction)) throw new Error('Fonction inconnue.');
+    const args = Array.isArray(demande.args) ? demande.args : [];
+    const resultat = fonctions[fonction](...args);
+    reponse = { ok: true, resultat: resultat === undefined ? null : resultat };
+  } catch (err) {
+    reponse = { ok: false, erreur: String((err as Error)?.message || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(reponse)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Vérifie la clé envoyée par le site. Renvoie true pour la clé de dev, false pour celle de production,
+ * et lève une erreur sinon. Les deux clés sont créées par installerSite (Outils.ts).
+ */
+function verifierCleSite_(cle: string): boolean {
+  const props = PropertiesService.getScriptProperties();
+  const prod = props.getProperty('CLE_SITE') || '';
+  const dev = props.getProperty('CLE_SITE_DEV') || '';
+  if (cle && prod && egaux_(cle, prod)) return false;
+  if (cle && dev && egaux_(cle, dev)) return true;
+  throw new Error('Accès refusé.');
+}
+
+// ---------------------------------------------------------------------------
+// Fonctions appelées par le site (via doPost)
 // ---------------------------------------------------------------------------
 
 /**

@@ -3,7 +3,7 @@
  *   npm test
  */
 import assert from 'node:assert/strict';
-import { creerServeur, reglerHorloge, versInstant, maintenant, JOUR_ESSAI, TELEPHONES } from './banc.mjs';
+import { creerServeur, reglerHorloge, versInstant, maintenant, JOUR_ESSAI, TELEPHONES, CLE_BANC, CLE_BANC_DEV } from './banc.mjs';
 
 let ok = 0;
 const essais = [];
@@ -38,37 +38,101 @@ essai('connexion : un salarié inactif ne reçoit pas de code par SMS', () => {
   t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
   assert.deepEqual(t.b.sms.map((m) => '+' + m.recipient), [TELEPHONES.antoine]);
 });
-essai('connexion : par /exec, SMS envoyé, 000000 refusé, 3 envois par heure au plus', () => {
+/** Appel par le site (doPost), avec la clé de production ou de dev. Renvoie le résultat, ou lève l'erreur reçue. */
+const site = (t, fonction, args, cle = CLE_BANC) => {
+  const r = t.b.poster({ cle, fonction, args });
+  if (!r.ok) throw new Error(r.erreur);
+  return r.resultat;
+};
+const dev = (t, fonction, args) => site(t, fonction, args, CLE_BANC_DEV);
+
+essai('connexion : avec la clé de production, SMS envoyé, 000000 refusé, 3 envois par heure au plus', () => {
   const t = nouveau();
   t.b.proprietes.MODE_DEV = '1'; // l'ancienne propriété n'a plus d'effet
-  t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  t.b.service.url = 'https://script.google.com/macros/s/TEST/dev'; // l'URL /dev non plus : seule la clé compte
+  site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
   assert.equal(t.b.sms.length, 1);
-  assert.throws(() => t.b.appeler('validerCodeConnexion', [TELEPHONES.antoine, '000000']), /pas le bon/);
-  t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
-  t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
-  assert.throws(() => t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]), /Trop de codes/);
+  assert.throws(() => site(t, 'validerCodeConnexion', [TELEPHONES.antoine, '000000']), /pas le bon/);
+  site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
+  site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.throws(() => site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]), /Trop de codes/);
   assert.equal(t.b.sms.length, 3);
 });
-essai('connexion : par /dev, aucun SMS, pas de limite, 000000 connecte une personne active seulement', () => {
+essai('connexion : le vrai code reçu par SMS connecte, une seule fois', () => {
   const t = nouveau();
-  t.b.service.url = 'https://script.google.com/macros/s/TEST/dev';
-  for (let i = 0; i < 5; i++) t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
+  const code = t.b.sms[0].content.match(/\d{6}/)[0];
+  const { jeton } = site(t, 'validerCodeConnexion', [TELEPHONES.antoine, code]);
+  assert.equal(site(t, 'chargerTout', [jeton, '']).personne.nom, 'Antoine LEROY');
+  assert.throws(() => site(t, 'validerCodeConnexion', [TELEPHONES.antoine, code]), /pas le bon/);
+});
+essai('connexion : avec la clé de dev, aucun SMS, pas de limite, 000000 connecte une personne active seulement', () => {
+  const t = nouveau();
+  for (let i = 0; i < 5; i++) dev(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
   assert.equal(t.b.sms.length, 0);
-  assert.ok(t.b.appeler('validerCodeConnexion', [TELEPHONES.antoine, '000000']).jeton);
-  assert.throws(() => t.b.appeler('validerCodeConnexion', [TELEPHONES.ancien, '000000']), /pas le bon/);
-  assert.throws(() => t.b.appeler('validerCodeConnexion', ['+33699999999', '000000']), /pas le bon/);
+  assert.ok(dev(t, 'validerCodeConnexion', [TELEPHONES.antoine, '000000']).jeton);
+  assert.throws(() => dev(t, 'validerCodeConnexion', [TELEPHONES.ancien, '000000']), /pas le bon/);
+  assert.throws(() => dev(t, 'validerCodeConnexion', ['+33699999999', '000000']), /pas le bon/);
+});
+essai('connexion : le mode dev ne déteint pas sur l’appel suivant (clé de production)', () => {
+  const t = nouveau();
+  dev(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.throws(() => site(t, 'validerCodeConnexion', [TELEPHONES.antoine, '000000']), /pas le bon/);
+  // Une clé refusée remet aussi le mode dev à zéro.
+  dev(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
+  assert.equal(t.b.poster({ cle: 'mauvaise', fonction: 'demanderCodeConnexion', args: [TELEPHONES.antoine] }).ok, false);
+  assert.throws(() => t.b.appeler('validerCodeConnexion', [TELEPHONES.antoine, '000000']), /pas le bon/);
 });
 essai('connexion : ni le mode dev ni une clé Brevo manquante ne comptent dans la limite de 3 envois', () => {
   const t = nouveau();
-  t.b.service.url = 'https://script.google.com/macros/s/TEST/dev';
-  for (let i = 0; i < 5; i++) t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
-  t.b.service.url = 'https://script.google.com/macros/s/TEST/exec';
+  for (let i = 0; i < 5; i++) dev(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
   delete t.b.proprietes.CLE_API_BREVO;
-  assert.throws(() => t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]), /momentanément indisponible/);
+  assert.throws(() => site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]), /momentanément indisponible/);
   t.b.proprietes.CLE_API_BREVO = 'cleEssai';
-  for (let i = 0; i < 3; i++) t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
+  for (let i = 0; i < 3; i++) site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]);
   assert.equal(t.b.sms.length, 3);
-  assert.throws(() => t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]), /Trop de codes/);
+  assert.throws(() => site(t, 'demanderCodeConnexion', [TELEPHONES.antoine]), /Trop de codes/);
+});
+essai('doPost : sans la clé du site, ou avec une mauvaise, rien ne répond', () => {
+  const t = nouveau();
+  for (const cle of [undefined, '', 'mauvaise', CLE_BANC + 'x']) {
+    assert.deepEqual(t.b.poster({ cle, fonction: 'demanderCodeConnexion', args: [TELEPHONES.antoine] }), { ok: false, erreur: 'Accès refusé.' });
+  }
+  assert.equal(t.b.poster('pas du json').ok, false);
+  assert.equal(t.b.sms.length, 0);
+  // Propriétés absentes (installerSite pas encore lancé) : tout est refusé, même une clé vide.
+  delete t.b.proprietes.CLE_SITE; delete t.b.proprietes.CLE_SITE_DEV;
+  assert.deepEqual(t.b.poster({ cle: '', fonction: 'demanderCodeConnexion', args: [] }), { ok: false, erreur: 'Accès refusé.' });
+});
+essai('doPost : seules les fonctions de la page sont appelables (pas l’éditeur, pas les privées)', () => {
+  const t = nouveau();
+  for (const fonction of ['deconnecterTout', 'viderCache', 'installerSite', 'recalculerSynthesePeri', 'signerJeton_', 'doPost', 'constructor', 'toString']) {
+    assert.deepEqual(t.b.poster({ cle: CLE_BANC, fonction, args: [] }), { ok: false, erreur: 'Fonction inconnue.' });
+  }
+  assert.equal(t.b.proprietes.GENERATION_JETONS, undefined);
+});
+essai('doPost : les fonctions connectées vérifient le jeton (CONNEXION_REQUISE sinon)', () => {
+  const t = nouveau();
+  assert.throws(() => site(t, 'chargerTout', ['', '']), /CONNEXION_REQUISE/);
+  assert.throws(() => site(t, 'getPeri', ['faux.jeton.x', '', '']), /CONNEXION_REQUISE/);
+  const r = site(t, 'chargerTout', [t.b.jeton('marc'), '']);
+  assert.equal(r.personne.id, 'P002');
+  assert.ok(r.jeton && r.jeton.split('.').length === 3);
+});
+essai('installerSite : crée les deux clés une seule fois', () => {
+  const t = nouveau();
+  delete t.b.proprietes.CLE_SITE; delete t.b.proprietes.CLE_SITE_DEV;
+  assert.match(t.b.appeler('installerSite', []), /Clés créées : CLE_SITE, CLE_SITE_DEV/);
+  const { CLE_SITE, CLE_SITE_DEV } = t.b.proprietes;
+  assert.ok(CLE_SITE.length >= 32 && CLE_SITE_DEV.length >= 32 && CLE_SITE !== CLE_SITE_DEV);
+  assert.match(t.b.appeler('installerSite', []), /existaient déjà/);
+  assert.equal(t.b.proprietes.CLE_SITE, CLE_SITE);
+  assert.equal(t.b.poster({ cle: CLE_SITE, fonction: 'demanderCodeConnexion', args: [TELEPHONES.antoine] }).ok, true);
+});
+essai('doGet : l’ancienne adresse renvoie vers l’Espace parents du site', () => {
+  const t = nouveau();
+  const page = t.b.ctx.doGet();
+  assert.match(page.contenu, /https:\/\/www\.ecolemontessorinantes\.com\/espace-parents/);
 });
 essai('un parent non encadrant ne reçoit jamais de pointage et ne peut pas en lire', () => {
   const t = nouveau();

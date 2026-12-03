@@ -3,14 +3,21 @@
  * sur un faux classeur en mémoire. Aucune donnée réelle : les familles ci-dessous sont inventées.
  *
  *   npm test                        → compile, puis lance les essais automatiques (tests/essais.mjs)
- *   npm run banc                    → compile, puis serveur http://localhost:8787 (page + faux google.script.run)
+ *   npm run banc                    → compile, puis un faux Apps Script sur http://localhost:8787/exec
  *
  * Ce dossier n'est jamais envoyé à Apps Script : clasp n'envoie que dist/.
  *
- * Sur la page :
- *   /?as=lise                 connecte directement cette personne (jeton signé par le vrai code, voir TELEPHONES)
- *   window.__regler('2026-12-03T16:20')   règle l'horloge (page ET serveur), heure de Paris
- *   window.__horsLigne = true / false     coupe ou rétablit le « réseau » (google.script.run échoue)
+ * La page de l'Espace parents est sur le site de l'école (dépôt petons-website, page /espace-parents).
+ * Pour l'essayer sur ce faux classeur, dans le .env du site :
+ *   ESPACE_PARENTS_URL_SCRIPT=http://localhost:8787/exec
+ *   ESPACE_PARENTS_CLE=cle-banc-dev          (mode dev : aucun SMS, le code 000000 connecte)
+ * puis « bun run dev » dans le site, et se connecter avec un numéro de TELEPHONES ci-dessous (06 00 00 01 01 = Antoine).
+ *
+ * Adresses du banc :
+ *   POST /exec            le vrai doPost (corps { cle, fonction, args }), comme Apps Script
+ *   POST /horloge         règle l'horloge du serveur (corps « 2026-12-03T16:20 », heure de Paris)
+ *   GET  /onglet?nom=…    contenu d'un onglet du faux classeur
+ *   GET  /remise-a-zero   repart du classeur d'essai
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +28,10 @@ import { fileURLToPath } from 'node:url';
 
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(RACINE, 'dist');
+
+/** Clés du site sur le banc (propriétés CLE_SITE et CLE_SITE_DEV). */
+export const CLE_BANC = 'cle-banc';
+export const CLE_BANC_DEV = 'cle-banc-dev';
 
 /** Les personnes du banc et leur numéro (la connexion se fait par téléphone). */
 export const TELEPHONES = {
@@ -228,8 +239,9 @@ export function donneesEssai() {
 // ---------------------------------------------------------------------------
 export function creerServeur() {
   const ss = new Classeur(donneesEssai());
-  const proprietes = { CLASSEUR_ID: 'CLASSEUR_TEST', CLE_API_BREVO: 'cleEssai' };
-  // URL renvoyée par ScriptApp.getService().getUrl() : /exec (prod) ou /dev (mode dev).
+  // CLE_SITE / CLE_SITE_DEV : clés du site (doPost, Code.ts). Elles ne servent qu'au banc.
+  const proprietes = { CLASSEUR_ID: 'CLASSEUR_TEST', CLE_API_BREVO: 'cleEssai', CLE_SITE: CLE_BANC, CLE_SITE_DEV: CLE_BANC_DEV };
+  // URL renvoyée par ScriptApp.getService().getUrl() (lien vers l'appli dans les messages Slack).
   const service = { url: 'https://script.google.com/macros/s/TEST/exec' };
   const cache = new Map();
   const slack = [];   // messages Slack « envoyés » (faux webhook)
@@ -248,6 +260,13 @@ export function creerServeur() {
       get: (k) => (cache.has(k) ? cache.get(k) : null), put: (k, v) => cache.set(k, v), remove: (k) => cache.delete(k),
       removeAll: (ks) => ks.forEach((k) => cache.delete(k)),
     }) },
+    HtmlService: {
+      createHtmlOutput: (html) => { const page = { contenu: html, setTitle: () => page, addMetaTag: () => page }; return page; },
+    },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: (texte) => { const sortie = { getContent: () => texte, setMimeType: () => sortie }; return sortie; },
+    },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => 'proprio@test.fr' }), getEffectiveUser: () => ({ getEmail: () => 'proprio@test.fr' }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const t = new Proxy({}, { get: () => () => t }); return t; },
@@ -287,64 +306,18 @@ export function creerServeur() {
       vm.runInContext('classeurOuvert_ = null;', ctx);
       return JSON.parse(JSON.stringify(ctx[fonction](...args) ?? null));
     },
+    /** Appel par le site, comme en vrai : doPost avec un corps JSON { cle, fonction, args }. */
+    poster: (corps) => {
+      vm.runInContext('classeurOuvert_ = null;', ctx);
+      const texte = typeof corps === 'string' ? corps : JSON.stringify(corps);
+      return JSON.parse(ctx.doPost({ postData: { contents: texte } }).getContent());
+    },
   };
 }
 
 // ---------------------------------------------------------------------------
-// Serveur web : la page + /appel (faux google.script.run)
+// Serveur web : un faux Apps Script (/exec) pour le site de l'école en local
 // ---------------------------------------------------------------------------
-const CALE = `<script>
-(function () {
-  // Horloge de la page alignée sur celle du serveur de test.
-  var x = new XMLHttpRequest(); x.open('GET', '/horloge', false); x.send();
-  var decalage = Number(x.responseText) || 0;
-  var VraieDate = Date;
-  function DateReglee() {
-    var a = Array.prototype.slice.call(arguments);
-    if (!(this instanceof DateReglee)) return new VraieDate(VraieDate.now() + decalage).toString();
-    return a.length ? new (Function.prototype.bind.apply(VraieDate, [null].concat(a)))() : new VraieDate(VraieDate.now() + decalage);
-  }
-  DateReglee.prototype = VraieDate.prototype;
-  DateReglee.now = function () { return VraieDate.now() + decalage; };
-  DateReglee.parse = VraieDate.parse; DateReglee.UTC = VraieDate.UTC;
-  window.Date = DateReglee;
-  window.__regler = function (iso) {
-    var r = new XMLHttpRequest(); r.open('POST', '/horloge', false); r.send(iso);
-    decalage = Number(r.responseText) || 0;
-  };
-  // Réseau coupé à la demande.
-  window.__horsLigne = false;
-  Object.defineProperty(navigator, 'onLine', { get: function () { return !window.__horsLigne; } });
-  window.__reseau = function (ok) { window.__horsLigne = !ok; window.dispatchEvent(new Event(ok ? 'online' : 'offline')); };
-  window.__appels = [];
-  // Connexion directe : /?as=lise
-  var as = new URLSearchParams(location.search).get('as');
-  if (as) {
-    var j = new XMLHttpRequest(); j.open('GET', '/jeton?qui=' + encodeURIComponent(as), false); j.send();
-    localStorage.setItem('petons.jeton', j.responseText);
-    history.replaceState(null, '', '/');
-  }
-  function executeur(ok, ko) {
-    return new Proxy({}, { get: function (_, nom) {
-      if (nom === 'withSuccessHandler') return function (f) { return executeur(f, ko); };
-      if (nom === 'withFailureHandler') return function (f) { return executeur(ok, f); };
-      return function () {
-        var args = Array.prototype.slice.call(arguments);
-        window.__appels.push(nom);
-        setTimeout(function () {
-          if (window.__horsLigne) { (ko || function () {})(new Error('NetworkError: Connection failure due to HTTP 0')); return; }
-          fetch('/appel', { method: 'POST', body: JSON.stringify({ fonction: nom, args: args }) })
-            .then(function (r) { return r.json(); })
-            .then(function (r) { if (r.ok) (ok || function () {})(r.valeur); else (ko || function () {})(new Error(r.message)); })
-            .catch(function (e) { (ko || function () {})(e); });
-        }, Number(localStorage.getItem('banc.latence') || 250));
-      };
-    } });
-  }
-  window.google = { script: { get run() { return executeur(null, null); } } };
-})();
-</script>`;
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2] || process.env.PORT || 8787);
   reglerHorloge(`${JOUR_ESSAI}T16:20`);
@@ -353,30 +326,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     try {
-      if (url.pathname === '/') {
-        const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8')
-          // doGet ajoute la balise viewport (Code.ts) : on fait pareil.
-          .replace('<head>', '<head>\n<meta name="viewport" content="width=device-width, initial-scale=1">')
-          .replace('<script>', CALE + '\n<script>');
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
+      if (url.pathname === '/exec' && req.method === 'POST') {
+        // Latence d'Apps Script, à peu près (réglable : BANC_LATENCE=0 npm run banc).
+        await new Promise((ok) => setTimeout(ok, Number(process.env.BANC_LATENCE ?? 250)));
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(banc.poster(await corps(req))));
+      } else if (url.pathname === '/') {
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+          .end(`Banc d'essai : faux Apps Script sur POST /exec (clé ${CLE_BANC_DEV}). Voir tests/banc.mjs.`);
       } else if (url.pathname === '/horloge') {
         if (req.method === 'POST') reglerHorloge(await corps(req));
         res.end(String(decalage));
-      } else if (url.pathname === '/jeton') {
-        res.end(banc.jeton(url.searchParams.get('qui')));
       } else if (url.pathname === '/remise-a-zero') {
         banc = creerServeur();
         res.end('ok');
       } else if (url.pathname === '/onglet') {
         const f = banc.ss.getSheetByName(url.searchParams.get('nom'));
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(f ? f.objets() : null));
-      } else if (url.pathname === '/appel') {
-        const { fonction, args } = JSON.parse(await corps(req));
-        let r;
-        try { r = { ok: true, valeur: banc.appeler(fonction, args) }; }
-        catch (e) { r = { ok: false, message: e.message }; }
-        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(r));
       } else res.writeHead(404).end();
     } catch (e) { res.writeHead(500).end(String(e.stack)); }
-  }).listen(port, () => console.log(`Banc d'essai : http://localhost:${port}/?as=antoine`));
+  }).listen(port, () => console.log(`Banc d'essai : faux Apps Script sur http://localhost:${port}/exec (clé ${CLE_BANC_DEV})`));
 }
