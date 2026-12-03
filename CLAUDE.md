@@ -61,7 +61,7 @@ src/Parents.ts      # onglets parents et salaries (lireParents_, parentDuTelepho
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
 src/Pointage.ts     # pointage du périscolaire (encadrants) : getPointage, enregistrerPointages, getSemainePeri,
                     # synthèse/facturation (recalculerSynthesePeri), installerPointage
-src/Slack.ts        # messages Slack du périscolaire (webhook SLACK_WEBHOOK_PERI), déclencheur surQuartDHeurePeri, essayerSlack
+src/Slack.ts        # alertes Slack du périscolaire (webhook SLACK_WEBHOOK_PERI), déclencheur surQuartDHeurePeri, essayerSlack
 tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
 src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
@@ -90,7 +90,7 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | `peri_inscriptions` | `horodatage` · `date` (texte `yyyy-MM-dd`) · `creneau` · `enfant_id` · `statut` (`present` / `absent`) · `par` (« P001 Nom »). **Écrit uniquement par l'appli ; la dernière ligne gagne.** |
 | `fermetures` | `debut` · `fin` · `motif` |
 | `peri_encadrement` | `jour` · `creneau` · `horaires` · `adultes_necessaires` · `adulte_1..3` (A2 : `IMPORTRANGE` + `CHOOSECOLS` du classeur de recensement périscolaire, onglet Encadrement!A5:N16) · `duree_h` (saisi, recopié par la migration) |
-| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h`, `semaines_periscolaire`, `url_recensement_periscolaire`, et (posés par `installerPointage`) `admins`, `tarif_matin` (3), `tarif_soir_court` (6), `tarif_soir_long` (9), `heure_bascule_soir` (17:15), `adultes_min_soir` (2), case `recalculer_synthese_peri`, `slack_resume_jour`, `slack_liste_midi`, `slack_rappel_soir`, `slack_oublis_soir`, `slack_semaine_vendredi` (heure vide = message coupé) |
+| `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h`, `semaines_periscolaire`, `url_recensement_periscolaire`, et (posés par `installerPointage`) `admins`, `tarif_matin` (3), `tarif_soir_court` (6), `tarif_soir_long` (9), `heure_bascule_soir` (17:15), `adultes_min_soir` (2), case `recalculer_synthese_peri`, `slack_inscription_jour_meme` (oui), `slack_manque_parents_veille` (18:00), `slack_manque_parents_jour` (08:00), `slack_oublis_soir` (19:00) (case vide = alerte coupée) |
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` : formules `MAP/LAMBDA` posées par `poserFormules_` (reproduit le calcul de l'ancien onglet Bénévoles ; missions de l'année scolaire passées et à venir ; nom exact ou annoté). `poserFormule_` repose la formule avec des `;` si Sheets affiche `#ERROR!` (classeur fr) |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` |
 | `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑. Requises : `id`, `prenom`, `nom`, `telephone`, `actif` (`installerPointage` ajoute les colonnes manquantes à un ancien onglet). Se connectent par SMS ; un numéro égale une personne (parent prioritaire) |
@@ -138,7 +138,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 - **Hors ligne** : file d'envoi dans `localStorage` (`petons.pointage.file`), un envoi à la fois, renvoi sans danger (chaque saisie porte l'état complet).
 - **Facturation** : `tarif_matin` ; soir ≤ `heure_bascule_soir` → `tarif_soir_court`, après → `tarif_soir_long` ; départ non pointé = anomalie, non facturé. Aucun montant n'est affiché dans l'appli. Les parents ne voient jamais les pointages.
 - **Semaine** (`getSemainePeri`) : effectifs attendus, pour salariés et admins.
-- **Slack** : 5 messages (heures dans `parametres`, lignes `slack_…`), un déclencheur tous les quarts d'heure ; enfants nommés « Prénom I. ».
+- **Slack** : seulement l'important (choix du 2026-12-03, les autres messages de routine ont été retirés) : enfant inscrit pour le jour même (lignes ajoutées à `peri_inscriptions` depuis le dernier passage), et moins de parents inscrits que `benevoles_necessaires` sur un créneau du soir (veille et jour même), et oublis de pointage du jour à 19 h (gardé pour le démarrage). Réglages dans `parametres` (`slack_…`), un déclencheur tous les quarts d'heure ; enfants nommés « Prénom I. ».
 - **Mise en place** : `installerPointage` (éditeur, relançable) crée les onglets, la colonne `encadrant_peri`, les réglages de `parametres`, repose les formules et installe les déclencheurs. Ensuite : remplir `salaries` (numéros), la ligne `admins`, et la propriété `SLACK_WEBHOOK_PERI` si on veut Slack (`essayerSlack` envoie un essai).
 - Déclencheurs ajoutés par `installerDeclencheur_` : `surNuitPeri` (2 h), `surEditionClasseur` (case `recalculer_synthese_peri`), `surQuartDHeurePeri`.
 

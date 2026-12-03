@@ -62,7 +62,12 @@ L'onglet **📋 Pointage** (dans 🧒 Périscolaire) sert à l'adulte qui encadr
 
 Facturation (`peri_synthese`, recalculée chaque nuit ou en cochant `recalculer_synthese_peri`) : `tarif_matin` le matin ; le soir, `tarif_soir_court` si le parent arrive au plus tard à `heure_bascule_soir`, `tarif_soir_long` après ; un départ non pointé est signalé et non facturé. Les heures des bénévoles viennent des missions (pas du pointage, pour ne pas les compter deux fois). Aucun montant n'est affiché dans l'appli.
 
-**Messages Slack** (facultatif) : résumé du jour, liste définitive du soir à midi, rappel aux encadrants, bilan du pointage à 19 h, aperçu de la semaine suivante le vendredi. Mettre l'adresse d'un webhook entrant Slack dans la propriété du script `SLACK_WEBHOOK_PERI`, régler les heures dans `parametres` (lignes `slack_…`, case vide = message coupé), puis lancer `essayerSlack`.
+**Alertes Slack** (facultatif), seulement l'important :
+- **inscription de dernier moment** : un enfant est inscrit pour le jour même (`slack_inscription_jour_meme`) ; l'alerte arrive dans le quart d'heure ;
+- **il manque des parents** sur un créneau du soir : aucun, ou moins que `benevoles_necessaires` (missions « Périscolaire » ; les salariés du planning ne comptent pas) : la veille à 18 h (`slack_manque_parents_veille`) et le jour même à 8 h (`slack_manque_parents_jour`) ;
+- **pointage à compléter** : à 19 h (`slack_oublis_soir`), les départs non pointés et autres oublis du jour, modifiables jusqu'à minuit. Pas de message si tout est complet.
+
+Réglages dans `parametres`, case vide = alerte coupée. Mettre l'adresse d'un webhook entrant Slack dans la propriété du script `SLACK_WEBHOOK_PERI`, lancer `installerPointage` (ajoute les réglages), puis `essayerSlack`.
 
 ### L'onglet `heures`
 
@@ -115,7 +120,7 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 | `installerPointage` | Une fois, pour le pointage du périscolaire : crée `salaries`, `peri_pointages`, `peri_synthese`, la colonne `encadrant_peri`, les réglages, et réinstalle les déclencheurs. Relançable. |
 | `recalculerSynthesePeri` | Recalcule `peri_synthese` tout de suite (sinon chaque nuit). |
-| `essayerSlack` | Envoie un message d'essai et les messages du prochain jour de périscolaire dans le canal Slack. |
+| `essayerSlack` | Envoie dans le canal Slack un exemple d'inscription de dernier moment et, s'il y a lieu, l'alerte « il manque des parents » du prochain jour de périscolaire. |
 
 Les autres fonctions de la liste (`chargerTout`, `inscrire`, `getPeri`…) sont appelées par le site, via `doPost` : il ne sert à rien de les lancer à la main.
 
@@ -174,7 +179,7 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
 | `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` |
 | `src/Pointage.ts` | Pointage du périscolaire, vue de la semaine, synthèse et facturation, `installerPointage` |
-| `src/Slack.ts` | Messages Slack du périscolaire |
+| `src/Slack.ts` | Alertes Slack du périscolaire |
 | `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
 | `tests/` | Banc d'essai (`banc.mjs` : le code compilé sur un faux classeur en mémoire, servi comme un faux `/exec` pour le site) et essais automatiques (`essais.mjs`) |
 

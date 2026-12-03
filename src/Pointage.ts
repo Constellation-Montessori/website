@@ -39,13 +39,14 @@ const PARAMETRES_POINTAGE: Reglage[] = [
   { parametre: 'heure_bascule_soir', valeur: '17:15', remarque: 'Périscolaire : départ jusqu’à cette heure comprise = soir court' },
   { parametre: 'adultes_min_soir', valeur: 2, remarque: 'Périscolaire : alerte sur l’écran de pointage tant que moins d’adultes sont présents le soir' },
   { parametre: 'recalculer_synthese_peri', valeur: false, remarque: 'Cocher pour recalculer peri_synthese tout de suite (elle se recalcule aussi chaque nuit)' },
-  // Messages Slack (voir Slack.ts) : l'heure d'envoi, ou vide pour ne pas envoyer ce message.
-  { parametre: 'slack_resume_jour', valeur: '07:30', remarque: 'Slack : heure du résumé du jour (matin et soir : enfants, adultes, alertes). Vide = pas de message' },
-  { parametre: 'slack_liste_midi', valeur: '12:05', remarque: 'Slack : heure de la liste définitive du soir (inscriptions figées à midi) et des changements. Vide = pas de message' },
-  { parametre: 'slack_rappel_soir', valeur: '16:00', remarque: 'Slack : heure du rappel aux encadrants du soir. Vide = pas de message' },
-  { parametre: 'slack_oublis_soir', valeur: '19:00', remarque: 'Slack : heure du bilan du pointage du jour (oublis à corriger avant minuit). Vide = pas de message' },
-  { parametre: 'slack_semaine_vendredi', valeur: '14:00', remarque: 'Slack : heure (le vendredi) de l’aperçu de la semaine suivante. Vide = pas de message' },
+  // Alertes Slack (voir Slack.ts) : case vide = alerte coupée.
+  { parametre: 'slack_inscription_jour_meme', valeur: 'oui', remarque: 'Slack : alerte quand un enfant est inscrit le jour même. Vide = pas d’alerte' },
+  { parametre: 'slack_manque_parents_veille', valeur: '18:00', remarque: 'Slack : heure, la veille, de l’alerte « il manque des parents » sur un créneau du soir. Vide = pas d’alerte' },
+  { parametre: 'slack_manque_parents_jour', valeur: '08:00', remarque: 'Slack : heure, le jour même, de l’alerte « il manque des parents » sur un créneau du soir. Vide = pas d’alerte' },
+  { parametre: 'slack_oublis_soir', valeur: '19:00', remarque: 'Slack : heure du rappel des oublis de pointage du jour (à corriger avant minuit). Vide = pas de message' },
 ];
+/** Réglages d'anciennes versions, qui n'ont plus d'effet : installerPointage retire leurs lignes de parametres. */
+const PARAMETRES_RETIRES = ['slack_resume_jour', 'slack_liste_midi', 'slack_rappel_soir', 'slack_semaine_vendredi'];
 const HEURE_MIDI = '12:00';
 const MAX_SAISIES_PAR_ENVOI = 100;
 /** Une saisie faite hors ligne peut arriver en retard, mais pas plus de 12 heures après (au-delà : refusée). */
@@ -96,7 +97,7 @@ interface VuePointage {
   adultesMinSoir: number;
 }
 
-/** Vue de la semaine (salariés, admins) et morceaux réutilisés par les messages Slack. */
+/** Vue de la semaine (salariés, admins) . */
 interface AdultePrevu { nom: string; court: string; doffice: boolean }
 interface Equipe { libelle: string; debut: string; fin: string; adultes: AdultePrevu[]; inconnus: string[]; besoin: number; nbEnfants: number }
 interface CreneauSemaine { code: string; libelle: string; debut: string; fin: string; enfants: number }
@@ -769,6 +770,7 @@ function surEditionClasseur(e: GoogleAppsScript.Events.SheetsOnEdit): void {
  *  - crée les onglets salaries, peri_pointages et peri_synthese s'ils manquent ;
  *  - ajoute la colonne encadrant_peri (cases à cocher) à l'onglet parents si elle manque ;
  *  - ajoute les réglages du pointage à parametres s'ils manquent (sans toucher aux valeurs existantes) ;
+ *  - retire de parametres les réglages Slack des anciennes versions (PARAMETRES_RETIRES) ;
  *  - repose les formules (heures_periscolaire = heures pointées par les bénévoles) ;
  *  - réinstalle les déclencheurs (dont le recalcul de nuit de la synthèse).
  */
@@ -835,6 +837,13 @@ function creerOngletsPointage_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet): st
       ajouterLignes_(ONGLETS.parametres, manquants as unknown as Record<string, unknown>[]);
       bilan.push(`réglages ajoutés à parametres : ${manquants.map((p) => p.parametre).join(', ')}`);
     }
+    // De bas en haut : supprimer une ligne décale les suivantes.
+    const retires: number[] = [];
+    parametres.getDataRange().getDisplayValues().map((l) => l[0]).forEach((nom, i) => {
+      if (PARAMETRES_RETIRES.indexOf(nom) !== -1) retires.unshift(i + 1);
+    });
+    for (const n of retires) parametres.deleteRow(n);
+    if (retires.length) bilan.push(`${retires.length} ancien(s) réglage(s) Slack retiré(s) de parametres`);
     // Case à cocher du recalcul à la demande.
     const lignes = parametres.getDataRange().getDisplayValues();
     const i = lignes.findIndex((l) => l[0] === 'recalculer_synthese_peri');

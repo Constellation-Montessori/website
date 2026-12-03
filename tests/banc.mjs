@@ -131,6 +131,7 @@ class Feuille {
     if (typeof r === 'string') { const m = r.match(/^([A-Z])(\d+)$/); return new Plage(this, Number(m[2]), m[1].charCodeAt(0) - 64); }
     return new Plage(this, r, c, nr || 1, nc || 1);
   }
+  deleteRow(r) { this.lignes.splice(r - 1, 1); return this; }
   setFrozenRows() { return this; }
   hideSheet() { this.masque = true; return this; }
   protect() { const p = { setDescription: () => p, setWarningOnly: () => p }; return p; }
@@ -241,7 +242,7 @@ export function creerServeur() {
   const ss = new Classeur(donneesEssai());
   // CLE_SITE / CLE_SITE_DEV : clés du site (doPost, Code.ts). Elles ne servent qu'au banc.
   const proprietes = { CLASSEUR_ID: 'CLASSEUR_TEST', CLE_API_BREVO: 'cleEssai', CLE_SITE: CLE_BANC, CLE_SITE_DEV: CLE_BANC_DEV };
-  // URL renvoyée par ScriptApp.getService().getUrl() (lien vers l'appli dans les messages Slack).
+  // URL renvoyée par ScriptApp.getService().getUrl() (le code ne s'en sert plus : un essai vérifie que /dev n'a aucun effet).
   const service = { url: 'https://script.google.com/macros/s/TEST/exec' };
   const cache = new Map();
   const slack = [];   // messages Slack « envoyés » (faux webhook)
