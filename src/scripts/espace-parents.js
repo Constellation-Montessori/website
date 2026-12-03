@@ -1840,6 +1840,10 @@ async function chargerSemainePeri(lundi) {
     $('ps-precedente').disabled = $('ps-suivante').disabled = false;
   }
 }
+/**
+ * Une carte par jour, une ligne par créneau (matin, puis chaque heure du soir) : l'heure, le nombre d'enfants, les adultes.
+ * Toucher un créneau montre ses enfants, en étiquettes ; en orange : venus sans être inscrits.
+ */
 function rendreSemainePeri(s) {
   const court = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const dernier = s.jours.length ? s.jours[s.jours.length - 1].date : s.lundi;
@@ -1847,7 +1851,7 @@ function rendreSemainePeri(s) {
   const box = $('ps-jours');
   box.innerHTML = '';
   const el = (tag, cls, texte) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texte != null) e.textContent = texte; return e; };
-  const plage = (a, b) => heureCourte(a) + '–' + heureCourte(b);
+  const heure = (h) => heureCourte(h).replace(/^0/, '');
   if (!s.jours.length) box.appendChild(el('p', 'aide', 'Pas de périscolaire cette semaine.'));
   for (const j of s.jours) {
     const sec = el('section', 'ps-jour' + (j.date === s.aujourdhui ? ' aujourdhui' : j.date < s.aujourdhui ? ' passe' : ''));
@@ -1855,60 +1859,50 @@ function rendreSemainePeri(s) {
       new Date(j.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })));
     if (j.fermeture) sec.appendChild(el('p', 'ps-ferme', 'Fermé : ' + j.fermeture));
     for (const m of j.moments) {
-      const bloc = el('div', 'ps-moment');
-      const tete = el('div', 'ps-tete');
-      tete.appendChild(el('strong', '', m.moment === 'matin' ? '☀️ Matin' : '🌙 Soir'));
-      tete.appendChild(el('small', '', plage(m.debut, m.fin)));
-      const n = m.enfants.length;
-      tete.appendChild(el('span', 'ps-nb', n + (n > 1 ? ' enfants' : ' enfant')));
-      bloc.appendChild(tete);
-      // Enfants pointés sans être inscrits : déjà dans les totaux, on dit combien.
-      const venus = m.enfants.filter((e) => e.inscrit === false).length;
-      if (venus) bloc.appendChild(el('p', 'ps-venus', 'dont ' + venus + ' sans inscription'));
-      // Le soir : combien d'enfants à chaque créneau officiel (soir1, soir2…).
-      if (m.creneaux.length > 1)
-        bloc.appendChild(el('p', 'ps-creneaux', m.creneaux.map((c) => plage(c.debut, c.fin) + ' : ' + c.enfants).join(' · ')));
-      for (const q of m.equipes) {
-        const manque = q.nbEnfants > 0 && q.adultes.length < q.besoin;
-        const p = el('p', 'ps-equipe' + (manque ? ' manque' : ''));
-        const na = q.adultes.length;
-        p.appendChild(el('span', 'ps-compte', manque
-          ? '⚠ ' + na + ' adulte' + (na > 1 ? 's' : '') + ' sur ' + q.besoin
-          : '👤 ' + na + ' adulte' + (na > 1 ? 's' : '')));
-        if (m.equipes.length > 1 || q.debut !== m.debut || q.fin !== m.fin) p.appendChild(document.createTextNode(' (' + plage(q.debut, q.fin) + ')'));
-        p.appendChild(document.createTextNode(q.adultes.length || q.inconnus.length ? ' : ' : ' : personne au planning'));
-        q.adultes.forEach((a, i) => {
-          if (i) p.appendChild(document.createTextNode(', '));
-          p.appendChild(document.createTextNode(a.nom));
-          if (a.doffice) p.appendChild(el('span', 'ps-doffice', ' (tous les matins)'));
-        });
-        q.inconnus.forEach((t, i) => {
-          if (i || q.adultes.length) p.appendChild(document.createTextNode(', '));
-          const x = el('span', 'ps-inconnu', t + ' ?');
-          x.title = 'Introuvable dans l’appli : vérifiez le nom dans le planning';
-          p.appendChild(x);
-        });
-        bloc.appendChild(p);
-      }
-      if (n) {
-        const d = el('details');
-        d.appendChild(el('summary', '', 'Voir les enfants'));
-        const ul = el('ul');
-        for (const e of m.enfants) {
-          const li = el('li', '', e.prenom + ' ' + (e.nom || '').charAt(0) + (e.nom ? '.' : ''));
-          // Seulement une partie du soir : on dit laquelle.
-          if (m.creneaux.length > 1 && e.codes.length < m.creneaux.length)
-            li.appendChild(el('small', '', ' ' + e.codes.map((c) => { const x = m.creneaux.find((y) => y.code === c); return plage(x.debut, x.fin); }).join(', ')));
-          if (e.inscrit === false) li.appendChild(el('small', 'ps-venu', ' sans inscription'));
-          ul.appendChild(li);
+      // Une équipe d'adultes par créneau, dans le même ordre.
+      m.creneaux.forEach((c, i) => {
+        const q = m.equipes[i];
+        const enfants = m.enfants.filter((e) => e.codes.indexOf(c.code) !== -1);
+        const n = enfants.length;
+        // Sans enfant, rien à déplier : une simple ligne.
+        const bloc = el(n ? 'details' : 'div', 'ps-creneau' + (n ? '' : ' sans-enfant'));
+        const ligne = el(n ? 'summary' : 'div', 'ps-ligne');
+        ligne.appendChild(el('span', 'ps-heure', (m.moment === 'matin' ? '☀️ ' : '🌙 ') + heure(c.debut) + '–' + heure(c.fin)));
+        ligne.appendChild(el('span', 'ps-nb', n ? n + (n > 1 ? ' enfants' : ' enfant') : 'aucun enfant'));
+        ligne.appendChild(adultesSemaine(q, n, el));
+        bloc.appendChild(ligne);
+        if (n) {
+          const ul = el('ul', 'ps-enfants');
+          for (const e of enfants) {
+            const li = el('li', e.inscrit === false ? 'venu' : '', e.prenom + (e.nom ? ' ' + e.nom.charAt(0) + '.' : ''));
+            if (e.inscrit === false) li.appendChild(el('span', 'sr-only', ' (sans inscription)'));
+            ul.appendChild(li);
+          }
+          bloc.appendChild(ul);
         }
-        d.appendChild(ul);
-        bloc.appendChild(d);
-      }
-      sec.appendChild(bloc);
+        sec.appendChild(bloc);
+      });
     }
     box.appendChild(sec);
   }
+}
+/** « 👤 Pauline D., Alexandra M. », ou « ⚠ 1 adulte sur 2 : Pauline D. » s'il en manque pour les enfants présents. */
+function adultesSemaine(q, nbEnfants, el) {
+  const na = q.adultes.length;
+  const manque = nbEnfants > 0 && na < q.besoin;
+  const p = el('span', 'ps-adultes' + (manque ? ' manque' : ''));
+  const noms = q.adultes.map((a) => a.court || a.nom).join(', ');
+  if (manque) p.appendChild(el('strong', '', '⚠ ' + na + (na > 1 ? ' adultes' : ' adulte') + ' sur ' + q.besoin));
+  else p.appendChild(document.createTextNode(noms || q.inconnus.length ? '👤 ' : 'Aucun adulte prévu'));
+  if (manque && (noms || q.inconnus.length)) p.appendChild(document.createTextNode(' : '));
+  p.appendChild(document.createTextNode(noms));
+  q.inconnus.forEach((t, i) => {
+    if (i || noms) p.appendChild(document.createTextNode(', '));
+    const x = el('span', 'ps-inconnu', t + ' ?');
+    x.title = 'Introuvable dans l’appli : vérifiez le nom dans le planning';
+    p.appendChild(x);
+  });
+  return p;
 }
 $('ps-precedente').onclick = () => psLundi && chargerSemainePeri(ajouterJoursClient(psLundi, -7));
 $('ps-suivante').onclick = () => psLundi && chargerSemainePeri(ajouterJoursClient(psLundi, 7));

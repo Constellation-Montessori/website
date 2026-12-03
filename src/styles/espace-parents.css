@@ -307,31 +307,29 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 @media (max-width: 420px) { .onglets.trois button { font-size: .88rem; } }
 /* Semaine du périscolaire (salariés, administrateurs) */
 #ps-semaine .semaine { margin-top: 14px; }
-.ps-jour { margin: 12px 0; padding: 10px 12px 12px; border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); }
+.ps-jour { margin: 12px 0; padding: 12px 14px 4px; border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); }
 .ps-jour.aujourdhui { border: 2px solid var(--encre); }
-.ps-jour.passe { opacity: .6; }
-.ps-jour h3 { margin: 0 0 6px; font-size: 1rem; }
+.ps-jour h3 { margin: 0 0 4px; font-size: 1rem; }
+.ps-jour.passe h3 { color: var(--gris); }
 .ps-jour h3::first-letter { text-transform: uppercase; }
-.ps-ferme { margin: 0; color: var(--gris); font-style: italic; }
-.ps-moment { padding: 8px 0 0; border-top: 1px solid var(--bord); margin-top: 6px; }
-.ps-moment:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
-.ps-tete { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.ps-tete small { color: var(--gris); }
-.ps-nb { margin-left: auto; font-weight: 700; white-space: nowrap; }
-.ps-venus { margin: 0; text-align: right; font-size: .85rem; color: #8a4a0c; }
-.ps-moment details li small.ps-venu { color: #8a4a0c; }
-.ps-creneaux { margin: 2px 0 0; font-size: .85rem; color: var(--gris); }
-.ps-equipe { margin: 4px 0 0; font-size: .9rem; line-height: 1.35; }
-.ps-equipe .ps-compte { font-weight: 700; white-space: nowrap; }
-.ps-equipe.manque .ps-compte { color: #8a4a0c; }
-.ps-equipe.manque { padding: 4px 8px; border-radius: 8px; background: #fdf1e4; }
-.ps-doffice { color: var(--gris); font-size: .8rem; }
+.ps-ferme { margin: 0 0 8px; color: var(--gris); font-style: italic; }
+/* Un créneau : heure à gauche, nombre d'enfants à droite, adultes dessous. La flèche dit qu'on peut déplier. */
+.ps-creneau { border-top: 1px solid var(--bord); }
+.ps-ligne { display: grid; grid-template-columns: 1fr auto 18px; align-items: baseline; row-gap: 2px; padding: 10px 0; list-style: none; }
+.ps-ligne::-webkit-details-marker { display: none; }
+summary.ps-ligne { cursor: pointer; }
+summary.ps-ligne::after { content: "›"; grid-column: 3; grid-row: 1; justify-self: end; color: var(--encre); font-size: 1.3rem; line-height: 1; transition: transform .15s; }
+.ps-creneau[open] > summary.ps-ligne::after { transform: rotate(90deg); }
+.ps-heure { grid-column: 1; grid-row: 1; white-space: nowrap; }
+.ps-nb { grid-column: 2; grid-row: 1; font-weight: 700; white-space: nowrap; }
+.ps-creneau.sans-enfant .ps-nb { font-weight: 400; color: var(--gris); }
+.ps-adultes { grid-column: 1 / -1; grid-row: 2; font-size: .85rem; line-height: 1.4; color: var(--gris); }
+.ps-adultes.manque { color: #8a4a0c; }
 .ps-inconnu { color: var(--rouge); }
-.ps-moment details { margin-top: 4px; font-size: .9rem; }
-.ps-moment summary { cursor: pointer; color: var(--encre); padding: 4px 0; }
-.ps-moment details ul { margin: 2px 0 0; padding-left: 18px; columns: 2; column-gap: 14px; }
-.ps-moment details li small { color: var(--gris); }
-@media (max-width: 380px) { .ps-moment details ul { columns: 1; } }
+.ps-enfants { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 0 12px; list-style: none; }
+.ps-enfants li { padding: 3px 10px; border-radius: 999px; font-size: .9rem; white-space: nowrap; background: var(--vert-pale); border: 1px solid transparent; }
+.ps-enfants li.venu { background: #fdf1e4; border-color: #e0a468; color: #6b3d0f; }
+.ps-exemple { padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: #fdf1e4; border: 1px solid #e0a468; color: #6b3d0f; }
 .pt-tete { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
 .pt-jour { margin: 0; }
 .pt-moments { margin: 0; align-self: stretch; display: flex; }
