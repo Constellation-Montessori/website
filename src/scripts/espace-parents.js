@@ -1862,6 +1862,9 @@ function rendreSemainePeri(s) {
       const n = m.enfants.length;
       tete.appendChild(el('span', 'ps-nb', n + (n > 1 ? ' enfants' : ' enfant')));
       bloc.appendChild(tete);
+      // Enfants pointés sans être inscrits : déjà dans les totaux, on dit combien.
+      const venus = m.enfants.filter((e) => e.inscrit === false).length;
+      if (venus) bloc.appendChild(el('p', 'ps-venus', 'dont ' + venus + ' sans inscription'));
       // Le soir : combien d'enfants à chaque créneau officiel (soir1, soir2…).
       if (m.creneaux.length > 1)
         bloc.appendChild(el('p', 'ps-creneaux', m.creneaux.map((c) => plage(c.debut, c.fin) + ' : ' + c.enfants).join(' · ')));
@@ -1896,6 +1899,7 @@ function rendreSemainePeri(s) {
           // Seulement une partie du soir : on dit laquelle.
           if (m.creneaux.length > 1 && e.codes.length < m.creneaux.length)
             li.appendChild(el('small', '', ' ' + e.codes.map((c) => { const x = m.creneaux.find((y) => y.code === c); return plage(x.debut, x.fin); }).join(', ')));
+          if (e.inscrit === false) li.appendChild(el('small', 'ps-venu', ' sans inscription'));
           ul.appendChild(li);
         }
         d.appendChild(ul);
