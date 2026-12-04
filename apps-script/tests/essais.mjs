@@ -827,6 +827,86 @@ essai('verifierClasseur signale les noms de peri_encadrement introuvables', () =
   assert.match(bilan, /« Marc X\. ».*Marc DURAND \(P002, nom de famille lu : « DURAND »\)/);
 });
 
+// ---------------------------------------------------------------------------
+// Synchro avec le cache du site (Synchro.ts)
+// ---------------------------------------------------------------------------
+essai('synchro : exporterEtat envoie les onglets utiles, sans les colonnes inutiles ni les vieilles lignes', () => {
+  const t = nouveau('09:00');
+  const ins = t.b.ss.getSheetByName('peri_inscriptions');
+  ins.lignes.push([new Date('2026-10-01T10:00:00Z'), '2026-10-05', 'matin', 'E01', 'present', 'P001 Lise MAROT']); // trop vieille
+  const e = site(t, 'exporterEtat', []);
+  assert.equal(e.protocole, 1);
+  assert.equal(e.seq, 0);
+  assert.equal(e.fenetre.debut, '2026-11-23');
+  assert.deepEqual(e.onglets.parents[0][1], ['id', 'famille', 'prenom', 'nom', 'email', 'telephone', 'actif', 'benevole_valide', 'encadrant_peri']);
+  assert.equal(e.onglets.parents[1][2][6], true); // case « actif » en valeur brute
+  assert.equal(e.onglets.journal.length, 1); // l'en-tête seulement
+  assert.equal(e.onglets.heures, undefined);
+  // Inscriptions : la dernière ligne de chaque case, renumérotées, sans la vieille.
+  const ines = e.onglets.peri_inscriptions.filter((l) => l[1][3] === 'E06');
+  assert.equal(ines.length, 1);
+  assert.equal(ines[0][1][4], 'absent');
+  assert.ok(!e.onglets.peri_inscriptions.some((l) => l[1][1] === '2026-10-05'));
+  assert.deepEqual(e.onglets.peri_inscriptions.map((l) => l[0]), e.onglets.peri_inscriptions.map((_, i) => i + 1));
+  // Missions : numéros de ligne réels gardés (clé des missions).
+  assert.deepEqual(e.onglets.missions.map((l) => l[0]), [1, 2, 3, 4, 5, 6, 7]);
+});
+
+const opInscription = (seq, avant = '', apres = 'Claire BUREAU') => ({ seq, faitLe: '2026-12-03T08:00:00.000Z', fonction: 'inscrire', mutations: [
+  { type: 'case', onglet: 'missions', ligne: 6, colonne: 'benevole_1', avant, apres,
+    controle: { date: 'ven. 04/12/2026', mission: 'Ménage de la classe', debut: '18:30' } },
+  { type: 'ajout', onglet: 'journal', lignes: [{ horodatage: { $date: '2026-12-03T08:00:00.000Z' }, action: 'inscription', parent: 'Claire BUREAU',
+    date_mission: '2026-12-04', debut: '18:30', mission: 'Ménage de la classe', ligne: 6 }] },
+] });
+
+essai('synchro : appliquerOperations recopie les écritures du site, une seule fois chacune', () => {
+  const t = nouveau('09:00');
+  const op2 = { seq: 2, faitLe: '2026-12-03T08:01:00.000Z', fonction: 'changerPresence', mutations: [
+    { type: 'ajout', onglet: 'peri_inscriptions', lignes: [{ horodatage: { $date: '2026-12-03T08:01:00.000Z' }, date: '2026-12-07',
+      creneau: 'matin', enfant_id: 'E01', statut: 'present', par: 'P001 Lise MAROT' }] }] };
+  const r = site(t, 'appliquerOperations', [[op2, opInscription(1)]]);
+  assert.deepEqual(r, { derniere: 2, resultats: [{ seq: 1, ok: true }, { seq: 2, ok: true }] });
+  const m = t.b.ss.getSheetByName('missions').objets()[4];
+  assert.equal(m.benevole_1, 'Claire BUREAU');
+  const journal = t.b.ss.getSheetByName('journal');
+  assert.equal(journal.objets().length, 1);
+  assert.ok(journal.lignes[1][0] instanceof Date || typeof journal.lignes[1][0] === 'object'); // vraie date dans le classeur
+  assert.equal(t.b.ss.getSheetByName('peri_inscriptions').objets().at(-1).date, '2026-12-07');
+  // Renvoi (réponse perdue) : rien n'est écrit deux fois.
+  const r2 = site(t, 'appliquerOperations', [[opInscription(1), op2]]);
+  assert.deepEqual(r2.resultats.map((x) => x.ok), [true, true]);
+  assert.equal(journal.objets().length, 1);
+  assert.equal(site(t, 'exporterEtat', []).seq, 2);
+});
+
+essai('synchro : une case de mission modifiée à la main entre-temps refuse toute l’opération', () => {
+  const t = nouveau('09:00');
+  const missions = t.b.ss.getSheetByName('missions');
+  missions.lignes[5][7] = 'Marc DURAND'; // quelqu'un a pris la case à la main
+  const r = site(t, 'appliquerOperations', [[opInscription(1)]]);
+  assert.equal(r.resultats[0].ok, false);
+  assert.match(r.resultats[0].raison, /modifiée entre-temps/);
+  assert.equal(missions.objets()[4].benevole_1, 'Marc DURAND');
+  assert.equal(t.b.ss.getSheetByName('journal').objets().length, 0); // rien de l'opération n'est écrit
+  // Ligne déplacée à la main (autre mission à cette ligne) : refusée aussi.
+  const r2 = site(t, 'appliquerOperations', [[{ ...opInscription(2), mutations: [{ ...opInscription(2).mutations[0], ligne: 7 }] }]]);
+  assert.match(r2.resultats[0].raison, /planning a été modifié/);
+  assert.equal(r2.derniere, 2);
+});
+
+essai('synchro : une modification à la main pousse l’instantané au site', () => {
+  const t = nouveau('09:00');
+  t.b.appeler('surModificationClasseur', [{ changeType: 'EDIT' }]);
+  assert.equal(t.b.slack.length, 0); // pas d'adresse du site : rien n'est envoyé
+  t.b.proprietes.URL_SYNCHRO_SITE = 'https://site.test/api/espace-parents/synchro';
+  t.b.proprietes.CLE_SYNCHRO_SITE = 'cle-synchro';
+  t.b.appeler('surModificationClasseur', [{ changeType: 'EDIT' }]);
+  assert.equal(t.b.slack.length, 1);
+  assert.equal(t.b.slack[0].url, 'https://site.test/api/espace-parents/synchro');
+  assert.equal(t.b.slack[0].protocole, 1);
+  assert.ok(t.b.slack[0].onglets.missions);
+});
+
 for (const [nom, f] of essais) {
   try { f(); ok++; console.log(`✓ ${nom}`); }
   catch (e) { console.log(`✗ ${nom}\n  ${e.stack.split('\n').slice(0, 3).join('\n  ')}`); process.exitCode = 1; }

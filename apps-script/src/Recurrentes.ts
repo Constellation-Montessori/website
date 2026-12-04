@@ -38,7 +38,7 @@ function creerMissionsRecurrentes(): string {
       ajouterLignes_(ONGLETS.parametres, [{ parametre: 'missions_recurrentes_semaines', valeur: SEMAINES_RECURRENTES,
         remarque: 'Missions récurrentes : combien de semaines à l’avance l’appli les crée' }]);
     }
-    viderCacheClasseur_();
+    signalerModification_();
     bilan = 'Onglet missions_recurrentes créé. Remplissez une ligne par mission qui se répète, puis relancez cette fonction '
       + '(ou attendez la nuit prochaine).';
   } else {

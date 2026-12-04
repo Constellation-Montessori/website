@@ -74,6 +74,8 @@ function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
+    // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
+    exporterEtat, appliquerOperations,
   };
 }
 

@@ -308,7 +308,7 @@ function migrerDonnees(): string {
   poserFormules_();
   bilan.push('formules des onglets peri_encadrement et heures reposées');
 
-  viderCacheClasseur_();
+  signalerModification_();
   const texte = `Migration vers « ${cible.getName()} » :\n- ${bilan.join('\n- ')}\n\n${verifierClasseur()}`;
   console.log(texte);
   return texte;
@@ -323,7 +323,7 @@ function terminerMigration(): string {
   const props = PropertiesService.getScriptProperties();
   props.setProperty('MIGRATION_TERMINEE', Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'));
   installerDeclencheur_();
-  viderCacheClasseur_();
+  signalerModification_();
   const bilan = `Migration terminée : migrerDonnees est désormais bloquée.\n` +
     'Il reste à déployer la nouvelle version (Déployer → Gérer les déploiements → modifier → Nouvelle version), ' +
     'puis à supprimer les propriétés SHEET_ID et ANCIEN_CLASSEUR_ID.';

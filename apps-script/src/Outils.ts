@@ -145,6 +145,7 @@ function problemesPointage_(telsParents: Record<string, string>): string[] {
 function scinderMissionsPeriscolaire(): string {
   verifierLanceDepuisEditeur_();
   const faites = scinderSoirees_();
+  if (faites.length) signalerModification_();
   const texte = faites.length
     ? `${faites.length} soirée(s) coupée(s) en deux lignes :\n- ${faites.join('\n- ')}`
     : 'Aucune soirée de 16:15 à 18:15 à couper.';
@@ -209,7 +210,7 @@ function scinderSoirees_(): string[] {
 /** À lancer après une modification faite à la main, si on veut la voir tout de suite dans la page. */
 function viderCache(): string {
   verifierLanceDepuisEditeur_();
-  viderCacheClasseur_();
+  signalerModification_();
   console.log('Cache vidé : la page relira le classeur au prochain chargement.');
   return 'ok';
 }
@@ -223,6 +224,7 @@ function deconnecterTout(): string {
   const props = PropertiesService.getScriptProperties();
   const suivante = String(Number(props.getProperty('GENERATION_JETONS') || '1') + 1);
   props.setProperty('GENERATION_JETONS', suivante);
+  pousserEtat_(); // le site vérifie aussi la génération des jetons
   const bilan = `Tous les appareils sont déconnectés (génération ${suivante}).`;
   console.log(bilan);
   return bilan;
@@ -241,14 +243,16 @@ function installerSite(): string {
   verifierLanceDepuisEditeur_();
   const props = PropertiesService.getScriptProperties();
   const crees: string[] = [];
-  for (const nom of ['CLE_SITE', 'CLE_SITE_DEV']) {
+  for (const nom of ['CLE_SITE', 'CLE_SITE_DEV', 'CLE_SYNCHRO_SITE']) {
     if (props.getProperty(nom)) continue;
     props.setProperty(nom, (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
     crees.push(nom);
   }
   const bilan = (crees.length ? `Clés créées : ${crees.join(', ')}. ` : 'Les deux clés existaient déjà. ')
     + 'Les copier depuis Paramètres du projet → Propriétés du script : CLE_SITE dans la variable ESPACE_PARENTS_CLE '
-    + '(Vercel, Production) ; CLE_SITE_DEV seulement dans le .env local. ESPACE_PARENTS_URL_SCRIPT = l’adresse /exec du déploiement.';
+    + '(Vercel, Production) ; CLE_SITE_DEV seulement dans le .env local. ESPACE_PARENTS_URL_SCRIPT = l’adresse /exec du déploiement. '
+    + 'Synchro du cache du site : CLE_SYNCHRO_SITE dans ESPACE_PARENTS_CLE_SYNCHRO (Vercel), et ajouter à la main la propriété '
+    + 'URL_SYNCHRO_SITE = https://www.ecolemontessorinantes.com/api/espace-parents/synchro (sans elle, rien n’est poussé).';
   console.log(bilan);
   return bilan;
 }
@@ -263,7 +267,7 @@ function installerSite(): string {
  */
 function surModificationClasseur(e: GoogleAppsScript.Events.SheetsOnChange): void {
   if (!e) return; // appel sans événement (ex. : depuis la page) : on ignore
-  viderCacheClasseur_();
+  signalerModification_(); // vide le cache et pousse l'instantané au site (Synchro.ts)
 }
 
 /**
@@ -299,7 +303,7 @@ function surReponseRecensement(e: GoogleAppsScript.Events.SheetsOnFormSubmit): v
       ajouterLignes_(ONGLETS.parents, [{ id: 'P' + String(max + 1).padStart(3, '0'), nom, actif: true, benevole_valide: false, ...infos }]);
     }
   });
-  viderCacheClasseur_();
+  signalerModification_();
 }
 
 /**

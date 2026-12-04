@@ -816,6 +816,7 @@ function surNuitPeri(): void {
     console.error(`Missions récurrentes : ${(e as Error).message}`);
   }
   recalculerSynthesePeri();
+  signalerModification_(); // missions récurrentes ajoutées, nouveau jour : le site reçoit l'instantané
 }
 /**
  * Déclencheur « modification » du classeur : la case « recalculer_synthese_peri » de parametres, une fois cochée,
@@ -863,7 +864,7 @@ function installerPointage(): string {
   const bilan = creerOngletsPointage_(ss);
   poserFormules_();
   installerDeclencheur_();
-  viderCacheClasseur_();
+  signalerModification_();
   bilan.push('formules reposées, déclencheurs réinstallés');
   const texte = `Pointage du périscolaire installé :\n- ${bilan.join('\n- ')}\n\n`
     + 'Pensez à remplir la ligne « admins » de parametres et l’onglet salaries (avec les numéros de téléphone).';
