@@ -95,6 +95,16 @@ export class MagasinMemoire implements Magasin {
 // ---------------------------------------------------------------------------
 interface MetaRedis { meta: Meta; g: number; onglets: string[] }
 
+/** HGETALL sans désérialisation : un tableau plat [champ, valeur, champ, valeur…] (ou un objet selon la version). */
+export const pairesHash = (brut: unknown): [string, string][] => {
+  if (Array.isArray(brut)) {
+    const paires: [string, string][] = [];
+    for (let i = 0; i + 1 < brut.length; i += 2) paires.push([String(brut[i]), String(brut[i + 1])]);
+    return paires;
+  }
+  return brut && typeof brut === 'object' ? Object.entries(brut as Record<string, string>).map(([k, v]) => [k, String(v)]) : [];
+};
+
 const LIBERER = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
 /** Lignes par commande HSET : les requêtes Upstash restent petites. */
 const PAQUET = 400;
@@ -123,9 +133,8 @@ export class MagasinRedis implements Magasin {
     const res = (await p.exec()) as unknown[];
     const onglets: Record<string, Onglet> = {};
     m.onglets.forEach((o, i) => {
-      const h = (res[i] ?? {}) as Record<string, string>;
       const onglet: Onglet = {};
-      for (const [n, v] of Object.entries(h)) onglet[Number(n)] = JSON.parse(v) as LigneStockee;
+      for (const [n, v] of pairesHash(res[i])) onglet[Number(n)] = JSON.parse(v) as LigneStockee;
       onglets[o] = onglet;
     });
     return { etat: { meta: m.meta, onglets }, enAttente: Number(res[m.onglets.length] ?? 0) };

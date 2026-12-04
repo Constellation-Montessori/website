@@ -329,10 +329,11 @@ export const creerMoteur = (
 ): Moteur => {
   const scripts = sources.map((s) => new vm.Script(s.code, { filename: s.nom }));
   const VraieDate = Date;
+  const horloge: () => number = maintenant ?? (() => VraieDate.now());
   const DateDuCode = maintenant
     ? class extends VraieDate {
-      constructor(...a: unknown[]) { if (a.length) super(...(a as [number])); else super(maintenant()); }
-      static now() { return maintenant!(); }
+      constructor(...a: unknown[]) { if (a.length) super(...(a as [number])); else super(horloge()); }
+      static now() { return horloge(); }
     }
     : Date;
   const contexte = (etat: Etat, options: OptionsExecution) => {

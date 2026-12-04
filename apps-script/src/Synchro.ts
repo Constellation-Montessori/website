@@ -107,7 +107,8 @@ function exporterOnglet_(nom: string, colonnes: string[] | null, debut: string):
   const lignes: LigneSynchro[] = [versLigne(0)];
   const colDate = entetes.indexOf('date');
   const recente = (i: number) => colDate === -1 || (dateIso_(affiches[i][colDate]) || '9999') >= debut;
-  const nonVide = (i: number) => affiches[i].some((x) => String(x).trim() !== '');
+  // Une ligne sans rien d'autre que des cases décochées (lignes préparées d'avance) ne sert à rien.
+  const nonVide = (i: number) => garder.some((j) => { const x = String(affiches[i][j]).trim(); return x !== '' && x !== 'FALSE'; });
 
   if (nom === ONGLETS.missions) {
     // Les numéros de ligne comptent (clé des missions) : on les garde.

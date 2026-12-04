@@ -246,3 +246,12 @@ describe('relais', () => {
     expect(empreinte('+33600000001')).not.toContain('600000001');
   });
 });
+
+describe('Redis', () => {
+  test('HGETALL sans désérialisation (tableau plat) ou en objet donne les mêmes lignes', async () => {
+    const { pairesHash } = await import('../src/lib/espace-parents/magasin');
+    expect(pairesHash(['2', '{"d":["a"]}', '1', '{"d":["id"]}'])).toEqual([['2', '{"d":["a"]}'], ['1', '{"d":["id"]}']]);
+    expect(pairesHash({ 2: 'x' })).toEqual([['2', 'x']]);
+    expect(pairesHash(null)).toEqual([]);
+  });
+});
