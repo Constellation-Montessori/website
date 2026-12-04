@@ -113,7 +113,7 @@ Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **R�
 
 ## Connexion : sans compte Google, avec un code reçu par SMS
 
-La page est sur le **site de l'école** : https://www.ecolemontessorinantes.com/espace-parents (dépôt `petons-website`, voir son `docs/espace-parents.md`). Elle ne parle jamais directement à ce script : elle appelle le serveur du site (`/api/espace-parents`, Vercel), qui appelle `doPost` avec une **clé du site** (`CLE_SITE`). Sans cette clé, le script ne répond pas. L'ancienne adresse `/exec` renvoie vers la page du site.
+La page est sur le **site de l'école** : https://www.ecolemontessorinantes.com/espace-parents (à la racine de ce dépôt, voir `docs/espace-parents.md`). Elle ne parle jamais directement à ce script : elle appelle le serveur du site (`/api/espace-parents`, Vercel), qui appelle `doPost` avec une **clé du site** (`CLE_SITE`). Sans cette clé, le script ne répond pas. L'ancienne adresse `/exec` renvoie vers la page du site.
 
 Le script reste ouvert à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOUS`) pour que le site puisse l'appeler, mais rien n'est montré sans connexion :
 

@@ -1,7 +1,7 @@
 /**
  * Espace parents · Les Petons dans l'Herbe — script de la page /espace-parents.
  *
- * L'appli tourne sur Google Apps Script (dépôt app_petonsdanslherbe), au-dessus du classeur Google Sheets.
+ * L'appli tourne sur Google Apps Script (dossier apps-script/ de ce dépôt), au-dessus du classeur Google Sheets.
  * La page ne lui parle jamais directement : chaque appel passe par /api/espace-parents (fonction Vercel du site),
  * qui garde le jeton de connexion dans un cookie HttpOnly de 60 jours. La page ne voit donc jamais le jeton ;
  * elle sait seulement si la personne est connectée (le serveur répond CONNEXION_REQUISE sinon).

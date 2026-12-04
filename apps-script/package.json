@@ -4,7 +4,7 @@
   "private": true,
   "description": "Web App Google Apps Script pour s'inscrire aux permanences périscolaires et au ménage, à partir du Google Sheets de l'association.",
   "scripts": {
-    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath outils/hooks || true",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath apps-script/outils/hooks || true",
     "build": "rm -rf dist && tsc && cp appsscript.json dist/",
     "push": "npm run build && clasp push --force",
     "deploy": "npm run push && node outils/deployer.js",

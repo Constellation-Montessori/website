@@ -1,6 +1,6 @@
 # Contexte projet — Espace parents · Les Petons dans l'Herbe
 
-> Ce récapitulatif sert de contexte pour Claude Code. Le placer à la racine du dépôt `Constellation-Montessori/app_petons_espaceparents` sous le nom `CLAUDE.md`.
+> Ce récapitulatif sert de contexte pour Claude Code. L'appli vit dans le dossier `apps-script/` du dépôt du site (`Constellation-Montessori/website`, monorepo depuis décembre 2026 ; l'ancien dépôt `app_petons_espaceparents` est archivé, son historique est conservé ici).
 
 ## L'école et le besoin
 
@@ -46,7 +46,7 @@
   - Il doit appartenir à un **compte Google de l'association**, pas à un compte personnel.
 - L'appli Petons de Pauline reste une **cible possible à long terme**, si les besoins dépassent ce que le tableur sait faire. Un message de retour bienveillant a été préparé pour l'équipe.
 
-## Ce dépôt : `app_petons_espaceparents` (v0.30, + PR #1 et #2 de Mathieu Derval, 2026-11-30)
+## Ce dossier : `apps-script/` (ex-dépôt `app_petons_espaceparents`) (v0.30, + PR #1 et #2 de Mathieu Derval, 2026-11-30)
 
 **Stack** : TypeScript compilé avec `tsc` (`module: none`, pour obtenir des fonctions globales comme le veut Apps Script), puis envoyé avec `@google/clasp` 3.4.1 et `@types/google-apps-script`. TypeScript est figé en 5.9.3.
 
@@ -66,7 +66,7 @@ src/Slack.ts        # alertes Slack du périscolaire (webhook SLACK_WEBHOOK_PERI
 tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
 src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
-                    # La page est sur le site de l'école : petons-website, src/pages/espace-parents.astro,
+                    # La page est sur le site de l'école, à la racine du dépôt : src/pages/espace-parents.astro,
                     # src/scripts/espace-parents.js, src/styles/espace-parents.css, relais src/lib/espace-parents/relais.ts
 appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.external_request, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist + deploymentId (.clasp.json est ignoré par git)

@@ -78,7 +78,7 @@ function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
 }
 
 /**
- * Point d'entrée du site de l'école (fonction serveur Vercel, voir le dépôt petons-website).
+ * Point d'entrée du site de l'école (fonction serveur Vercel, voir src/lib/espace-parents/ à la racine du dépôt).
  * Corps JSON : { cle, fonction, args }. Réponse JSON : { ok: true, resultat } ou { ok: false, erreur }.
  *
  *  - cle : CLE_SITE (production) ou CLE_SITE_DEV (mode dev : aucun SMS, le code 000000 connecte).

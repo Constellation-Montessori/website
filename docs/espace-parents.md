@@ -7,7 +7,7 @@ La page https://www.ecolemontessorinantes.com/espace-parents est réservée aux 
 
 Dans une rubrique, une barre « ‹ Accueil » ramène à l'Accueil, comme le bouton Retour du téléphone. Chaque rubrique a sa propre adresse : `#missions`, `#periscolaire`, `#periscolaire/pointage`, `#periscolaire/semaine`, `#liens-1` (2e rubrique de liens). Un lien ou un QR code peut donc ouvrir directement une rubrique. Pendant un créneau du périscolaire, un encadrant arrive directement sur le Pointage.
 
-Les données restent dans le **Google Sheets** de l'association. C'est l'appli Google Apps Script (dépôt `app_petonsdanslherbe`) qui le lit et l'écrit. Le site, lui, n'est que la vitrine et le relais.
+Les données restent dans le **Google Sheets** de l'association. C'est l'appli Google Apps Script (dossier `apps-script/` de ce dépôt) qui le lit et l'écrit. Le site, lui, n'est que la vitrine et le relais.
 
 ## Comment ça marche
 
@@ -58,7 +58,7 @@ Les clés sont créées par la fonction `installerSite` dans l'éditeur Apps Scr
 Avec le **banc d'essai** de l'appli (faux classeur, aucune donnée réelle) :
 
 ```bash
-# dans app_petonsdanslherbe
+# dans apps-script/
 npm run banc                    # faux Apps Script sur http://localhost:8787/exec
 ```
 
@@ -73,7 +73,7 @@ Ouvrir http://localhost:4321/espace-parents. Se connecter avec un numéro du ban
 
 ## Mise en ligne
 
-L'ordre est détaillé dans `docs/mise-en-prod.md` du dépôt `app_petonsdanslherbe` :
+L'ordre est détaillé dans `apps-script/docs/mise-en-prod.md` :
 
 1. pousser le script et lancer `installerSite` ;
 2. tester avec un déploiement d'essai ;

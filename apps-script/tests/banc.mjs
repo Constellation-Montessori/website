@@ -7,7 +7,7 @@
  *
  * Ce dossier n'est jamais envoyé à Apps Script : clasp n'envoie que dist/.
  *
- * La page de l'Espace parents est sur le site de l'école (dépôt petons-website, page /espace-parents).
+ * La page de l'Espace parents est sur le site de l'école (racine du dépôt, page /espace-parents).
  * Pour l'essayer sur ce faux classeur, dans le .env du site :
  *   ESPACE_PARENTS_URL_SCRIPT=http://localhost:8787/exec
  *   ESPACE_PARENTS_CLE=cle-banc-dev          (mode dev : aucun SMS, le code 000000 connecte)
