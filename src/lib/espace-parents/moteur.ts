@@ -32,6 +32,10 @@ export interface Meta {
   empreinteCleDev?: string;
   /** EXPEDITEUR_SMS d'Apps Script. */
   expediteurSms?: string;
+  /** SHA-256 (hex) de SECRET_JETON : doit être celui d'ESPACE_PARENTS_SECRET_JETON (hybride.ts, copieUtilisable). */
+  empreinteSecretJeton?: string;
+  /** Empreinte du code compilé d'Apps Script (dist/Version.js, outils/version.mjs) : comparée à celle du site. */
+  versionCode?: string;
 }
 
 export interface Etat { meta: Meta; onglets: Record<string, Onglet> }
@@ -56,6 +60,8 @@ export interface Execution {
   mutations: Mutation[];
   cache: SuiviCache;
   requetes: RequeteReseau[];
+  /** Numéro du jeton (premier argument), si demandé (avecTelephone) et si le jeton est valable. */
+  telephone?: string | null;
 }
 
 export const depuisSynchro = (s: EtatSynchro): Etat => {
@@ -342,9 +348,13 @@ export interface OptionsExecution {
   proprietes?: Record<string, string>;
   /** Laisse le code demander un appel réseau (noté dans « requetes »). */
   reseau?: boolean;
+  /** Donne aussi le numéro du jeton (args[0]) dans « telephone », sans refaire un contexte. */
+  avecTelephone?: boolean;
 }
 
 export interface Moteur {
+  /** Empreinte du code embarqué (VERSION_CODE de dist/Version.js), '' s'il n'y en a pas. */
+  readonly versionCode: string;
   executer(etat: Etat, fonction: string, args: unknown[], options: OptionsExecution): Execution;
   /** Numéro de téléphone du jeton, ou null s'il est refusé (signature, génération, expiration). */
   telephoneDuJeton(etat: Etat, jeton: string, options: OptionsExecution): string | null;
@@ -385,22 +395,30 @@ export const creerMoteur = (
     return { ss, suivi, ctx: ctx as Record<string, (...a: unknown[]) => unknown> };
   };
 
+  const version = sources.find((s) => s.nom === 'Version.js')?.code.match(/VERSION_CODE = '([0-9a-f]+)'/)?.[1] ?? '';
+
   return {
+    versionCode: version,
     executer(etat, fonction, args, options) {
       if (!options.secretJeton) throw new Error('Secret des jetons manquant.');
       const { ss, suivi, ctx } = contexte(etat, options);
       const rien = { changements: [], mutations: [], cache: { poses: {}, retirees: [] }, requetes: [] };
       const fonctions = (ctx.fonctionsSite_ as () => Record<string, unknown>)();
       if (typeof fonctions[fonction] !== 'function') return { reponse: { ok: false, erreur: 'Fonction inconnue.' }, ...rien };
+      // Lu avant l'appel : le jeton ne dépend que de la génération, que les fonctions du site ne changent pas.
+      let telephone: string | null | undefined;
+      if (options.avecTelephone) {
+        try { telephone = String(ctx.verifierJeton_(String(args[0] ?? ''))); } catch { telephone = null; }
+      }
       try {
         const resultat = (fonctions[fonction] as (...a: unknown[]) => unknown)(...args);
         // Copie hors du contexte (objets d'un autre « royaume » JavaScript).
         const reponse = { ok: true as const, resultat: resultat === undefined ? null : JSON.parse(JSON.stringify(resultat)) };
-        return { reponse, ...releverEcritures(ss), cache: suivi.modifs, requetes: suivi.requetes };
+        return { reponse, ...releverEcritures(ss), cache: suivi.modifs, requetes: suivi.requetes, telephone };
       } catch (e) {
         // Une erreur annule le classeur (le code vérifie avant d'écrire) mais pas son cache : un code faux
         // compte un essai de plus (validerCodeConnexion), comme dans Apps Script.
-        return { reponse: { ok: false, erreur: String((e as Error)?.message || e) }, ...rien, cache: suivi.modifs };
+        return { reponse: { ok: false, erreur: String((e as Error)?.message || e) }, ...rien, cache: suivi.modifs, telephone };
       }
     },
     telephoneDuJeton(etat, jeton, options) {

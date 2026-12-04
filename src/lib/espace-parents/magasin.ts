@@ -7,6 +7,8 @@
 //                        l'ancienne expire quelques minutes plus tard (les lectures en cours la finissent)
 //   ep:seq               compteur des opérations
 //   ep:file              liste des opérations à recopier dans le classeur (JSON), dans l'ordre
+//   ep:faites            opérations déjà recopiées, gardées jusqu'à un instantané qui les contient (voir installerEtat)
+//   ep:version           compteur changé à chaque modification de la copie (cache de lecture par instance)
 //   ep:refus:<cle>       messages pour une personne (opération refusée par Apps Script), 30 jours
 //   ep:verrou:<nom>      verrous (écriture, envoi, connexion)
 //   ep:cache:<clé>       cache de la connexion d'Apps Script (codes SMS, nombre d'envois), avec sa durée
@@ -25,18 +27,34 @@ export interface Operation {
   mutations: Mutation[];
 }
 
+export interface LectureEtat {
+  etat: Etat;
+  /** Opérations encore dans la file. */
+  enAttente: number;
+  /** faitLe (ISO) de la plus ancienne opération de la file, s'il y en a une. */
+  plusAncienne?: string;
+}
+
 export interface Magasin {
-  /** L'état en cours et le nombre d'opérations en attente, ou null si aucun instantané n'est encore arrivé. */
-  lireEtat(): Promise<{ etat: Etat; enAttente: number } | null>;
+  /** L'état en cours et la file, ou null si aucun instantané n'est encore arrivé. Ne pas modifier l'état reçu. */
+  lireEtat(): Promise<LectureEtat | null>;
   /** Seulement la description de l'instantané en cours (date, seq…). */
   lireMeta(): Promise<Meta | null>;
-  /** Remplace l'état (instantané d'Apps Script, avec les opérations en attente déjà rejouées). À faire sous le verrou « ecriture ». */
+  /**
+   * Remplace l'état (instantané d'Apps Script, avec les opérations à rejouer déjà rejouées) et oublie les
+   * opérations faites qu'il contient (seq ≤ meta.seq). À faire sous le verrou « ecriture ».
+   */
   installerEtat(etat: Etat): Promise<void>;
   /** Applique des changements à l'état en cours et met l'opération dans la file. À faire sous le verrou « ecriture ». */
   enregistrer(changements: Changement[], op: Omit<Operation, 'seq'>): Promise<number>;
   lireFile(n?: number): Promise<Operation[]>;
-  /** Retire de la file les opérations jusqu'au numéro seq inclus (recopiées ou refusées). */
-  retirerFile(jusqua: number): Promise<void>;
+  /** Opérations déjà recopiées dans le classeur mais peut-être pas encore dans l'instantané en route. */
+  lireFaites(): Promise<Operation[]>;
+  /**
+   * Retire de la file les opérations jusqu'au numéro seq inclus. Les acceptées par Apps Script passent dans
+   * « faites » : un instantané exporté juste avant leur recopie doit encore les rejouer.
+   */
+  retirerFile(jusqua: number, refusees: ReadonlySet<number>): Promise<void>;
   /** Verrou partagé entre toutes les fonctions Vercel. Renvoie de quoi le relâcher, ou null au bout de « attenteMs ». */
   prendreVerrou(nom: string, dureeMs: number, attenteMs: number): Promise<(() => Promise<void>) | null>;
   ajouterRefus(pour: string, message: string): Promise<void>;
@@ -48,6 +66,8 @@ export interface Magasin {
 }
 
 const DUREE_REFUS_S = 30 * 24 * 3600;
+/** Opérations faites gardées au plus (si aucun instantané n'arrive pendant longtemps). */
+const MAX_FAITES = 500;
 const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 // ---------------------------------------------------------------------------
@@ -56,17 +76,19 @@ const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 export class MagasinMemoire implements Magasin {
   etat: Etat | null = null;
   file: Operation[] = [];
+  faites: Operation[] = [];
   seq = 0;
   refus = new Map<string, string[]>();
   verrous = new Map<string, number>();
 
   async lireEtat() {
-    return this.etat ? { etat: structuredClone(this.etat), enAttente: this.file.length } : null;
+    return this.etat ? { etat: structuredClone(this.etat), enAttente: this.file.length, plusAncienne: this.file[0]?.faitLe } : null;
   }
   async lireMeta() { return this.etat ? structuredClone(this.etat.meta) : null; }
   async installerEtat(etat: Etat) {
     this.etat = structuredClone(etat);
     this.seq = Math.max(this.seq, etat.meta.seq);
+    this.faites = this.faites.filter((o) => o.seq > etat.meta.seq);
   }
   async enregistrer(changements: Changement[], op: Omit<Operation, 'seq'>) {
     if (!this.etat) throw new Error('Aucun état.');
@@ -76,7 +98,12 @@ export class MagasinMemoire implements Magasin {
     return seq;
   }
   async lireFile(n = 1000) { return structuredClone(this.file.slice(0, n)); }
-  async retirerFile(jusqua: number) { this.file = this.file.filter((o) => o.seq > jusqua); }
+  async lireFaites() { return structuredClone(this.faites); }
+  async retirerFile(jusqua: number, refusees: ReadonlySet<number>) {
+    const retirees = this.file.filter((o) => o.seq <= jusqua);
+    this.file = this.file.filter((o) => o.seq > jusqua);
+    this.faites = [...this.faites, ...retirees.filter((o) => !refusees.has(o.seq))].slice(-MAX_FAITES);
+  }
   async prendreVerrou(nom: string, dureeMs: number, attenteMs: number) {
     const fin = Date.now() + attenteMs;
     for (;;) {
@@ -138,35 +165,74 @@ export class MagasinRedis implements Magasin {
     return t ? (JSON.parse(t) as MetaRedis) : null;
   }
 
+  /**
+   * Dernière copie lue par cette instance de la fonction Vercel, avec sa génération et sa version (ep:version,
+   * changée à chaque écriture et à chaque instantané). Tant qu'elles n'ont pas bougé, une lecture ne coûte
+   * qu'une requête de 4 commandes au lieu de télécharger tous les onglets.
+   */
+  private derniereLecture?: { g: number; version: string; onglets: Record<string, Onglet> };
+
   async lireEtat() {
-    const m = await this.lireMetaRedis();
-    if (!m) return null;
-    const p = this.redis.pipeline();
-    for (const o of m.onglets) p.hgetall(this.cleOnglet(m.g, o));
-    p.llen(this.cle('file'));
-    const res = (await p.exec()) as unknown[];
-    const onglets: Record<string, Onglet> = {};
-    m.onglets.forEach((o, i) => {
-      const onglet: Onglet = {};
-      for (const [n, v] of pairesHash(res[i])) onglet[Number(n)] = JSON.parse(v) as LigneStockee;
-      onglets[o] = onglet;
-    });
-    return { etat: { meta: m.meta, onglets }, enAttente: Number(res[m.onglets.length] ?? 0) };
+    const t = this.redis.multi();
+    t.get(this.cle('meta'));
+    t.get(this.cle('version'));
+    t.llen(this.cle('file'));
+    t.lindex(this.cle('file'), 0);
+    const [texteMeta, version, enAttente, premiere] = (await t.exec()) as [string | null, string | null, number, string | null];
+    if (!texteMeta) return null;
+    const m = JSON.parse(texteMeta) as MetaRedis;
+    const v = String(version ?? '0');
+    const memo = this.derniereLecture;
+    let onglets: Record<string, Onglet>;
+    if (memo && memo.g === m.g && memo.version === v && m.onglets.every((o) => o in memo.onglets)) {
+      onglets = memo.onglets;
+    } else {
+      // Une écriture peut passer entre les deux requêtes : la copie lue est alors plus récente que « v »,
+      // et la prochaine lecture la retéléchargera (jamais l'inverse).
+      const p = this.redis.pipeline();
+      for (const o of m.onglets) p.hgetall(this.cleOnglet(m.g, o));
+      const res = (await p.exec()) as unknown[];
+      onglets = {};
+      m.onglets.forEach((o, i) => {
+        const onglet: Onglet = {};
+        for (const [n, l] of pairesHash(res[i])) onglet[Number(n)] = JSON.parse(l) as LigneStockee;
+        onglets[o] = onglet;
+      });
+      this.derniereLecture = { g: m.g, version: v, onglets };
+    }
+    return {
+      etat: { meta: m.meta, onglets },
+      enAttente: Number(enAttente ?? 0),
+      plusAncienne: premiere ? (JSON.parse(String(premiere)) as Operation).faitLe : undefined,
+    };
   }
 
   async installerEtat(etat: Etat) {
     const avant = await this.lireMetaRedis();
     const g = Number(await this.redis.incr(this.cle('generation')));
     const noms = Object.keys(etat.onglets);
+    const ecrites: string[] = [];
     for (const o of noms) {
       const lignes = Object.entries(etat.onglets[o]);
       for (let i = 0; i < lignes.length; i += PAQUET) {
         const champs = Object.fromEntries(lignes.slice(i, i + PAQUET).map(([n, l]) => [n, JSON.stringify(l)]));
-        await this.redis.hset(this.cleOnglet(g, o), champs);
+        // Expiration provisoire : si l'installation s'arrête en route, la génération à moitié écrite disparaît seule.
+        const q = this.redis.pipeline();
+        q.hset(this.cleOnglet(g, o), champs);
+        q.expire(this.cleOnglet(g, o), 3600);
+        await q.exec();
       }
+      if (lignes.length) ecrites.push(this.cleOnglet(g, o));
     }
+    // Opérations faites que cet instantané contient déjà : en tête de liste (ajoutées dans l'ordre des seq).
+    const faites = await this.lireFaites();
+    let k = 0;
+    while (k < faites.length && faites[k].seq <= etat.meta.seq) k++;
     const p = this.redis.multi();
+    for (const c of ecrites) p.persist(c);
     p.set(this.cle('meta'), JSON.stringify({ meta: etat.meta, g, onglets: noms } satisfies MetaRedis));
+    p.incr(this.cle('version'));
+    if (k) p.ltrim(this.cle('faites'), k, -1);
     // Le compteur ne recule jamais sous ce qu'Apps Script a déjà recopié (sinon ses nouvelles opérations seraient ignorées).
     p.eval(`local s = tonumber(redis.call('get', KEYS[1]) or '0') if s < tonumber(ARGV[1]) then redis.call('set', KEYS[1], ARGV[1]) end return 1`,
       [this.cle('seq')], [String(etat.meta.seq)]);
@@ -189,6 +255,7 @@ export class MagasinRedis implements Magasin {
       parOnglet.get(c.onglet)![String(c.ligne)] = JSON.stringify(c.valeur);
     }
     for (const [o, champs] of parOnglet) p.hset(this.cleOnglet(m.g, o), champs);
+    p.incr(this.cle('version'));
     const nouveaux = [...parOnglet.keys()].filter((o) => !m.onglets.includes(o));
     if (nouveaux.length) p.set(this.cle('meta'), JSON.stringify({ ...m, onglets: [...m.onglets, ...nouveaux] }));
     p.rpush(this.cle('file'), JSON.stringify({ ...op, seq }));
@@ -201,11 +268,30 @@ export class MagasinRedis implements Magasin {
     return l.map((x) => JSON.parse(x) as Operation);
   }
 
-  async retirerFile(jusqua: number) {
-    const ops = await this.lireFile();
+  async lireFaites() {
+    const l = await this.redis.lrange<string>(this.cle('faites'), 0, -1);
+    return l.map((x) => JSON.parse(x) as Operation);
+  }
+
+  async retirerFile(jusqua: number, refusees: ReadonlySet<number>) {
+    // Seul l'envoi (verrou « envoi ») retire de la file ; les écritures ne font qu'ajouter en fin de liste,
+    // ce que LTRIM garde.
+    const textes = await this.redis.lrange<string>(this.cle('file'), 0, -1);
     let k = 0;
-    while (k < ops.length && ops[k].seq <= jusqua) k++;
-    if (k) await this.redis.ltrim(this.cle('file'), k, -1);
+    const acceptees: string[] = [];
+    for (; k < textes.length; k++) {
+      const op = JSON.parse(textes[k]) as Operation;
+      if (op.seq > jusqua) break;
+      if (!refusees.has(op.seq)) acceptees.push(textes[k]);
+    }
+    if (!k) return;
+    const p = this.redis.multi();
+    if (acceptees.length) {
+      p.rpush(this.cle('faites'), ...acceptees);
+      p.ltrim(this.cle('faites'), -MAX_FAITES, -1);
+    }
+    p.ltrim(this.cle('file'), k, -1);
+    await p.exec();
   }
 
   async prendreVerrou(nom: string, dureeMs: number, attenteMs: number) {

@@ -14,9 +14,18 @@ import { appelerScript } from './relais';
 const fichiers = import.meta.glob('../../../apps-script/dist/*.js', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const sources = Object.keys(fichiers).sort().map((f) => ({ nom: f.split('/').pop()!, code: fichiers[f] }));
 
+/**
+ * Ce qui demande d'agir (pas un simple retard) : écrit en erreur, pour le retrouver avec le filtre « Error »
+ * des journaux Vercel. Voir docs/espace-parents.md, « Surveiller ».
+ */
+const ALERTES = new Set([
+  'hybride-file-bloquee', 'hybride-secret-jeton-different', 'hybride-version-differente',
+  'hybride-apps-script-trop-ancien', 'synchro-refusee',
+]);
+
 /** Journaux Vercel : jamais les arguments, les numéros ni les jetons. */
 export const journal = (evenement: { fonction: string; etape: string; statut: number | null }) =>
-  console.warn('[espace-parents]', JSON.stringify(evenement));
+  (ALERTES.has(evenement.etape) ? console.error : console.warn)('[espace-parents]', JSON.stringify(evenement));
 
 export const configurationScript = {
   urlScript: ESPACE_PARENTS_URL_SCRIPT,
@@ -25,10 +34,13 @@ export const configurationScript = {
   journal,
 };
 
+// Un seul magasin par instance : il garde la dernière copie lue (MagasinRedis.lireEtat).
+let magasinRedis: MagasinRedis | null = null;
+
 const creerMagasin = (): Magasin | null => {
   const url = UPSTASH_REDIS_REST_URL || KV_REST_API_URL;
   const token = UPSTASH_REDIS_REST_TOKEN || KV_REST_API_TOKEN;
-  if (url && token) return new MagasinRedis(url, token, ESPACE_PARENTS_PREFIXE_REDIS || 'ep');
+  if (url && token) return (magasinRedis ??= new MagasinRedis(url, token, ESPACE_PARENTS_PREFIXE_REDIS || 'ep'));
   // En local sans Redis : une copie en mémoire, gardée tant que « bun run dev » tourne.
   if (import.meta.env.DEV) {
     const g = globalThis as { magasinEspaceParents?: Magasin };

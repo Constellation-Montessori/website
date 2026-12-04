@@ -33,6 +33,7 @@ const preparer = async (heure = '09:00') => {
   const appelsScript: string[] = [];
   let panne = false;
   const travaux: Promise<unknown>[] = [];
+  const journaux: string[] = [];
   const magasin = new MagasinMemoire();
   const deps: DependancesHybride = {
     magasin,
@@ -44,12 +45,12 @@ const preparer = async (heure = '09:00') => {
       return b.poster({ cle: banc.CLE_BANC, fonction, args }) as Corps;
     },
     attendre: (t) => { travaux.push(t); },
-    journal: () => undefined,
+    journal: (e) => { journaux.push(e.etape); },
   };
   expect(await tirerInstantane(deps)).toBe(true);
   const finir = async () => { while (travaux.length) await travaux.shift(); };
   const site = async (fonction: string, args: unknown[]) => traiterHybride(deps, fonction, args);
-  return { b, deps, magasin, jetons, appelsScript, finir, site, panne: (p: boolean) => { panne = p; } };
+  return { b, deps, magasin, jetons, appelsScript, journaux, finir, site, panne: (p: boolean) => { panne = p; } };
 };
 
 /** Sans le jeton (renouvelé : sa date d'expiration change à chaque appel). */
@@ -205,6 +206,42 @@ describe('écritures', () => {
     expect(await installerInstantane(t.deps, { ...instantane, genere: '2000-01-01T00:00:00.000Z' })).toBe(false);
   });
 
+  test('un instantané exporté juste avant la recopie (arrivé après) n’efface pas l’écriture de la copie', async () => {
+    const t = await preparer();
+    const tout = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { missions: { cle: string; intitule: string }[] } };
+    const cle = tout.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!.cle;
+    t.panne(true);
+    await t.site('inscrire', [t.jetons.claire, '', cle]);
+    await t.finir();
+    // Apps Script exporte (sans l'inscription), puis la recopie passe avant que l'instantané n'arrive au site.
+    const enRoute = t.b.poster({ cle: banc.CLE_BANC, fonction: 'exporterEtat', args: [] }).resultat as EtatSynchro;
+    t.panne(false);
+    await envoyerFile(t.deps);
+    expect(t.magasin.file).toEqual([]);
+    expect(t.magasin.faites.map((o) => o.seq)).toEqual([1]);
+    expect(await installerInstantane(t.deps, enRoute)).toBe(true);
+    const vue = await t.site('chargerTout', [t.jetons.lise, '']) as { ok: true; resultat: { missions: { cle: string; inscrits: string[] }[] } };
+    expect(vue.resultat.missions.find((m) => m.cle === cle)!.inscrits).toEqual(['Claire BUREAU']);
+    // Un instantané qui la contient fait oublier l'opération.
+    expect(await tirerInstantane(t.deps)).toBe(true);
+    expect(t.magasin.faites).toEqual([]);
+    const encore = await t.site('chargerTout', [t.jetons.lise, '']) as { ok: true; resultat: { missions: { cle: string; inscrits: string[] }[] } };
+    expect(encore.resultat.missions.find((m) => m.cle === cle)!.inscrits).toEqual(['Claire BUREAU']);
+  });
+
+  test('une opération refusée n’est pas gardée pour être rejouée', async () => {
+    const t = await preparer();
+    const tout = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { missions: { cle: string; intitule: string }[] } };
+    const cle = tout.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!.cle;
+    t.panne(true);
+    await t.site('inscrire', [t.jetons.claire, '', cle]);
+    await t.finir();
+    t.b.ss.getSheetByName('missions').lignes[5][7] = 'Marc DURAND';
+    t.panne(false);
+    await envoyerFile(t.deps);
+    expect(t.magasin.faites).toEqual([]);
+  });
+
   test('pointage : enregistré depuis la copie puis recopié, la vue suit', async () => {
     const t = await preparer('16:40');
     const saisie = { cle: 'x1', saisi_le: banc.maintenant(), date: banc.JOUR_ESSAI, creneau: 'soir', type: 'enfant', personne_id: 'E01', arrivee: '16:15', depart: '', statut: 'present' };
@@ -240,6 +277,7 @@ describe('connexion par SMS depuis la copie', () => {
       },
     });
     expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001'])).toEqual({ ok: true, resultat: true });
+    await t.finir(); // le SMS part en arrière-plan (attendre)
     expect(sms).toHaveLength(1);
     expect(sms[0]).toMatchObject({ url: 'https://api.brevo.com/v3/transactionalSMS/sms', cle: 'cle-brevo', corps: { recipient: '33600000001', sender: 'Petons' } });
     const code = sms[0].corps.content.match(/code Espace parents : (\d{6})/)![1];
@@ -249,6 +287,7 @@ describe('connexion par SMS depuis la copie', () => {
     expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', code])).toEqual({ ok: false, erreur: expect.stringContaining('pas le bon') });
     // Numéro inconnu : même réponse, aucun SMS.
     expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0611111111'])).toEqual({ ok: true, resultat: true });
+    await t.finir();
     expect(sms).toHaveLength(1);
     // 5 essais faux : il faut redemander un code.
     await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001']);
@@ -265,9 +304,66 @@ describe('connexion par SMS depuis la copie', () => {
     let contenu = '';
     const deps = avec(t, { cleSite: banc.CLE_BANC, cleBrevo: 'cle', fetch: async (_u, init) => { contenu = String(init.body); return new Response('non', { status: 400 }); } });
     expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001'])).toEqual({ ok: true, resultat: true });
+    await t.finir();
+    expect(t.journaux).toContain('sms-refuse');
     const code = JSON.parse(contenu).content.match(/: (\d{6})/)[1];
     expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', code])).toEqual({ ok: false, erreur: expect.stringContaining('pas le bon') });
     expect(await traiterHybride(avec(t, { cleSite: banc.CLE_BANC, cleBrevo: undefined, fetch: fetch }), 'demanderCodeConnexion', ['0600000001'])).toBeNull();
+  });
+});
+
+describe('garde-fous', () => {
+  test('secret des jetons différent de celui d’Apps Script : la copie ne sert pas, et c’est signalé', async () => {
+    const t = await preparer();
+    const deps = { ...t.deps, secretJeton: 'un-autre-secret' };
+    expect(await traiterHybride(deps, 'chargerTout', [t.jetons.lise, ''])).toBeNull();
+    expect(await traiterHybride(deps, 'changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true])).toBeNull();
+    expect(t.journaux).toContain('hybride-secret-jeton-different');
+    // En mode dev, permis : il faut seulement se reconnecter.
+    const dev = { ...deps, cleSite: banc.CLE_BANC_DEV };
+    expect(await traiterHybride(dev, 'chargerTout', [t.jetons.lise, ''])).toEqual({ ok: false, erreur: 'CONNEXION_REQUISE' });
+  });
+
+  test('code embarqué différent de celui d’Apps Script : la copie sert, mais c’est signalé', async () => {
+    const t = await preparer();
+    const autre = [...sources.filter((s) => s.nom !== 'Version.js'), { nom: 'Version.js', code: "var VERSION_CODE = 'aaaa';" }];
+    const deps = { ...t.deps, moteur: creerMoteur(autre, banc.maintenant) };
+    expect(deps.moteur.versionCode).toBe('aaaa');
+    t.magasin.etat!.meta.versionCode = 'bbbb';
+    expect((await traiterHybride(deps, 'chargerTout', [t.jetons.lise, '']))!.ok).toBe(true);
+    expect(t.journaux).toContain('hybride-version-differente');
+  });
+
+  test('file bloquée depuis plus de 30 minutes : les écritures sont refusées, les lectures continuent', async () => {
+    const t = await preparer();
+    t.panne(true);
+    await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true]);
+    await t.finir();
+    t.magasin.file[0].faitLe = new Date(Date.now() - 31 * 60_000).toISOString();
+    const r = await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-08', 'matin', true]);
+    expect(r).toEqual({ ok: false, erreur: expect.stringContaining('momentanément indisponibles') });
+    expect(t.magasin.file).toHaveLength(1);
+    expect(t.journaux).toContain('hybride-file-bloquee');
+    expect((await t.site('chargerTout', [t.jetons.lise, '']))!.ok).toBe(true);
+    // Apps Script revient : la file part au passage suivant, les écritures reprennent.
+    t.panne(false);
+    await t.finir();
+    await envoyerFile(t.deps);
+    expect((await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-08', 'matin', true]))!.ok).toBe(true);
+  });
+
+  test('instantané : un seul à la fois, et une pause après un échec (sauf tâche planifiée)', async () => {
+    const t = await preparer();
+    const avant = t.appelsScript.length;
+    expect((await Promise.all([tirerInstantane(t.deps), tirerInstantane(t.deps)])).sort()).toEqual([false, true]);
+    expect(t.appelsScript.length).toBe(avant + 1);
+    t.panne(true);
+    expect(await tirerInstantane(t.deps)).toBe(false);
+    t.panne(false);
+    expect(await tirerInstantane(t.deps)).toBe(false); // en pause : Apps Script n'est pas rappelé
+    expect(t.appelsScript.length).toBe(avant + 2);
+    expect(await tirerInstantane(t.deps, { forcer: true })).toBe(true);
+    expect(await tirerInstantane(t.deps)).toBe(true); // pause levée par le succès
   });
 });
 
