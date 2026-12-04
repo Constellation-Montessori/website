@@ -5,6 +5,7 @@
 //   ep:meta              JSON { meta, g, onglets } : l'instantané en cours (g = sa génération)
 //   ep:g<g>:<onglet>     hash numéro de ligne → ligne (JSON) ; une génération neuve à chaque instantané,
 //                        l'ancienne expire quelques minutes plus tard (les lectures en cours la finissent)
+//   ep:generation        compteur des générations (installerEtat)
 //   ep:seq               compteur des opérations
 //   ep:file              liste des opérations à recopier dans le classeur (JSON), dans l'ordre
 //   ep:faites            opérations déjà recopiées, gardées jusqu'à un instantané qui les contient (voir installerEtat)

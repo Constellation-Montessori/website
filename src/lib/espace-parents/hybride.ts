@@ -294,6 +294,7 @@ export const tirerInstantane = async (deps: DependancesHybride, { forcer = false
     if (!r || !r.ok) {
       deps.journal({ fonction: 'exporterEtat', etape: 'hybride-instantane-echec', statut: null });
       if (r && !r.ok && r.erreur === 'Fonction inconnue.') signalerUneFois(deps, 'hybride-apps-script-trop-ancien');
+      if (r && !r.ok && r.erreur === 'Accès refusé.') signalerUneFois(deps, 'hybride-acces-refuse');
       await deps.magasin.ecrireCache({ poses: { [CLE_PAUSE_INSTANTANE]: { valeur: '1', secondes: PAUSE_INSTANTANE_S } }, retirees: [] });
       return false;
     }

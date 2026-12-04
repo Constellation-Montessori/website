@@ -1,8 +1,8 @@
 // Synchro de la copie du classeur (modèle hybride, docs/espace-parents.md) :
 //  - POST : Apps Script pousse son instantané après une modification à la main (Synchro.ts, pousserEtat_),
 //    avec la clé ESPACE_PARENTS_CLE_SYNCHRO (propriété CLE_SYNCHRO_SITE) ;
-//  - GET : la tâche planifiée de Vercel (toutes les 15 minutes, vercel.json) renvoie la file en attente et
-//    tire un instantané. Vercel l'appelle avec CRON_SECRET.
+//  - GET : la tâche planifiée de Vercel (Schedules, toutes les 15 minutes, vercel.json) renvoie la file en
+//    attente et tire un instantané, sauf si le dernier a moins de 10 minutes. Vercel l'appelle avec CRON_SECRET.
 import type { APIRoute } from 'astro';
 import { timingSafeEqual } from 'node:crypto';
 import { CRON_SECRET, ESPACE_PARENTS_CLE_SYNCHRO } from 'astro:env/server';

@@ -20,7 +20,7 @@ const sources = Object.keys(fichiers).sort().map((f) => ({ nom: f.split('/').pop
  */
 const ALERTES = new Set([
   'hybride-file-bloquee', 'hybride-secret-jeton-different', 'hybride-version-differente',
-  'hybride-apps-script-trop-ancien', 'synchro-refusee',
+  'hybride-apps-script-trop-ancien', 'hybride-acces-refuse', 'hybride-incomplet', 'synchro-refusee',
 ]);
 
 /** Journaux Vercel : jamais les arguments, les numéros ni les jetons. */
@@ -50,12 +50,26 @@ const creerMagasin = (): Magasin | null => {
 };
 
 let moteur: Moteur | null = null;
+let incompletSignale = false;
+
+/**
+ * Activé (on) mais impossible à lancer : écrit une fois par instance, sinon tout passerait par Apps Script
+ * sans rien dire (déploiement plus ancien que les variables Redis, variable mal nommée…).
+ */
+const signalerIncomplet = (statut: number) => {
+  if (incompletSignale) return;
+  incompletSignale = true;
+  journal({ fonction: 'configuration', etape: 'hybride-incomplet', statut });
+};
 
 /** Le modèle hybride, s'il est activé (ESPACE_PARENTS_HYBRIDE=on) et complet ; sinon tout passe par Apps Script. */
 export const hybride = (): Omit<DependancesHybride, 'appeler' | 'journal' | 'cleSite' | 'fetch'> | undefined => {
-  if (ESPACE_PARENTS_HYBRIDE !== 'on' || !ESPACE_PARENTS_SECRET_JETON || !sources.length) return undefined;
+  if (ESPACE_PARENTS_HYBRIDE !== 'on') return undefined;
+  // statut : 1 = ESPACE_PARENTS_SECRET_JETON manquant, 2 = code d'Apps Script absent du build, 3 = Redis introuvable.
+  if (!ESPACE_PARENTS_SECRET_JETON) return signalerIncomplet(1), undefined;
+  if (!sources.length) return signalerIncomplet(2), undefined;
   const magasin = creerMagasin();
-  if (!magasin) return undefined;
+  if (!magasin) return signalerIncomplet(3), undefined;
   moteur ??= creerMoteur(sources);
   return {
     magasin, moteur, secretJeton: ESPACE_PARENTS_SECRET_JETON, cleBrevo: ESPACE_PARENTS_CLE_BREVO_SMS,
