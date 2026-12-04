@@ -149,7 +149,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Performance : modèle hybride (décembre 2026)
 
-- **Le site répond depuis une copie du classeur dans Redis** (Upstash), en faisant tourner **ce code compilé** (`dist/`) sur un faux classeur (`src/lib/espace-parents/moteur.ts` à la racine du dépôt). Lectures, écritures et connexion ne passent plus par Google (8 à 35 ms mesurées, contre 1,5 à 7 s) ; les écritures sont recopiées ensuite par `appliquerOperations`. Détails : `docs/espace-parents.md` (racine).
+- **Le site répond depuis une copie du classeur dans Redis** (Upstash), en faisant tourner **ce code compilé** (`dist/`) sur un faux classeur (`src/lib/espace-parents/moteur.ts` à la racine du dépôt). Lectures, écritures et connexion ne passent plus par Google (côté serveur : 110 à 185 ms mesurées sur Vercel avec Upstash pour la connexion, 8 à 35 ms en local sans Redis ; contre 1,5 à 7 s) ; les écritures sont recopiées ensuite par `appliquerOperations`. Détails : `docs/espace-parents.md` (racine).
 - **Conséquences pour ce code** :
   - les fonctions du site ne doivent utiliser que ce que simule le moteur : `getDataRange`, `getRange(l, c, n, m)` avec `getDisplayValues`/`getValues`/`setValue(s)`, `getLastRow`/`getLastColumn`/`getMaxRows`/`insertRowsAfter`, `CacheService`, `PropertiesService` (CLASSEUR_ID, SECRET_JETON, GENERATION_JETONS), `Utilities`, `UrlFetchApp` (seulement le SMS de connexion). Autre chose (formules, formats, `appendRow`…) : l'ajouter au moteur, sinon la fonction échoue sur le site ;
   - un nouvel onglet ou une nouvelle colonne lue par une fonction du site doit être ajouté à `COLONNES_SYNCHRO` (`Synchro.ts`) ;

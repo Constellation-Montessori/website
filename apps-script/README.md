@@ -115,6 +115,8 @@ Il alimente encore l'ancien fichier. Pour le basculer : dans le formulaire, **R�
 
 La page est sur le **site de l'école** : https://www.ecolemontessorinantes.com/espace-parents (à la racine de ce dépôt, voir `docs/espace-parents.md`). Elle ne parle jamais directement à ce script : elle appelle le serveur du site (`/api/espace-parents`, Vercel), qui appelle `doPost` avec une **clé du site** (`CLE_SITE`). Sans cette clé, le script ne répond pas. L'ancienne adresse `/exec` renvoie vers la page du site.
 
+Pour répondre vite, le site garde une **copie** des onglets utiles (Redis) et y fait tourner ce même code : la plupart des appels ne viennent donc plus jusqu'ici. Le script envoie cette copie au site (`exporterEtat`, après chaque modification à la main) et recopie dans le classeur les écritures faites sur le site (`appliquerOperations`). Voir `src/Synchro.ts` et la section « Modèle hybride » de `docs/espace-parents.md` (racine).
+
 Le script reste ouvert à **tout le monde** (`appsscript.json` → `ANYONE_ANONYMOUS`) pour que le site puisse l'appeler, mais rien n'est montré sans connexion :
 
 1. Le parent tape son **numéro de mobile**. S'il est dans `parents` et `actif`, il reçoit un **code à 6 chiffres**, valable 10 minutes, par SMS (Brevo).
@@ -123,7 +125,7 @@ Le script reste ouvert à **tout le monde** (`appsscript.json` → `ANYONE_ANONY
 
 **Protections :** au plus 3 codes par numéro et par heure, 5 essais par code (ensuite, il faut en redemander un), et la même réponse que le numéro soit connu ou non.
 
-**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut). `CLE_SITE` et `CLE_SITE_DEV` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production). **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
+**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut). `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production), `CLE_SYNCHRO_SITE` dans `ESPACE_PARENTS_CLE_SYNCHRO`. `URL_SYNCHRO_SITE` (à poser à la main) : l'adresse où pousser la copie, `https://www.ecolemontessorinantes.com/api/espace-parents/synchro`. `DERNIERE_OP` (tenue par le script) : la dernière écriture du site recopiée ; ne pas y toucher. **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
 
 ## Les fonctions de l'éditeur Apps Script
 
@@ -136,7 +138,8 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
 | `creerMissionsRecurrentes` | La première fois : crée l'onglet `missions_recurrentes`. Ensuite : crée tout de suite les missions qui se répètent (sinon chaque nuit). Relançable. |
-| `installerSite` | Une fois : crée les clés `CLE_SITE` et `CLE_SITE_DEV` qui autorisent le site de l'école à appeler le script (à copier dans Vercel et dans le `.env` local du site). |
+| `installerSite` | Une fois : crée les clés `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` qui relient le script et le site de l'école (à copier dans Vercel et dans le `.env` local du site). Relançable : une clé existante n'est jamais changée. |
+| `synchroniserSite` | Envoie tout de suite la copie du classeur au site (après une correction, ou pour vérifier la liaison) : doit répondre « Instantané envoyé au site. ». |
 | `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 | `installerPointage` | Une fois, pour le pointage du périscolaire : crée `salaries`, `peri_pointages`, `peri_synthese`, la colonne `encadrant_peri`, les réglages, et réinstalle les déclencheurs. Relançable. |

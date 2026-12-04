@@ -9,7 +9,9 @@
  *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
  *                       qui en ajoute un (ex. : masquer les missions passées à l'ouverture).
  *  - creerMissionsRecurrentes : (Recurrentes.ts) crée l'onglet missions_recurrentes, puis les missions qui en découlent.
- *  - installerSite    : crée les clés CLE_SITE et CLE_SITE_DEV qui autorisent le site de l'école à appeler le script.
+ *  - installerSite    : crée les clés CLE_SITE et CLE_SITE_DEV qui autorisent le site de l'école à appeler le script,
+ *                       et CLE_SYNCHRO_SITE qui autorise le script à pousser l'instantané au site (Synchro.ts).
+ *  - synchroniserSite : (Synchro.ts) pousse tout de suite l'instantané au site, pour vérifier la liaison.
  *
  * Pointage du périscolaire (Pointage.ts) et messages Slack (Slack.ts) :
  *  - installerPointage      : crée salaries, peri_pointages, peri_synthese, la colonne encadrant_peri et les réglages,
@@ -231,11 +233,14 @@ function deconnecterTout(): string {
 }
 
 /**
- * Crée les deux clés qui autorisent le site de l'école (Vercel) à appeler le script (doPost, Code.ts),
- * si elles n'existent pas encore. Relançable : une clé existante n'est jamais changée.
- *  - CLE_SITE     : à copier dans la variable ESPACE_PARENTS_CLE de Vercel, environnement « Production ».
+ * Crée les trois clés qui relient le script et le site de l'école (Vercel), si elles n'existent pas encore.
+ * Relançable : une clé existante n'est jamais changée.
+ *  - CLE_SITE     : le site appelle le script (doPost, Code.ts). À copier dans la variable ESPACE_PARENTS_CLE
+ *                   de Vercel, environnement « Production ».
  *  - CLE_SITE_DEV : mode dev (aucun SMS, code 000000). À copier seulement dans le fichier .env local
  *                   (et dans « Preview » de Vercel si les prévisualisations sont protégées par mot de passe).
+ *  - CLE_SYNCHRO_SITE : le script pousse l'instantané au site (Synchro.ts). À copier dans ESPACE_PARENTS_CLE_SYNCHRO
+ *                   (Vercel), avec la propriété URL_SYNCHRO_SITE posée à la main.
  * Les clés ne sont pas écrites dans le journal : les lire dans Paramètres du projet → Propriétés du script.
  * Pour changer une clé (divulguée) : la supprimer des propriétés, relancer installerSite, puis mettre à jour Vercel.
  */
@@ -248,7 +253,7 @@ function installerSite(): string {
     props.setProperty(nom, (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
     crees.push(nom);
   }
-  const bilan = (crees.length ? `Clés créées : ${crees.join(', ')}. ` : 'Les deux clés existaient déjà. ')
+  const bilan = (crees.length ? `Clés créées : ${crees.join(', ')}. ` : 'Les trois clés existaient déjà. ')
     + 'Les copier depuis Paramètres du projet → Propriétés du script : CLE_SITE dans la variable ESPACE_PARENTS_CLE '
     + '(Vercel, Production) ; CLE_SITE_DEV seulement dans le .env local. ESPACE_PARENTS_URL_SCRIPT = l’adresse /exec du déploiement. '
     + 'Synchro du cache du site : CLE_SYNCHRO_SITE dans ESPACE_PARENTS_CLE_SYNCHRO (Vercel), et ajouter à la main la propriété '

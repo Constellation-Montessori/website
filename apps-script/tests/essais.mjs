@@ -128,13 +128,14 @@ essai('doPost : les fonctions connectées vérifient le jeton (CONNEXION_REQUISE
   assert.equal(r.personne.id, 'P002');
   assert.ok(r.jeton && r.jeton.split('.').length === 3);
 });
-essai('installerSite : crée les deux clés une seule fois', () => {
+essai('installerSite : crée les trois clés une seule fois', () => {
   const t = nouveau();
-  delete t.b.proprietes.CLE_SITE; delete t.b.proprietes.CLE_SITE_DEV;
-  assert.match(t.b.appeler('installerSite', []), /Clés créées : CLE_SITE, CLE_SITE_DEV/);
-  const { CLE_SITE, CLE_SITE_DEV } = t.b.proprietes;
+  delete t.b.proprietes.CLE_SITE; delete t.b.proprietes.CLE_SITE_DEV; delete t.b.proprietes.CLE_SYNCHRO_SITE;
+  assert.match(t.b.appeler('installerSite', []), /Clés créées : CLE_SITE, CLE_SITE_DEV, CLE_SYNCHRO_SITE/);
+  const { CLE_SITE, CLE_SITE_DEV, CLE_SYNCHRO_SITE } = t.b.proprietes;
   assert.ok(CLE_SITE.length >= 32 && CLE_SITE_DEV.length >= 32 && CLE_SITE !== CLE_SITE_DEV);
-  assert.match(t.b.appeler('installerSite', []), /existaient déjà/);
+  assert.ok(CLE_SYNCHRO_SITE.length >= 32 && CLE_SYNCHRO_SITE !== CLE_SITE);
+  assert.match(t.b.appeler('installerSite', []), /Les trois clés existaient déjà/);
   assert.equal(t.b.proprietes.CLE_SITE, CLE_SITE);
   assert.equal(t.b.poster({ cle: CLE_SITE, fonction: 'demanderCodeConnexion', args: [TELEPHONES.antoine] }).ok, true);
 });

@@ -34,7 +34,8 @@ Dans ⚙️ **Paramètres du projet**, section **Propriétés du script** :
 - `CLE_API_BREVO` : doit être présente. Dans Brevo, vérifier qu'il reste des **crédits SMS** pour le jour J (au moins un SMS par famille, plus une marge).
 - `EXPEDITEUR_SMS` : facultative (par défaut « Petons »), 11 caractères au plus, lettres et chiffres.
 - `MODE_DEV` ne sert plus : si elle est là, la supprimer.
-- `CLE_SITE` et `CLE_SITE_DEV` : les clés qui autorisent le site de l'école à appeler le script. Lancer **`installerSite`** pour les créer (relançable, ne change jamais une clé existante).
+- `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` : les clés qui relient le script et le site de l'école. Lancer **`installerSite`** pour les créer (relançable, ne change jamais une clé existante).
+- `URL_SYNCHRO_SITE` : à ajouter à la main, `https://www.ecolemontessorinantes.com/api/espace-parents/synchro`. Le script y envoie la copie du classeur après chaque modification à la main (modèle hybride, voir `docs/espace-parents.md` du site). Sans elle, le site ne voit ces modifications qu'au bout de 15 minutes.
 - `SLACK_WEBHOOK_PERI` : seulement si on veut les messages Slack.
 
 **2. Lancer `migrerDonnees`**
@@ -63,6 +64,7 @@ La page de l'Espace parents est maintenant sur le site de l'école (`/espace-par
 
 - Dans **Déployer → Nouveau déploiement** (Application Web, « Exécuter en tant que : Moi », « Tout le monde »), créer un déploiement **« Essai site »** et copier son URL `/exec`. Ce n'est pas l'URL publique : on peut la mettre à jour à chaque essai (**Gérer les déploiements → ✏️ → Nouvelle version**).
 - Dans le site, en local : fichier `.env` avec `ESPACE_PARENTS_URL_SCRIPT` = cette URL et `ESPACE_PARENTS_CLE` = la valeur de `CLE_SITE_DEV`, puis `bun run dev` et ouvrir http://localhost:4321/espace-parents (voir `docs/espace-parents.md` du site).
+- Pour essayer aussi le **modèle hybride** (réponses depuis la copie du classeur), ajouter `ESPACE_PARENTS_HYBRIDE=on` et `ESPACE_PARENTS_SECRET_JETON` = une longue valeur au hasard : sans Redis, la copie reste en mémoire tant que `bun run dev` tourne. Le premier chargement passe par le script (environ 7 s), les suivants par la copie (en-tête `Server-Timing: hybride` dans l'onglet Réseau). Une modification faite à la main n'arrive pas toute seule en local : voir « Essayer en local » dans `docs/espace-parents.md`.
 
 Vérifier :
 
@@ -113,9 +115,17 @@ Cliquer sur Déployer et **copier l'URL `/exec`**.
 Dans Vercel (projet du site), **Settings → Environment Variables**, environnement **Production** :
 
 - `ESPACE_PARENTS_URL_SCRIPT` : l'URL `/exec` du déploiement public ;
-- `ESPACE_PARENTS_CLE` : la valeur de `CLE_SITE` (jamais `CLE_SITE_DEV`).
+- `ESPACE_PARENTS_CLE` : la valeur de `CLE_SITE` (jamais `CLE_SITE_DEV`) ;
+- `ESPACE_PARENTS_SECRET_JETON` : la valeur de `SECRET_JETON`, à l'identique ;
+- `ESPACE_PARENTS_CLE_SYNCHRO` : la valeur de `CLE_SYNCHRO_SITE` ;
+- `ESPACE_PARENTS_CLE_BREVO_SMS` : la même clé Brevo que `CLE_API_BREVO` (sans elle, la connexion passe par le script, en 5 s) ;
+- `CRON_SECRET` : une valeur au hasard d'au moins 16 caractères ;
+- `ESPACE_PARENTS_HYBRIDE` : `on` ;
+- Redis : ajouter **Upstash Redis** depuis **Storage** (Marketplace), région Europe, relié à Production : il pose lui-même `KV_REST_API_URL` et `KV_REST_API_TOKEN`.
 
-Puis mettre en ligne le site avec la page `/espace-parents` (fusion de la pull request du site), ou le redéployer si la page y est déjà.
+Le site doit être (re)déployé **après** l'ajout de ces variables : un déploiement plus ancien ne les voit pas. Mettre en ligne le site avec la page `/espace-parents` (fusion de la pull request du site), ou le redéployer si la page y est déjà.
+
+Puis, dans l'éditeur Apps Script, lancer **`synchroniserSite`** : il doit répondre « Instantané envoyé au site. ». Les vérifications du modèle hybride (tâche planifiée, journaux) sont dans `docs/espace-parents.md` du site, section « Mise en ligne ».
 
 **8. Tester et brancher le QR code**
 
