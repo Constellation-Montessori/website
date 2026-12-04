@@ -28,6 +28,10 @@ export interface Meta {
   classeur: string;
   /** Premier jour gardé dans les onglets qui grossissent (inscriptions, pointages, missions). */
   fenetre: { debut: string };
+  /** SHA-256 (hex) de CLE_SITE_DEV : reconnaît le mode dev de la connexion. */
+  empreinteCleDev?: string;
+  /** EXPEDITEUR_SMS d'Apps Script. */
+  expediteurSms?: string;
 }
 
 export interface Etat { meta: Meta; onglets: Record<string, Onglet> }
@@ -41,10 +45,17 @@ export type Mutation =
 
 export interface Changement { onglet: string; ligne: number; valeur: LigneStockee }
 
+/** Ce que le code a fait de son cache (CacheService) : à reporter dans Redis. */
+export interface SuiviCache { poses: Record<string, { valeur: string; secondes: number }>; retirees: string[] }
+/** Appel réseau demandé par le code (UrlFetchApp) : fait par le site après coup (SMS de connexion). */
+export interface RequeteReseau { url: string; options: { method?: string; contentType?: string; headers?: Record<string, string>; payload?: string } }
+
 export interface Execution {
   reponse: { ok: true; resultat: unknown } | { ok: false; erreur: string };
   changements: Changement[];
   mutations: Mutation[];
+  cache: SuiviCache;
+  requetes: RequeteReseau[];
 }
 
 export const depuisSynchro = (s: EtatSynchro): Etat => {
@@ -269,23 +280,35 @@ export const appliquerChangements = (etat: Etat, changements: Changement[]): Eta
 const octets = (x: string | number[]) => (typeof x === 'string' ? Buffer.from(x, 'utf8') : Buffer.from(x.map((b) => b & 255)));
 const versSignes = (buf: Uint8Array) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
 
-const services = (ss: FauxClasseur, proprietes: Record<string, string>) => {
-  const cache = new Map<string, string>();
+interface Suivi { cache: Map<string, string>; modifs: SuiviCache; requetes: RequeteReseau[]; reseau: boolean }
+
+const services = (ss: FauxClasseur, proprietes: Record<string, string>, suivi: Suivi) => {
+  const { cache, modifs } = suivi;
+  const poser = (k: string, v: string, secondes = 600) => {
+    cache.set(k, v);
+    modifs.poses[k] = { valeur: v, secondes };
+    modifs.retirees = modifs.retirees.filter((x) => x !== k);
+  };
+  const retirer = (k: string) => { cache.delete(k); delete modifs.poses[k]; if (!modifs.retirees.includes(k)) modifs.retirees.push(k); };
   return {
     SpreadsheetApp: { openById: () => ss, flush() {} },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: (k: string) => proprietes[k] ?? null,
       setProperty: (k: string, v: string) => { proprietes[k] = v; },
     }) },
-    // Un cache neuf à chaque appel : le faux classeur est déjà en mémoire.
+    // Un cache neuf à chaque appel (le faux classeur est déjà en mémoire), sauf les clés préchargées (connexion).
     CacheService: { getScriptCache: () => ({
-      get: (k: string) => cache.get(k) ?? null, put: (k: string, v: string) => { cache.set(k, v); },
-      remove: (k: string) => { cache.delete(k); }, removeAll: (ks: string[]) => ks.forEach((k) => cache.delete(k)),
+      get: (k: string) => cache.get(k) ?? null, put: poser, remove: retirer, removeAll: (ks: string[]) => ks.forEach(retirer),
       getAll: (ks: string[]) => Object.fromEntries(ks.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])),
     }) },
     // Le verrou est pris par le site dans Redis, autour de tout l'appel.
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
-    UrlFetchApp: { fetch: () => { throw new Error('Pas d’appel réseau depuis le cache du site.'); } },
+    // Appel réseau (SMS de connexion) : noté, puis fait par le site après coup ; on répond « envoyé ».
+    UrlFetchApp: { fetch: (url: string, options: RequeteReseau['options']) => {
+      if (!suivi.reseau) throw new Error('Pas d’appel réseau depuis le cache du site.');
+      suivi.requetes.push({ url, options });
+      return { getResponseCode: () => 200, getContentText: () => '{}' };
+    } },
     ContentService: {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (texte: string) => { const s = { getContent: () => texte, setMimeType: () => s }; return s; },
@@ -313,12 +336,20 @@ export interface OptionsExecution {
   secretJeton: string;
   /** Appel avec la clé de dev (requeteDev_). */
   dev?: boolean;
+  /** Clés du cache d'Apps Script déjà connues (lues dans Redis). */
+  cacheInitial?: Record<string, string>;
+  /** Propriétés du script en plus (CLE_API_BREVO, EXPEDITEUR_SMS). */
+  proprietes?: Record<string, string>;
+  /** Laisse le code demander un appel réseau (noté dans « requetes »). */
+  reseau?: boolean;
 }
 
 export interface Moteur {
   executer(etat: Etat, fonction: string, args: unknown[], options: OptionsExecution): Execution;
   /** Numéro de téléphone du jeton, ou null s'il est refusé (signature, génération, expiration). */
   telephoneDuJeton(etat: Etat, jeton: string, options: OptionsExecution): string | null;
+  /** Clés du cache utilisées par la connexion pour ce numéro (clesCacheConnexion_, Connexion.ts). */
+  clesConnexion(etat: Etat, telephoneSaisi: string, options: OptionsExecution): string[];
 }
 
 /** sources : les fichiers .js de apps-script/dist, dans l'ordre alphabétique (comme Apps Script les charge). */
@@ -339,38 +370,46 @@ export const creerMoteur = (
   const contexte = (etat: Etat, options: OptionsExecution) => {
     const ss = new FauxClasseur(etat);
     const proprietes: Record<string, string> = {
+      ...options.proprietes,
       CLASSEUR_ID: etat.meta.classeur || 'CLASSEUR', GENERATION_JETONS: etat.meta.generation || '1', SECRET_JETON: options.secretJeton,
+    };
+    const suivi: Suivi = {
+      cache: new Map(Object.entries(options.cacheInitial ?? {})), modifs: { poses: {}, retirees: [] }, requetes: [], reseau: !!options.reseau,
     };
     const ctx = vm.createContext({
       console, Date: DateDuCode, JSON, Math, Number, String, Object, Array, Set, Map, Error, RegExp, isNaN, parseInt, parseFloat,
-      ...services(ss, proprietes),
+      ...services(ss, proprietes, suivi),
     });
     for (const s of scripts) s.runInContext(ctx);
     vm.runInContext(`requeteDev_ = ${options.dev ? 'true' : 'false'};`, ctx);
-    return { ss, ctx: ctx as Record<string, (...a: unknown[]) => unknown> };
+    return { ss, suivi, ctx: ctx as Record<string, (...a: unknown[]) => unknown> };
   };
 
   return {
     executer(etat, fonction, args, options) {
       if (!options.secretJeton) throw new Error('Secret des jetons manquant.');
-      const { ss, ctx } = contexte(etat, options);
+      const { ss, suivi, ctx } = contexte(etat, options);
+      const rien = { changements: [], mutations: [], cache: { poses: {}, retirees: [] }, requetes: [] };
       const fonctions = (ctx.fonctionsSite_ as () => Record<string, unknown>)();
-      if (typeof fonctions[fonction] !== 'function') {
-        return { reponse: { ok: false, erreur: 'Fonction inconnue.' }, changements: [], mutations: [] };
-      }
+      if (typeof fonctions[fonction] !== 'function') return { reponse: { ok: false, erreur: 'Fonction inconnue.' }, ...rien };
       try {
         const resultat = (fonctions[fonction] as (...a: unknown[]) => unknown)(...args);
         // Copie hors du contexte (objets d'un autre « royaume » JavaScript).
         const reponse = { ok: true as const, resultat: resultat === undefined ? null : JSON.parse(JSON.stringify(resultat)) };
-        return { reponse, ...releverEcritures(ss) };
+        return { reponse, ...releverEcritures(ss), cache: suivi.modifs, requetes: suivi.requetes };
       } catch (e) {
-        // Une erreur annule tout : le code vérifie avant d'écrire, rien n'est gardé.
-        return { reponse: { ok: false, erreur: String((e as Error)?.message || e) }, changements: [], mutations: [] };
+        // Une erreur annule le classeur (le code vérifie avant d'écrire) mais pas son cache : un code faux
+        // compte un essai de plus (validerCodeConnexion), comme dans Apps Script.
+        return { reponse: { ok: false, erreur: String((e as Error)?.message || e) }, ...rien, cache: suivi.modifs };
       }
     },
     telephoneDuJeton(etat, jeton, options) {
       const { ctx } = contexte(etat, options);
       try { return String(ctx.verifierJeton_(jeton)); } catch { return null; }
+    },
+    clesConnexion(etat, telephoneSaisi, options) {
+      const { ctx } = contexte(etat, options);
+      return JSON.parse(JSON.stringify(ctx.clesCacheConnexion_(telephoneSaisi))) as string[];
     },
   };
 };

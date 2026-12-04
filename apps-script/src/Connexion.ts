@@ -62,7 +62,7 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
   // qui peuvent partir : ni le mode dev, ni une erreur de réglage Brevo. Fenêtre d'une heure
   // à partir de la première demande (le compteur ne la repousse pas).
   if (!dev) {
-    const cleEnvois = `envoisSms|${empreinte_(telephone)}`;
+    const cleEnvois = cleEnvoisSms_(telephone);
     const garde = cache.get(cleEnvois);
     const compte = garde ? JSON.parse(garde) as { n: number; fin: number } : { n: 0, fin: Date.now() + 3600 * 1000 };
     if (compte.n >= CONNEXION.envoisParHeure) throw new Error('Trop de codes demandés. Réessayez dans une heure.');
@@ -72,7 +72,7 @@ function demanderCodeConnexion(telephoneSaisi: string): boolean {
 
   const code = nouveauCode_();
   const expire = Date.now() + CONNEXION.dureeCodeMinutes * 60 * 1000;
-  const cle = `code|${empreinte_(telephone)}`;
+  const cle = cleCodeConnexion_(telephone);
   // Numéro inconnu : le code est rangé mais jamais envoyé, pour que les essais répondent pareil.
   // La lecture ouvre le classeur et l'onglet : ceux-là lèvent s'ils manquent.
   cache.put(cle, JSON.stringify({ code, essais: 0, expire }), CONNEXION.dureeCodeMinutes * 60);
@@ -88,7 +88,7 @@ function validerCodeConnexion(telephoneSaisi: string, codeSaisi: string): { jeto
   const telephone = normaliserTelephone_(telephoneSaisi);
   const saisi = String(codeSaisi || '').replace(/\D/g, '');
   const cache = CacheService.getScriptCache();
-  const cle = `code|${empreinte_(telephone)}`;
+  const cle = cleCodeConnexion_(telephone);
   // 000000 ne connecte qu'en mode dev (clé CLE_SITE_DEV), et seulement pour une personne active.
   if (saisi === CONNEXION.codeDev && modeDev_()) {
     if (!telephone || !connuDuTelephone_(telephone)) throw new Error('Ce code n’est pas le bon, ou il a expiré.');
@@ -307,6 +307,14 @@ function normaliserTelephone_(saisi: string): string {
   else if (/^0\d{9}$/.test(tel)) tel = `33${tel.slice(1)}`;
   else if (/^[67]\d{8}$/.test(tel)) tel = `33${tel}`;
   return /^[1-9]\d{7,14}$/.test(tel) ? `+${tel}` : '';
+}
+
+/** Clés du cache de la connexion (aussi lues par le site, qui garde ce cache dans Redis : moteur.ts). */
+const cleEnvoisSms_ = (telephone: string) => `envoisSms|${empreinte_(telephone)}`;
+const cleCodeConnexion_ = (telephone: string) => `code|${empreinte_(telephone)}`;
+function clesCacheConnexion_(telephoneSaisi: string): string[] {
+  const t = normaliserTelephone_(telephoneSaisi);
+  return t ? [cleEnvoisSms_(t), cleCodeConnexion_(t)] : [];
 }
 
 /** Empreinte du numéro pour les clés du cache (on n'y range pas le numéro en clair). */

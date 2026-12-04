@@ -217,6 +217,60 @@ describe('écritures', () => {
   });
 });
 
+describe('connexion par SMS depuis la copie', () => {
+  const avec = (t: Awaited<ReturnType<typeof preparer>>, extra: Partial<DependancesHybride>) => ({ ...t.deps, ...extra });
+
+  test('mode dev (clé CLE_SITE_DEV reconnue par son empreinte) : aucun SMS, 000000 connecte', async () => {
+    const t = await preparer();
+    const deps = avec(t, { cleSite: banc.CLE_BANC_DEV, fetch: async () => { throw new Error('aucun SMS en dev'); } });
+    expect(await traiterHybride(deps, 'demanderCodeConnexion', ['06 00 00 00 01'])).toEqual({ ok: true, resultat: true });
+    const r = await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', '000000']) as { ok: true; resultat: { jeton: string } };
+    expect(t.deps.moteur.telephoneDuJeton(t.magasin.etat!, r.resultat.jeton, { secretJeton: t.deps.secretJeton })).toBe('+33600000001');
+    expect(t.appelsScript).toEqual(['exporterEtat']);
+  });
+
+  test('production : le SMS part par Brevo, le code connecte une seule fois, 5 essais au plus', async () => {
+    const t = await preparer();
+    const sms: { url: string; corps: { recipient: string; content: string; sender: string }; cle: string }[] = [];
+    const deps = avec(t, {
+      cleSite: banc.CLE_BANC, cleBrevo: 'cle-brevo',
+      fetch: async (url, init) => {
+        sms.push({ url, corps: JSON.parse(String(init.body)), cle: (init.headers as Record<string, string>)['api-key'] });
+        return new Response('{}', { status: 201 });
+      },
+    });
+    expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001'])).toEqual({ ok: true, resultat: true });
+    expect(sms).toHaveLength(1);
+    expect(sms[0]).toMatchObject({ url: 'https://api.brevo.com/v3/transactionalSMS/sms', cle: 'cle-brevo', corps: { recipient: '33600000001', sender: 'Petons' } });
+    const code = sms[0].corps.content.match(/code Espace parents : (\d{6})/)![1];
+    expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', '000000'])).toEqual({ ok: false, erreur: expect.stringContaining('pas le bon') });
+    const r = await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', code]) as { ok: true; resultat: { jeton: string } };
+    expect(r.ok).toBe(true);
+    expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', code])).toEqual({ ok: false, erreur: expect.stringContaining('pas le bon') });
+    // Numéro inconnu : même réponse, aucun SMS.
+    expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0611111111'])).toEqual({ ok: true, resultat: true });
+    expect(sms).toHaveLength(1);
+    // 5 essais faux : il faut redemander un code.
+    await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001']);
+    for (let i = 0; i < 4; i++) await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', '999999']);
+    expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', '999999'])).toEqual({ ok: false, erreur: expect.stringContaining('Trop d’essais') });
+    // 3 envois par heure.
+    await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001']);
+    expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001'])).toEqual({ ok: false, erreur: expect.stringContaining('Trop de codes') });
+    expect(t.appelsScript).toEqual(['exporterEtat']);
+  });
+
+  test('Brevo refuse : le code est retiré ; sans clé Brevo, Apps Script s’en charge', async () => {
+    const t = await preparer();
+    let contenu = '';
+    const deps = avec(t, { cleSite: banc.CLE_BANC, cleBrevo: 'cle', fetch: async (_u, init) => { contenu = String(init.body); return new Response('non', { status: 400 }); } });
+    expect(await traiterHybride(deps, 'demanderCodeConnexion', ['0600000001'])).toEqual({ ok: true, resultat: true });
+    const code = JSON.parse(contenu).content.match(/: (\d{6})/)[1];
+    expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', code])).toEqual({ ok: false, erreur: expect.stringContaining('pas le bon') });
+    expect(await traiterHybride(avec(t, { cleSite: banc.CLE_BANC, cleBrevo: undefined, fetch: fetch }), 'demanderCodeConnexion', ['0600000001'])).toBeNull();
+  });
+});
+
 describe('relais', () => {
   test('chargerTout passe par la copie : en-tête Server-Timing « hybride », cookie renouvelé, aucun appel à Google', async () => {
     const t = await preparer();

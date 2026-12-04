@@ -29,10 +29,17 @@ export interface DependancesHybride {
   /** Continue un travail après la réponse (waitUntil de Vercel). */
   readonly attendre: (travail: Promise<unknown>) => void;
   readonly journal: (evenement: { fonction: string; etape: string; statut: number | null }) => void;
+  /** Clé du site (ESPACE_PARENTS_CLE) : comparée à l'empreinte de CLE_SITE_DEV de l'instantané (mode dev). */
+  readonly cleSite?: string;
+  /** Clé API Brevo pour les SMS de connexion. Sans elle (hors mode dev), la connexion passe par Apps Script. */
+  readonly cleBrevo?: string;
+  /** Pour envoyer le SMS (API Brevo). */
+  readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 export const LECTURES = new Set(['chargerTout', 'getPeri', 'getPointage', 'getSemainePeri']);
 export const ECRITURES = new Set(['inscrire', 'desinscrire', 'changerPresence', 'copierSemaine', 'enregistrerPointages']);
+export const CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']);
 
 const OCCUPE = 'Beaucoup de monde en même temps, réessayez dans un instant.';
 const ECHEC_ECRITURE = 'L’enregistrement n’a pas pu se faire. Rechargez la page et réessayez.';
@@ -62,6 +69,7 @@ const messageRefus = (op: Operation, raison: string) =>
 
 /** Réponse depuis la copie, ou null pour laisser Apps Script répondre. */
 export const traiterHybride = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps | null> => {
+  if (CONNEXION.has(fonction)) return traiterConnexion(deps, fonction, args);
   if (!LECTURES.has(fonction) && !ECRITURES.has(fonction)) return null;
   const options = { secretJeton: deps.secretJeton };
 
@@ -119,6 +127,61 @@ export const traiterHybride = async (deps: DependancesHybride, fonction: string,
     await liberer().catch(() => undefined);
     if (enregistree) deps.attendre(envoyerFile(deps));
   }
+};
+
+/**
+ * Connexion par SMS (demanderCodeConnexion, validerCodeConnexion) : le code d'Apps Script tourne sur la copie,
+ * avec son cache (codes, nombre d'envois) lu et écrit dans Redis sous un verrou par numéro. Le SMS qu'il demande
+ * est envoyé ensuite par le site ; si Brevo refuse, le code est retiré (comme envoyerSms_ dans Apps Script).
+ */
+const traiterConnexion = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps | null> => {
+  let lu;
+  try {
+    lu = await deps.magasin.lireEtat();
+  } catch {
+    return null;
+  }
+  if (!lu || lu.etat.meta.protocole !== PROTOCOLE) return null;
+  const { meta } = lu.etat;
+  const dev = !!(meta.empreinteCleDev && deps.cleSite
+    && crypto.createHash('sha256').update(deps.cleSite).digest('hex') === meta.empreinteCleDev);
+  if (!dev && (!deps.cleBrevo || !deps.fetch)) return null; // pas de quoi envoyer un SMS : Apps Script s'en charge
+  const options = {
+    secretJeton: deps.secretJeton, dev, reseau: true,
+    proprietes: { CLE_API_BREVO: dev ? '' : deps.cleBrevo ?? '', EXPEDITEUR_SMS: meta.expediteurSms || 'Petons' },
+  };
+  const cles = deps.moteur.clesConnexion(lu.etat, String(args[0] ?? ''), options);
+  const liberer = cles.length ? await deps.magasin.prendreVerrou(`connexion:${cles[1]}`, 10_000, 5_000).catch(() => null) : null;
+  if (cles.length && !liberer) return { ok: false, erreur: OCCUPE };
+  let execution;
+  try {
+    execution = deps.moteur.executer(lu.etat, fonction, args, { ...options, cacheInitial: await deps.magasin.lireCache(cles) });
+    await deps.magasin.ecrireCache(execution.cache);
+  } catch {
+    deps.journal({ fonction, etape: 'hybride-connexion-impossible', statut: null });
+    return { ok: false, erreur: 'La connexion est momentanément indisponible. Réessayez dans un instant.' };
+  } finally {
+    await liberer?.().catch(() => undefined);
+  }
+  for (const r of execution.requetes) {
+    let envoye = false;
+    try {
+      const reponse = await deps.fetch!(r.url, {
+        method: (r.options.method ?? 'get').toUpperCase(),
+        headers: { ...(r.options.contentType ? { 'content-type': r.options.contentType } : {}), ...r.options.headers },
+        body: r.options.payload,
+        signal: AbortSignal.timeout(10_000),
+      });
+      envoye = reponse.ok;
+    } catch {
+      envoye = false;
+    }
+    if (!envoye) {
+      deps.journal({ fonction, etape: 'sms-refuse', statut: null });
+      await deps.magasin.ecrireCache({ poses: {}, retirees: cles.slice(1) }).catch(() => undefined);
+    }
+  }
+  return execution.reponse;
 };
 
 /**

@@ -55,7 +55,7 @@ interface Dependances {
   readonly liens: ReadonlyArray<Rubrique>;
   readonly delaiMs?: number;
   /** Modèle hybride (copie du classeur dans Redis) : absent = tout passe par Apps Script. */
-  readonly hybride?: Omit<DependancesHybride, 'appeler' | 'journal'>;
+  readonly hybride?: Omit<DependancesHybride, 'appeler' | 'journal' | 'cleSite' | 'fetch'>;
 }
 
 type Corps = { ok: true; resultat: unknown } | { ok: false; erreur: string };
@@ -163,9 +163,9 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
 
   const debut = performance.now();
   const appeler = (f: string, a: unknown[]) => appelerScript(deps, f, a).catch(() => null);
-  const dependances = deps.hybride ? { ...deps.hybride, appeler, journal: deps.journal } : null;
+  const dependances = deps.hybride ? { ...deps.hybride, appeler, journal: deps.journal, cleSite: deps.cle, fetch: deps.fetch } : null;
   let reponse: Corps | null = null;
-  if (dependances && AVEC_CONNEXION.has(fonction)) reponse = await traiterHybride(dependances, fonction, args);
+  if (dependances) reponse = await traiterHybride(dependances, fonction, args);
   const chemin = { nom: reponse ? 'hybride' : 'apps-script', debut };
 
   if (!reponse) {

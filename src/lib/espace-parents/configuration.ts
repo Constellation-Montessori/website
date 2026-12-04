@@ -2,7 +2,7 @@
 // Importé seulement par les routes /api/espace-parents et /api/espace-parents/synchro. Voir docs/espace-parents.md.
 import { waitUntil } from '@vercel/functions';
 import {
-  ESPACE_PARENTS_CLE, ESPACE_PARENTS_HYBRIDE, ESPACE_PARENTS_PREFIXE_REDIS, ESPACE_PARENTS_SECRET_JETON, ESPACE_PARENTS_URL_SCRIPT,
+  ESPACE_PARENTS_CLE, ESPACE_PARENTS_CLE_BREVO_SMS, ESPACE_PARENTS_HYBRIDE, ESPACE_PARENTS_PREFIXE_REDIS, ESPACE_PARENTS_SECRET_JETON, ESPACE_PARENTS_URL_SCRIPT,
   KV_REST_API_TOKEN, KV_REST_API_URL, UPSTASH_REDIS_REST_TOKEN, UPSTASH_REDIS_REST_URL,
 } from 'astro:env/server';
 import type { DependancesHybride } from './hybride';
@@ -40,12 +40,15 @@ const creerMagasin = (): Magasin | null => {
 let moteur: Moteur | null = null;
 
 /** Le modèle hybride, s'il est activé (ESPACE_PARENTS_HYBRIDE=on) et complet ; sinon tout passe par Apps Script. */
-export const hybride = (): Omit<DependancesHybride, 'appeler' | 'journal'> | undefined => {
+export const hybride = (): Omit<DependancesHybride, 'appeler' | 'journal' | 'cleSite' | 'fetch'> | undefined => {
   if (ESPACE_PARENTS_HYBRIDE !== 'on' || !ESPACE_PARENTS_SECRET_JETON || !sources.length) return undefined;
   const magasin = creerMagasin();
   if (!magasin) return undefined;
   moteur ??= creerMoteur(sources);
-  return { magasin, moteur, secretJeton: ESPACE_PARENTS_SECRET_JETON, attendre: (travail) => waitUntil(travail) };
+  return {
+    magasin, moteur, secretJeton: ESPACE_PARENTS_SECRET_JETON, cleBrevo: ESPACE_PARENTS_CLE_BREVO_SMS,
+    attendre: (travail) => waitUntil(travail),
+  };
 };
 
 /** Dépendances complètes (avec l'appel à Apps Script), pour la route de synchro. */

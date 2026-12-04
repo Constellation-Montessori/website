@@ -8,9 +8,10 @@
 //   ep:seq               compteur des opérations
 //   ep:file              liste des opérations à recopier dans le classeur (JSON), dans l'ordre
 //   ep:refus:<cle>       messages pour une personne (opération refusée par Apps Script), 30 jours
-//   ep:verrou:<nom>      verrous (écriture, envoi)
+//   ep:verrou:<nom>      verrous (écriture, envoi, connexion)
+//   ep:cache:<clé>       cache de la connexion d'Apps Script (codes SMS, nombre d'envois), avec sa durée
 import { Redis } from '@upstash/redis';
-import type { Changement, Etat, LigneStockee, Meta, Mutation, Onglet } from './moteur';
+import type { Changement, Etat, LigneStockee, Meta, Mutation, Onglet, SuiviCache } from './moteur';
 
 export interface Operation {
   seq: number;
@@ -41,6 +42,9 @@ export interface Magasin {
   ajouterRefus(pour: string, message: string): Promise<void>;
   /** Messages en attente pour cette personne (ils sont ensuite oubliés). */
   prendreRefus(pour: string): Promise<string[]>;
+  /** Cache de la connexion (codes SMS) : les clés présentes et leur valeur. */
+  lireCache(cles: string[]): Promise<Record<string, string>>;
+  ecrireCache(suivi: SuiviCache): Promise<void>;
 }
 
 const DUREE_REFUS_S = 30 * 24 * 3600;
@@ -88,6 +92,16 @@ export class MagasinMemoire implements Magasin {
   }
   async ajouterRefus(pour: string, message: string) { this.refus.set(pour, [...(this.refus.get(pour) ?? []), message]); }
   async prendreRefus(pour: string) { const m = this.refus.get(pour) ?? []; this.refus.delete(pour); return m; }
+  cache = new Map<string, { valeur: string; fin: number }>();
+  async lireCache(cles: string[]) {
+    const res: Record<string, string> = {};
+    for (const k of cles) { const c = this.cache.get(k); if (c && c.fin > Date.now()) res[k] = c.valeur; }
+    return res;
+  }
+  async ecrireCache({ poses, retirees }: SuiviCache) {
+    for (const [k, { valeur, secondes }] of Object.entries(poses)) this.cache.set(k, { valeur, fin: Date.now() + secondes * 1000 });
+    for (const k of retirees) this.cache.delete(k);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -220,5 +234,22 @@ export class MagasinRedis implements Magasin {
     p.del(this.cle('refus', pour));
     const [messages] = (await p.exec()) as [string[], number];
     return messages ?? [];
+  }
+
+  async lireCache(cles: string[]) {
+    if (!cles.length) return {};
+    const valeurs = await this.redis.mget<(string | null)[]>(...cles.map((k) => this.cle('cache', k)));
+    const res: Record<string, string> = {};
+    cles.forEach((k, i) => { if (valeurs[i] != null) res[k] = String(valeurs[i]); });
+    return res;
+  }
+
+  async ecrireCache({ poses, retirees }: SuiviCache) {
+    const entrees = Object.entries(poses);
+    if (!entrees.length && !retirees.length) return;
+    const p = this.redis.multi();
+    for (const [k, { valeur, secondes }] of entrees) p.set(this.cle('cache', k), valeur, { ex: Math.max(1, Math.round(secondes)) });
+    if (retirees.length) p.del(...retirees.map((k) => this.cle('cache', k)));
+    await p.exec();
   }
 }

@@ -45,6 +45,10 @@ interface EtatSynchro {
   generation: string;
   classeur: string;
   fenetre: { debut: string };
+  /** SHA-256 (hex) de CLE_SITE_DEV : le site reconnaît ainsi le mode dev (aucun SMS, code 000000) sans connaître la clé. */
+  empreinteCleDev: string;
+  /** Nom affiché sur les SMS de connexion envoyés par le site (EXPEDITEUR_SMS). */
+  expediteurSms: string;
   onglets: Record<string, LigneSynchro[]>;
 }
 
@@ -85,8 +89,16 @@ function exporterEtatSansVerrou_(): EtatSynchro {
     generation: generationJetons_(),
     classeur: props.getProperty('CLASSEUR_ID') || '',
     fenetre: { debut },
+    empreinteCleDev: empreinteHex_(props.getProperty('CLE_SITE_DEV') || ''),
+    expediteurSms: props.getProperty('EXPEDITEUR_SMS') || 'Petons',
     onglets,
   };
+}
+
+function empreinteHex_(texte: string): string {
+  if (!texte) return '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texte, Utilities.Charset.UTF_8)
+    .map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
 }
 
 function exporterOnglet_(nom: string, colonnes: string[] | null, debut: string): LigneSynchro[] {

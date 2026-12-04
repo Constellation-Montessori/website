@@ -60,6 +60,9 @@ export default defineConfig({
       ESPACE_PARENTS_SECRET_JETON: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Propriété CLE_SYNCHRO_SITE d'Apps Script : autorise Apps Script à pousser son instantané (/api/espace-parents/synchro).
       ESPACE_PARENTS_CLE_SYNCHRO: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Clé API Brevo des SMS de connexion envoyés par le site (même compte que la propriété CLE_API_BREVO
+      // d'Apps Script). Sans elle, la connexion passe par Apps Script.
+      ESPACE_PARENTS_CLE_BREVO_SMS: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Préfixe des clés Redis (« ep » par défaut) : à changer pour partager une base entre deux environnements.
       ESPACE_PARENTS_PREFIXE_REDIS: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Upstash Redis (Marketplace Vercel) : l'intégration pose l'une ou l'autre paire.
