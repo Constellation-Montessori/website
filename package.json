@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "bun run build:apps-script && astro dev",
     "build": "bun run build:apps-script && astro build",
-    "build:apps-script": "tsc -p apps-script",
+    "build:apps-script": "tsc -p apps-script && node apps-script/outils/version.mjs",
     "preview": "astro preview",
     "test": "bun run build:apps-script && bun test",
     "check": "bun run build && bun test"

@@ -155,7 +155,8 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
   - un nouvel onglet ou une nouvelle colonne lue par une fonction du site doit être ajouté à `COLONNES_SYNCHRO` (`Synchro.ts`) ;
   - les règles d'horaire sont jugées sur le site au moment de l'action ; `appliquerOperations` ne revérifie que la case d'une mission (`controle`, `avant`) ;
   - toute fonction de l'éditeur ou tout déclencheur qui modifie le classeur appelle `signalerModification_()` (vide le cache, pousse l'instantané) ; `onChange` ne voit pas les écritures d'un script ;
-  - changer une fonction du site = **redéployer le site aussi** (il embarque `dist/`). Format de l'instantané ou des opérations changé : augmenter `PROTOCOLE_SYNCHRO` et `PROTOCOLE` (moteur.ts) ensemble.
+  - changer une fonction du site = **redéployer le site aussi** (il embarque `dist/`). Format de l'instantané ou des opérations changé : augmenter `PROTOCOLE_SYNCHRO` et `PROTOCOLE` (moteur.ts) ensemble ;
+  - `npm run build` écrit `dist/Version.js` (`outils/version.mjs`, empreinte du code compilé, fins de ligne ignorées) ; l'instantané la donne (`versionCode`) avec l'empreinte de `SECRET_JETON`. Le site écrit une alerte dans ses journaux si son code diffère, et n'utilise pas la copie si le secret diffère (sauf en mode dev).
 - Le banc (`npm test`) couvre `exporterEtat`, `appliquerOperations` (renvoi, conflit) et la poussée ; le site a ses essais face au banc (`tests/espace-parents-hybride.test.ts`, racine).
 
 ### Performance (chemin direct, quand la copie manque)

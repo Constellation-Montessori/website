@@ -49,8 +49,15 @@ interface EtatSynchro {
   empreinteCleDev: string;
   /** Nom affiché sur les SMS de connexion envoyés par le site (EXPEDITEUR_SMS). */
   expediteurSms: string;
+  /** SHA-256 (hex) de SECRET_JETON : le site vérifie qu'il signe les jetons avec le même secret. */
+  empreinteSecretJeton: string;
+  /** Empreinte du code compilé (dist/Version.js) : le site prévient s'il embarque une autre version. */
+  versionCode: string;
   onglets: Record<string, LigneSynchro[]>;
 }
+
+/** Posée par outils/version.mjs dans dist/Version.js au build (absente avec tsc seul). */
+declare const VERSION_CODE: string | undefined;
 
 type Mutation =
   | { type: 'ajout'; onglet: string; lignes: Record<string, unknown>[] }
@@ -91,6 +98,9 @@ function exporterEtatSansVerrou_(): EtatSynchro {
     fenetre: { debut },
     empreinteCleDev: empreinteHex_(props.getProperty('CLE_SITE_DEV') || ''),
     expediteurSms: props.getProperty('EXPEDITEUR_SMS') || 'Petons',
+    // Lu directement (pas secretJeton_, qui le créerait sous un verrou déjà pris) : vide s'il n'existe pas encore.
+    empreinteSecretJeton: empreinteHex_(props.getProperty('SECRET_JETON') || ''),
+    versionCode: typeof VERSION_CODE === 'string' ? VERSION_CODE : '',
     onglets,
   };
 }
