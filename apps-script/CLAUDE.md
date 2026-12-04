@@ -62,6 +62,9 @@ src/Parents.ts      # onglets parents et salaries (lireParents_, parentDuTelepho
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
 src/Pointage.ts     # pointage du périscolaire (encadrants) : getPointage, enregistrerPointages, getSemainePeri,
                     # synthèse/facturation (recalculerSynthesePeri), installerPointage
+src/Synchro.ts      # copie du classeur sur le site (modèle hybride) : exporterEtat (instantané), appliquerOperations (écritures
+                    # du site recopiées, une fois, dans l'ordre : DERNIERE_OP), signalerModification_ / pousserEtat_ (URL_SYNCHRO_SITE,
+                    # CLE_SYNCHRO_SITE), synchroniserSite (éditeur). PROTOCOLE_SYNCHRO = PROTOCOLE de src/lib/espace-parents/moteur.ts
 src/Slack.ts        # alertes Slack du périscolaire (webhook SLACK_WEBHOOK_PERI), déclencheur surQuartDHeurePeri, essayerSlack
 tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
 src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
@@ -74,7 +77,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 
 **Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `creerMissionsRecurrentes` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `synchroniserSite`, `creerMissionsRecurrentes` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -144,7 +147,18 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 - **Mise en place** : `installerPointage` (éditeur, relançable) crée les onglets, la colonne `encadrant_peri`, les réglages de `parametres`, repose les formules et installe les déclencheurs. Ensuite : remplir `salaries` (numéros), la ligne `admins`, et la propriété `SLACK_WEBHOOK_PERI` si on veut Slack (`essayerSlack` envoie un essai).
 - Déclencheurs ajoutés par `installerDeclencheur_` : `surNuitPeri` (2 h), `surEditionClasseur` (case `recalculer_synthese_peri`), `surQuartDHeurePeri`.
 
-### Performance
+### Performance : modèle hybride (décembre 2026)
+
+- **Le site répond depuis une copie du classeur dans Redis** (Upstash), en faisant tourner **ce code compilé** (`dist/`) sur un faux classeur (`src/lib/espace-parents/moteur.ts` à la racine du dépôt). Lectures, écritures et connexion ne passent plus par Google (8 à 35 ms mesurées, contre 1,5 à 7 s) ; les écritures sont recopiées ensuite par `appliquerOperations`. Détails : `docs/espace-parents.md` (racine).
+- **Conséquences pour ce code** :
+  - les fonctions du site ne doivent utiliser que ce que simule le moteur : `getDataRange`, `getRange(l, c, n, m)` avec `getDisplayValues`/`getValues`/`setValue(s)`, `getLastRow`/`getLastColumn`/`getMaxRows`/`insertRowsAfter`, `CacheService`, `PropertiesService` (CLASSEUR_ID, SECRET_JETON, GENERATION_JETONS), `Utilities`, `UrlFetchApp` (seulement le SMS de connexion). Autre chose (formules, formats, `appendRow`…) : l'ajouter au moteur, sinon la fonction échoue sur le site ;
+  - un nouvel onglet ou une nouvelle colonne lue par une fonction du site doit être ajouté à `COLONNES_SYNCHRO` (`Synchro.ts`) ;
+  - les règles d'horaire sont jugées sur le site au moment de l'action ; `appliquerOperations` ne revérifie que la case d'une mission (`controle`, `avant`) ;
+  - toute fonction de l'éditeur ou tout déclencheur qui modifie le classeur appelle `signalerModification_()` (vide le cache, pousse l'instantané) ; `onChange` ne voit pas les écritures d'un script ;
+  - changer une fonction du site = **redéployer le site aussi** (il embarque `dist/`). Format de l'instantané ou des opérations changé : augmenter `PROTOCOLE_SYNCHRO` et `PROTOCOLE` (moteur.ts) ensemble.
+- Le banc (`npm test`) couvre `exporterEtat`, `appliquerOperations` (renvoi, conflit) et la poussée ; le site a ses essais face au banc (`tests/espace-parents-hybride.test.ts`, racine).
+
+### Performance (chemin direct, quand la copie manque)
 
 - **Un seul appel au démarrage** (`chargerTout`), et la page affiche d'abord le dernier **instantané** gardé en `localStorage` (`petons.instantane`), puis les données fraîches.
 - **Cache Google (`CacheService`) de 10 minutes** pour `parents`, `enfants`, `peri_creneaux`, `fermetures` (clés `v2|CLASSEUR_ID|onglet|…`). Les missions et les inscriptions sont toujours lues en direct.
