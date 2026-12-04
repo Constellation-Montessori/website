@@ -18,6 +18,8 @@ export interface Lien {
 
 export interface Rubrique {
   readonly emoji: string;
+  /** Logo affiché à la place de l'emoji sur la carte de l'Accueil (logos connus : voir ICONES dans src/scripts/espace-parents.js). */
+  readonly icone?: "slack";
   readonly titre: string;
   readonly description: string;
   readonly liens: ReadonlyArray<Lien>;
@@ -26,13 +28,14 @@ export interface Rubrique {
 export const rubriques: ReadonlyArray<Rubrique> = [
   {
     emoji: "💬",
+    icone: "slack",
     titre: "Slack de l’école",
     description:
       "Les échanges entre parents et avec l’équipe, par cercle et par sujet.",
     liens: [
       {
         titre: "Ouvrir Slack",
-        url: "https://app.slack.com/client/T0BUUNZKBUL/C0BUJRWB8LT",
+        url: "https://ecolelespetons.slack.com",
       },
     ],
   },
