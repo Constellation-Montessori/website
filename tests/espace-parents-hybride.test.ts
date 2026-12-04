@@ -1,0 +1,248 @@
+// Modèle hybride (src/lib/espace-parents/hybride.ts, moteur.ts, magasin.ts) face au banc d'Apps Script
+// (apps-script/tests/banc.mjs) : l'instantané vient du vrai exporterEtat, les écritures sont recopiées par le vrai
+// appliquerOperations, et le moteur du site fait tourner le même code compilé (apps-script/dist).
+import { beforeAll, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { envoyerFile, installerInstantane, tirerInstantane, traiterHybride, empreinte, type DependancesHybride } from '../src/lib/espace-parents/hybride';
+import { MagasinMemoire } from '../src/lib/espace-parents/magasin';
+import { creerMoteur, type EtatSynchro } from '../src/lib/espace-parents/moteur';
+import { traiterEspaceParents } from '../src/lib/espace-parents/relais';
+
+const RACINE = path.resolve(import.meta.dir, '..');
+const DIST = path.join(RACINE, 'apps-script', 'dist');
+
+// Compile l'appli Apps Script (le moteur et le banc lisent apps-script/dist).
+const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+const compilation = Bun.spawnSync([process.execPath, tsc, '-p', path.join(RACINE, 'apps-script')]);
+if (compilation.exitCode !== 0) throw new Error(`Compilation d'apps-script impossible :\n${compilation.stdout}`);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const banc: any = await import('../apps-script/tests/banc.mjs');
+const sources = fs.readdirSync(DIST).filter((f) => f.endsWith('.js')).sort()
+  .map((nom) => ({ nom, code: fs.readFileSync(path.join(DIST, nom), 'utf8') }));
+
+type Corps = { ok: true; resultat: unknown } | { ok: false; erreur: string };
+
+/** Un banc Apps Script tout neuf, le magasin du site rempli par son instantané, et les dépendances du modèle hybride. */
+const preparer = async (heure = '09:00') => {
+  banc.reglerHorloge(`${banc.JOUR_ESSAI}T${heure}`);
+  const b = banc.creerServeur();
+  const jetons = { lise: b.jeton('lise'), claire: b.jeton('claire'), thomas: b.jeton('thomas'), antoine: b.jeton('antoine') };
+  const appelsScript: string[] = [];
+  let panne = false;
+  const travaux: Promise<unknown>[] = [];
+  const magasin = new MagasinMemoire();
+  const deps: DependancesHybride = {
+    magasin,
+    moteur: creerMoteur(sources, banc.maintenant),
+    secretJeton: b.proprietes.SECRET_JETON,
+    appeler: async (fonction, args) => {
+      appelsScript.push(fonction);
+      if (panne) return null;
+      return b.poster({ cle: banc.CLE_BANC, fonction, args }) as Corps;
+    },
+    attendre: (t) => { travaux.push(t); },
+    journal: () => undefined,
+  };
+  expect(await tirerInstantane(deps)).toBe(true);
+  const finir = async () => { while (travaux.length) await travaux.shift(); };
+  const site = async (fonction: string, args: unknown[]) => traiterHybride(deps, fonction, args);
+  return { b, deps, magasin, jetons, appelsScript, finir, site, panne: (p: boolean) => { panne = p; } };
+};
+
+/** Sans le jeton (renouvelé : sa date d'expiration change à chaque appel). */
+const sansJeton = (r: Corps | null) => {
+  if (!r || !r.ok) return r;
+  const { jeton, ...reste } = r.resultat as Record<string, unknown>;
+  expect(typeof jeton).toBe('string');
+  return reste;
+};
+
+beforeAll(() => { banc.reglerHorloge(`${banc.JOUR_ESSAI}T09:00`); });
+
+describe('lectures depuis la copie', () => {
+  test('chargerTout, getPeri, getPointage et getSemainePeri donnent la même chose qu’Apps Script, sans l’appeler', async () => {
+    const t = await preparer('16:20');
+    const appelsAvant = t.appelsScript.length;
+    for (const [qui, fonction, args] of [
+      ['lise', 'chargerTout', ['']],
+      ['claire', 'chargerTout', ['']],
+      ['antoine', 'chargerTout', ['']],
+      ['lise', 'getPeri', ['', '2026-12-07']],
+      ['lise', 'getPointage', ['', '', '']],
+      ['claire', 'getSemainePeri', ['', '2026-11-30']],
+    ] as const) {
+      const jeton = t.jetons[qui];
+      const attendu = t.b.poster({ cle: banc.CLE_BANC, fonction, args: [jeton, ...args] }) as Corps;
+      const obtenu = await t.site(fonction, [jeton, ...args]);
+      expect(attendu.ok).toBe(true);
+      expect(fonction === 'chargerTout' ? sansJeton(obtenu) : obtenu).toEqual(fonction === 'chargerTout' ? sansJeton(attendu) : attendu);
+    }
+    expect(t.appelsScript.length).toBe(appelsAvant);
+  });
+
+  test('un jeton d’une ancienne génération est refusé (deconnecterTout)', async () => {
+    const t = await preparer();
+    t.b.appeler('deconnecterTout', []);
+    await tirerInstantane(t.deps);
+    expect(await t.site('chargerTout', [t.jetons.lise, ''])).toEqual({ ok: false, erreur: 'CONNEXION_REQUISE' });
+  });
+
+  test('une semaine plus ancienne que la copie est demandée à Apps Script', async () => {
+    const t = await preparer();
+    expect(await t.site('getSemainePeri', [t.jetons.claire, '', '2026-11-02'])).toBeNull();
+  });
+
+  test('sans copie : Apps Script répond, et la copie est demandée pour la suite', async () => {
+    const t = await preparer();
+    t.magasin.etat = null;
+    expect(await t.site('chargerTout', [t.jetons.lise, ''])).toBeNull();
+    await t.finir();
+    expect(t.magasin.etat).not.toBeNull();
+  });
+});
+
+describe('écritures', () => {
+  test('changerPresence répond tout de suite, puis la ligne arrive dans le classeur', async () => {
+    const t = await preparer();
+    const lignesAvant = t.b.ss.getSheetByName('peri_inscriptions').objets().length;
+    t.panne(true); // pour voir la file avant la recopie
+    expect(await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true])).toEqual({ ok: true, resultat: true });
+    // Déjà visible depuis la copie, avant toute recopie.
+    const vue = await t.site('getPeri', [t.jetons.lise, '', '2026-12-07']) as { ok: true; resultat: { jours: { date: string; presences: Record<string, Record<string, boolean>> }[] } };
+    expect(vue.resultat.jours.find((j) => j.date === '2026-12-07')!.presences.E01.matin).toBe(true);
+    await t.finir();
+    expect(t.magasin.file.length).toBe(1);
+    t.panne(false);
+    await envoyerFile(t.deps);
+    expect(t.magasin.file.length).toBe(0);
+    const lignes = t.b.ss.getSheetByName('peri_inscriptions').objets();
+    expect(lignes.length).toBe(lignesAvant + 1);
+    expect(lignes.at(-1)).toMatchObject({ date: '2026-12-07', creneau: 'matin', enfant_id: 'E01', statut: 'present', par: 'P001 Lise MAROT' });
+    // Le classeur dit la même chose que la copie.
+    expect(t.b.appeler('getPeri', [t.jetons.lise, '', '2026-12-07'])).toEqual(vue.resultat);
+  });
+
+  test('les règles d’Apps Script s’appliquent : après midi, le jour même est refusé, rien n’est écrit', async () => {
+    const t = await preparer('12:30');
+    const r = await t.site('changerPresence', [t.jetons.lise, '', 'E01', banc.JOUR_ESSAI, 'soir2', true]);
+    expect(r).toEqual({ ok: false, erreur: expect.stringContaining('midi') });
+    expect(t.magasin.file.length).toBe(0);
+  });
+
+  test('inscription à une mission : la case et le journal arrivent dans le classeur', async () => {
+    const t = await preparer();
+    const tout = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { missions: { cle: string; intitule: string }[] } };
+    const menage = tout.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!;
+    const r = await t.site('inscrire', [t.jetons.claire, '', menage.cle]) as { ok: true; resultat: { cle: string; inscrits: string[] }[] };
+    expect(r.ok).toBe(true);
+    expect(r.resultat.find((m) => m.cle === menage.cle)!.inscrits).toEqual(['Claire BUREAU']);
+    await t.finir();
+    expect(t.b.ss.getSheetByName('missions').objets()[4].benevole_1).toBe('Claire BUREAU');
+    expect(t.b.ss.getSheetByName('journal').objets()).toEqual([expect.objectContaining({ action: 'inscription', parent: 'Claire BUREAU' })]);
+  });
+
+  test('deux inscriptions en même temps sur la même mission prennent deux cases différentes', async () => {
+    const t = await preparer();
+    const tout = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { missions: { cle: string; intitule: string }[] } };
+    const cle = tout.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!.cle;
+    const [a, b] = await Promise.all([t.site('inscrire', [t.jetons.claire, '', cle]), t.site('inscrire', [t.jetons.lise, '', cle])]);
+    expect(a!.ok && b!.ok).toBe(true);
+    await t.finir();
+    const m = t.b.ss.getSheetByName('missions').objets()[4];
+    expect([m.benevole_1, m.benevole_2].sort()).toEqual(['Claire BUREAU', 'Lise MAROT']);
+  });
+
+  test('Apps Script injoignable : les écritures attendent dans la file, puis partent dans l’ordre', async () => {
+    const t = await preparer();
+    t.panne(true);
+    await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true]);
+    await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', false]);
+    await t.finir();
+    expect(t.magasin.file.map((o) => o.seq)).toEqual([1, 2]);
+    t.panne(false);
+    await t.site('chargerTout', [t.jetons.lise, '']); // le premier passage relance l'envoi
+    await t.finir();
+    expect(t.magasin.file).toEqual([]);
+    const lignes = t.b.ss.getSheetByName('peri_inscriptions').objets().filter((l: { date: string }) => l.date === '2026-12-07');
+    expect(lignes.map((l: { statut: string }) => l.statut)).toEqual(['present', 'absent']);
+  });
+
+  test('case prise à la main entre-temps : Apps Script refuse, la personne est prévenue et la copie suit le classeur', async () => {
+    const t = await preparer();
+    const tout = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { missions: { cle: string; intitule: string }[] } };
+    const cle = tout.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!.cle;
+    t.panne(true);
+    await t.site('inscrire', [t.jetons.claire, '', cle]);
+    await t.finir();
+    t.b.ss.getSheetByName('missions').lignes[5][7] = 'Marc DURAND'; // à la main, avant la recopie
+    t.panne(false);
+    await envoyerFile(t.deps);
+    expect(t.b.ss.getSheetByName('missions').objets()[4].benevole_1).toBe('Marc DURAND');
+    const apres = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { messages?: string[]; missions: { intitule: string; inscrits: string[] }[] } };
+    expect(apres.resultat.messages).toEqual([expect.stringContaining('votre inscription à « Ménage de la classe »')]);
+    expect(apres.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!.inscrits).toEqual(['Marc DURAND']);
+    // Le message n'est montré qu'une fois.
+    const encore = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { messages?: string[] } };
+    expect(encore.resultat.messages).toBeUndefined();
+  });
+
+  test('un instantané arrivé avant la recopie garde les écritures en attente', async () => {
+    const t = await preparer();
+    t.panne(true);
+    await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true]);
+    await t.finir();
+    // Modification à la main ailleurs : Apps Script pousse un instantané sans cette écriture.
+    t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-10', '2026-12-10', 'Grève']);
+    const instantane = t.b.poster({ cle: banc.CLE_BANC, fonction: 'exporterEtat', args: [] }).resultat as EtatSynchro;
+    expect(await installerInstantane(t.deps, instantane)).toBe(true);
+    const vue = await t.site('getPeri', [t.jetons.lise, '', '2026-12-07']) as { ok: true; resultat: { jours: { date: string; fermeture: string; presences: Record<string, Record<string, boolean>> }[] } };
+    expect(vue.resultat.jours.find((j) => j.date === '2026-12-07')!.presences.E01.matin).toBe(true);
+    expect(vue.resultat.jours.find((j) => j.date === '2026-12-10')!.fermeture).toBe('Grève');
+    // Un instantané plus ancien que celui en place est ignoré.
+    expect(await installerInstantane(t.deps, { ...instantane, genere: '2000-01-01T00:00:00.000Z' })).toBe(false);
+  });
+
+  test('pointage : enregistré depuis la copie puis recopié, la vue suit', async () => {
+    const t = await preparer('16:40');
+    const saisie = { cle: 'x1', saisi_le: banc.maintenant(), date: banc.JOUR_ESSAI, creneau: 'soir', type: 'enfant', personne_id: 'E01', arrivee: '16:15', depart: '', statut: 'present' };
+    const r = await t.site('enregistrerPointages', [t.jetons.lise, '', [saisie]]) as { ok: true; resultat: { enregistrees: number } };
+    expect(r.resultat.enregistrees).toBe(1);
+    await t.finir();
+    expect(t.b.ss.getSheetByName('peri_pointages').objets().at(-1)).toMatchObject({ personne_id: 'E01', statut: 'present' });
+    const copie = await t.site('getPointage', [t.jetons.lise, '', '', '']);
+    expect(copie).toEqual(t.b.poster({ cle: banc.CLE_BANC, fonction: 'getPointage', args: [t.jetons.lise, '', '', ''] }));
+  });
+});
+
+describe('relais', () => {
+  test('chargerTout passe par la copie : en-tête Server-Timing « hybride », cookie renouvelé, aucun appel à Google', async () => {
+    const t = await preparer();
+    let appelsGoogle = 0;
+    const reponse = await traiterEspaceParents(
+      new Request('https://www.ecolemontessorinantes.com/api/espace-parents', {
+        method: 'POST',
+        headers: { origin: 'https://www.ecolemontessorinantes.com', cookie: `petons_jeton=${t.jetons.lise}` },
+        body: JSON.stringify({ fonction: 'chargerTout', args: [''] }),
+      }),
+      {
+        urlScript: 'https://script.google.com/macros/s/TEST/exec', cle: banc.CLE_BANC,
+        fetch: async () => { appelsGoogle++; return Response.json({ ok: false, erreur: 'non' }); },
+        journal: () => undefined, liens: [],
+        hybride: { magasin: t.magasin, moteur: t.deps.moteur, secretJeton: t.deps.secretJeton, attendre: () => undefined },
+      },
+    );
+    expect(appelsGoogle).toBe(0);
+    expect(reponse.headers.get('server-timing')).toMatch(/^hybride;dur=\d+$/);
+    expect(reponse.headers.get('set-cookie')).toContain('petons_jeton=ey');
+    const corps = await reponse.json() as { ok: boolean; resultat: { personne: { nom: string }; jeton?: string } };
+    expect(corps.resultat.personne.nom).toBe('Lise MAROT');
+    expect(corps.resultat.jeton).toBeUndefined();
+  });
+
+  test('empreinte : la clé des messages ne contient pas le numéro', () => {
+    expect(empreinte('+33600000001')).not.toContain('600000001');
+  });
+});

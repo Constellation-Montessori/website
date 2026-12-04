@@ -1,0 +1,202 @@
+// Modèle hybride de l'Espace parents : le site répond depuis sa copie du classeur (Redis), puis recopie
+// ses écritures dans le vrai classeur en arrière-plan. Voir docs/espace-parents.md.
+//
+//  - Lecture (chargerTout, getPeri…) : le code d'Apps Script tourne sur la copie (moteur.ts). Aucun appel à Google.
+//  - Écriture (inscrire, changerPresence…) : sous un verrou partagé, même chose, puis les lignes changées vont
+//    dans la copie et l'opération dans la file. La page a sa réponse ; la file part ensuite vers Apps Script
+//    (appliquerOperations), après la réponse (waitUntil).
+//  - Instantané : Apps Script pousse la copie après toute modification à la main (et le site la tire toutes les
+//    15 minutes). Les opérations encore dans la file sont rejouées dessus avant de l'installer.
+//
+// Si quelque chose manque (pas de copie, Redis en panne, format différent, semaine trop ancienne),
+// traiterHybride renvoie null et le relais appelle Apps Script comme avant.
+import crypto from 'node:crypto';
+import type { Magasin, Operation } from './magasin';
+import {
+  PROTOCOLE, appliquerChangements, depuisSynchro, formaterDate, rejouerMutations,
+  type EtatSynchro, type Moteur,
+} from './moteur';
+
+type Corps = { ok: true; resultat: unknown } | { ok: false; erreur: string };
+
+export interface DependancesHybride {
+  readonly magasin: Magasin;
+  readonly moteur: Moteur;
+  /** SECRET_JETON d'Apps Script : les jetons sont vérifiés et signés ici comme là-bas. */
+  readonly secretJeton: string;
+  /** Appelle une fonction d'Apps Script (doPost avec la clé du site). null : injoignable. */
+  readonly appeler: (fonction: string, args: unknown[]) => Promise<Corps | null>;
+  /** Continue un travail après la réponse (waitUntil de Vercel). */
+  readonly attendre: (travail: Promise<unknown>) => void;
+  readonly journal: (evenement: { fonction: string; etape: string; statut: number | null }) => void;
+}
+
+export const LECTURES = new Set(['chargerTout', 'getPeri', 'getPointage', 'getSemainePeri']);
+export const ECRITURES = new Set(['inscrire', 'desinscrire', 'changerPresence', 'copierSemaine', 'enregistrerPointages']);
+
+const OCCUPE = 'Beaucoup de monde en même temps, réessayez dans un instant.';
+const ECHEC_ECRITURE = 'L’enregistrement n’a pas pu se faire. Rechargez la page et réessayez.';
+
+/** Clé des messages de refus d'une personne : une empreinte de son numéro, jamais le numéro. */
+export const empreinte = (telephone: string) => crypto.createHash('sha256').update(`refus|${telephone}`).digest('hex').slice(0, 32);
+
+/** Demandes qui sortent de la copie (jours plus anciens que sa fenêtre) : Apps Script répond. */
+const horsFenetre = (fonction: string, args: unknown[], debut: string): boolean => {
+  const date = fonction === 'getSemainePeri' || fonction === 'getPointage' ? String(args[2] ?? '') : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && date < debut;
+};
+
+/** « votre inscription à « Ménage » du ven. 04/12/2026 à 18:30 », pour le message de refus. */
+const libelle = (fonction: string, op: Pick<Operation, 'mutations'>): string => {
+  const c = op.mutations.find((m) => m.type === 'case');
+  const mission = c && c.type === 'case' ? ` à « ${c.controle.mission ?? ''} » du ${c.controle.date ?? ''} à ${c.controle.debut ?? ''}` : '';
+  if (fonction === 'inscrire') return `votre inscription${mission}`;
+  if (fonction === 'desinscrire') return `votre désinscription${mission}`;
+  if (fonction === 'enregistrerPointages') return 'un pointage du périscolaire';
+  return 'un changement d’inscription au périscolaire';
+};
+
+const messageRefus = (op: Operation, raison: string) =>
+  `Désolé : ${op.libelle} (${formaterDate(new Date(op.faitLe), 'dd/MM à HH:mm')}) n’a pas pu être enregistré${op.fonction === 'desinscrire' ? 'e' : ''} `
+  + `dans le classeur. ${raison} Vérifiez et recommencez si besoin.`;
+
+/** Réponse depuis la copie, ou null pour laisser Apps Script répondre. */
+export const traiterHybride = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps | null> => {
+  if (!LECTURES.has(fonction) && !ECRITURES.has(fonction)) return null;
+  const options = { secretJeton: deps.secretJeton };
+
+  if (LECTURES.has(fonction)) {
+    let lu;
+    try {
+      lu = await deps.magasin.lireEtat();
+    } catch {
+      deps.journal({ fonction, etape: 'hybride-lecture-impossible', statut: null });
+      return null;
+    }
+    if (!lu) {
+      deps.attendre(tirerInstantane(deps)); // première fois : la copie arrive pour les appels suivants
+      return null;
+    }
+    if (lu.etat.meta.protocole !== PROTOCOLE || horsFenetre(fonction, args, lu.etat.meta.fenetre.debut)) return null;
+    if (lu.enAttente) deps.attendre(envoyerFile(deps)); // une file restée en panne repart au premier passage
+    const { reponse } = deps.moteur.executer(lu.etat, fonction, args, options);
+    if (fonction === 'chargerTout' && reponse.ok) {
+      const telephone = deps.moteur.telephoneDuJeton(lu.etat, String(args[0]), options);
+      const messages = telephone ? await deps.magasin.prendreRefus(empreinte(telephone)).catch(() => []) : [];
+      if (messages.length) (reponse.resultat as Record<string, unknown>).messages = messages;
+    }
+    return reponse;
+  }
+
+  // Écriture : tout se passe sous le verrou, sur l'état relu sous ce verrou.
+  let liberer: (() => Promise<void>) | null;
+  try {
+    liberer = await deps.magasin.prendreVerrou('ecriture', 10_000, 8_000);
+  } catch {
+    deps.journal({ fonction, etape: 'hybride-verrou-impossible', statut: null });
+    return null;
+  }
+  if (!liberer) return { ok: false, erreur: OCCUPE };
+  let enregistree = false;
+  let enCours = false;
+  try {
+    const lu = await deps.magasin.lireEtat();
+    if (!lu || lu.etat.meta.protocole !== PROTOCOLE) return null;
+    const { reponse, changements, mutations } = deps.moteur.executer(lu.etat, fonction, args, options);
+    if (reponse.ok && mutations.length) {
+      const telephone = deps.moteur.telephoneDuJeton(lu.etat, String(args[0]), options) ?? '';
+      enCours = true; // à partir d'ici, ne plus laisser Apps Script écrire une seconde fois
+      await deps.magasin.enregistrer(changements, {
+        faitLe: new Date().toISOString(), fonction, pour: empreinte(telephone), libelle: libelle(fonction, { mutations }), mutations,
+      });
+      enregistree = true;
+    }
+    return reponse;
+  } catch {
+    deps.journal({ fonction, etape: 'hybride-ecriture-impossible', statut: null });
+    return enCours ? { ok: false, erreur: ECHEC_ECRITURE } : null;
+  } finally {
+    await liberer().catch(() => undefined);
+    if (enregistree) deps.attendre(envoyerFile(deps));
+  }
+};
+
+/**
+ * Recopie la file dans le classeur (appliquerOperations), par paquets, dans l'ordre. Un seul envoi à la fois.
+ * Opération refusée par Apps Script : message pour la personne, et nouvel instantané (la copie s'était écartée du classeur).
+ */
+export const envoyerFile = async (deps: DependancesHybride): Promise<void> => {
+  let liberer: (() => Promise<void>) | null = null;
+  try {
+    liberer = await deps.magasin.prendreVerrou('envoi', 60_000, 0);
+    if (!liberer) return; // un autre envoi est en cours : il prendra aussi les nouvelles opérations
+    for (let tour = 0; tour < 10; tour++) {
+      const ops = await deps.magasin.lireFile(50);
+      if (!ops.length) return;
+      const r = await deps.appeler('appliquerOperations', [ops.map(({ seq, faitLe, fonction, mutations }) => ({ seq, faitLe, fonction, mutations }))]);
+      if (!r || !r.ok) {
+        deps.journal({ fonction: 'appliquerOperations', etape: 'hybride-envoi-echec', statut: null });
+        return; // on réessaiera : au prochain passage, ou au plus tard dans 15 minutes
+      }
+      const { derniere, resultats } = r.resultat as { derniere: number; resultats: { seq: number; ok: boolean; raison?: string }[] };
+      const refusees = resultats.filter((x) => !x.ok);
+      for (const x of refusees) {
+        const op = ops.find((o) => o.seq === x.seq);
+        if (op) await deps.magasin.ajouterRefus(op.pour, messageRefus(op, x.raison ?? ''));
+      }
+      await deps.magasin.retirerFile(derniere);
+      if (refusees.length) {
+        deps.journal({ fonction: 'appliquerOperations', etape: 'hybride-refus', statut: refusees.length });
+        await tirerInstantane(deps);
+      }
+      if (ops.length < 50) return;
+    }
+  } catch {
+    deps.journal({ fonction: 'appliquerOperations', etape: 'hybride-envoi-erreur', statut: null });
+  } finally {
+    await liberer?.().catch(() => undefined);
+  }
+};
+
+/** Demande l'instantané à Apps Script et l'installe. */
+export const tirerInstantane = async (deps: DependancesHybride): Promise<boolean> => {
+  try {
+    const r = await deps.appeler('exporterEtat', []);
+    if (!r || !r.ok) {
+      deps.journal({ fonction: 'exporterEtat', etape: 'hybride-instantane-echec', statut: null });
+      return false;
+    }
+    return await installerInstantane(deps, r.resultat as EtatSynchro);
+  } catch {
+    deps.journal({ fonction: 'exporterEtat', etape: 'hybride-instantane-erreur', statut: null });
+    return false;
+  }
+};
+
+/**
+ * Installe un instantané (poussé par Apps Script ou tiré par le site). Les opérations pas encore recopiées
+ * (seq > celle de l'instantané) sont rejouées dessus ; celles qui ne s'appliquent plus seront refusées par Apps Script.
+ * Un instantané plus ancien que celui en place est ignoré.
+ */
+export const installerInstantane = async (deps: Pick<DependancesHybride, 'magasin' | 'journal'>, brut: EtatSynchro): Promise<boolean> => {
+  if (!brut || brut.protocole !== PROTOCOLE || !brut.onglets) {
+    deps.journal({ fonction: 'exporterEtat', etape: 'hybride-instantane-format', statut: null });
+    return false;
+  }
+  const liberer = await deps.magasin.prendreVerrou('ecriture', 30_000, 20_000);
+  if (!liberer) return false;
+  try {
+    const actuelle = await deps.magasin.lireMeta();
+    if (actuelle && actuelle.genere > brut.genere) return false;
+    let etat = depuisSynchro(brut);
+    for (const op of await deps.magasin.lireFile()) {
+      if (op.seq <= etat.meta.seq) continue;
+      const changements = rejouerMutations(etat, op.mutations);
+      if (changements) etat = appliquerChangements(etat, changements);
+    }
+    await deps.magasin.installerEtat(etat);
+    return true;
+  } finally {
+    await liberer().catch(() => undefined);
+  }
+};

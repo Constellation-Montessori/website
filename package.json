@@ -3,21 +3,26 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "bun run build:apps-script && astro dev",
+    "build": "bun run build:apps-script && astro build",
+    "build:apps-script": "tsc -p apps-script",
     "preview": "astro preview",
-    "test": "bun test",
-    "check": "astro build && bun test"
+    "test": "bun run build:apps-script && bun test",
+    "check": "bun run build && bun test"
   },
   "dependencies": {
     "@astrojs/vercel": "^11.0.13",
+    "@upstash/redis": "^1.41.1",
+    "@vercel/functions": "^3.12.1",
     "@vercel/routing-utils": "^6.6.0",
     "astro": "^7.3.6",
     "marked": "^18.1.0"
   },
   "devDependencies": {
+    "@types/google-apps-script": "2.0.16",
     "node-html-parser": "^9.0.4",
     "path-to-regexp": "6.3.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "typescript": "5.9.3"
   }
 }

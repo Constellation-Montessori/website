@@ -2,5 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "astro",
   "installCommand": "bun install",
-  "buildCommand": "bun run build"
+  "buildCommand": "bun run build",
+  "regions": ["cdg1"],
+  "schedules": {
+    "espace-parents-synchro": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/espace-parents/synchro",
+      "requestMethod": "GET"
+    }
+  }
 }

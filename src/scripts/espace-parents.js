@@ -1998,6 +1998,12 @@ $('changer-telephone').onclick = () => afficherConnexion();
 function garderConnexion(frais) {
   ecrire(CLE_CONNECTE, '1');
   if (Array.isArray(frais.liens)) liens = frais.liens;
+  // Action enregistrée sur le site mais refusée ensuite par le classeur (case prise à la main entre-temps…) :
+  // affiché après le rendu de la page, qui efface les messages.
+  if (Array.isArray(frais.messages) && frais.messages.length) {
+    const texte = frais.messages.join('\n');
+    setTimeout(() => afficherMessage(texte, true), 0);
+  }
 }
 // ----- Mise à jour automatique -----
 // La page peut rester ouverte longtemps sur un appareil (en arrière-plan, par exemple).
