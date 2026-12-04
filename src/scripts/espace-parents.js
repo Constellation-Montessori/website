@@ -159,8 +159,18 @@ function descriptionPeri() {
   return texte.charAt(0).toUpperCase() + texte.slice(1) + '.';
 }
 
+/** Logos affichés à la place de l'emoji (champ « icone » des rubriques de liens.ts). SVG fixes, écrits ici. */
+const ICONES = {
+  slack: '<svg viewBox="0 0 122.8 122.8" width="24" height="24" focusable="false">' +
+    '<path fill="#e01e5a" d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9zm6.5 0c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z"/>' +
+    '<path fill="#36c5f0" d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z"/>' +
+    '<path fill="#2eb67d" d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2zm-6.5 0c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z"/>' +
+    '<path fill="#ecb22e" d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9zm0-6.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z"/>' +
+    '</svg>',
+};
+
 /** Une carte : bouton (rubrique de l'Espace), lien (adresse externe, nouvel onglet) ou, sans action, « Bientôt disponible ». */
-function creerCarteAccueil(emoji, titre, desc, action) {
+function creerCarteAccueil(emoji, titre, desc, action, icone) {
   const externe = typeof action === 'string';
   const carte = document.createElement(externe ? 'a' : action ? 'button' : 'div');
   carte.className = action ? 'hub-carte' : 'hub-carte bientot';
@@ -168,7 +178,9 @@ function creerCarteAccueil(emoji, titre, desc, action) {
   else if (action) { carte.type = 'button'; carte.onclick = action; }
   carte.innerHTML = '<span class="hub-emoji" aria-hidden="true"></span><span class="hub-texte"><span class="hub-titre"></span>' +
     '<span class="hub-desc"></span></span><span class="hub-fleche" aria-hidden="true"></span>';
-  carte.querySelector('.hub-emoji').textContent = emoji;
+  // Logo connu (SVG fixe ci-dessus, jamais du texte venu du serveur) ; sinon l'emoji.
+  if (Object.prototype.hasOwnProperty.call(ICONES, icone)) carte.querySelector('.hub-emoji').innerHTML = ICONES[icone];
+  else carte.querySelector('.hub-emoji').textContent = emoji;
   carte.querySelector('.hub-titre').textContent = titre;
   carte.querySelector('.hub-desc').textContent = desc || '';
   carte.querySelector('.hub-fleche').textContent = externe ? '↗' : action ? '›' : 'Bientôt disponible';
@@ -196,7 +208,7 @@ function rendreAccueil() {
   liens.forEach((r, i) => {
     const ls = r.liens || [];
     const action = ls.length === 0 ? null : ls.length === 1 ? ls[0].url : () => allerA('liens-' + i);
-    zone.appendChild(creerCarteAccueil(r.emoji || '🔗', r.titre, r.description, action));
+    zone.appendChild(creerCarteAccueil(r.emoji || '🔗', r.titre, r.description, action, r.icone));
   });
   if (!zone.children.length) {
     zone.innerHTML = '<p class="vide">Rien à afficher pour le moment.</p>';
