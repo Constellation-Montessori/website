@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { envoyerFile, installerInstantane, tirerInstantane, traiterHybride, empreinte, type DependancesHybride } from '../src/lib/espace-parents/hybride';
 import { MagasinMemoire } from '../src/lib/espace-parents/magasin';
+import { creerAlerteur } from '../src/lib/espace-parents/alertes';
 import { creerMoteur, type EtatSynchro } from '../src/lib/espace-parents/moteur';
 import { traiterEspaceParents } from '../src/lib/espace-parents/relais';
 
@@ -364,6 +365,60 @@ describe('garde-fous', () => {
     expect(t.appelsScript.length).toBe(avant + 2);
     expect(await tirerInstantane(t.deps, { forcer: true })).toBe(true);
     expect(await tirerInstantane(t.deps)).toBe(true); // pause levée par le succès
+  });
+});
+
+describe('alertes Slack', () => {
+  const preparerSlack = (reponse = 200) => {
+    const envois: string[] = [];
+    const magasin = new MagasinMemoire();
+    const alerter = creerAlerteur({
+      webhook: 'https://hooks.slack.com/services/ESSAI',
+      fetch: async (_url, init) => { envois.push(JSON.parse(String(init.body)).text); return new Response('ok', { status: reponse }); },
+      magasin: () => magasin,
+    });
+    return { envois, magasin, alerter };
+  };
+
+  test('une alerte part une seule fois par période, et la reprise de la file est annoncée', async () => {
+    const s = preparerSlack();
+    await s.alerter('hybride-file-bloquee', 42);
+    await s.alerter('hybride-file-bloquee', 45);
+    expect(s.envois).toEqual([expect.stringContaining('depuis 42 min')]);
+    await s.alerter('hybride-file-repartie', 50);
+    expect(s.envois[1]).toContain('arrivent de nouveau');
+    // Reprise sans blocage annoncé : rien. Nouveau blocage : annoncé tout de suite.
+    await s.alerter('hybride-file-repartie', 50);
+    await s.alerter('hybride-file-bloquee', 31);
+    expect(s.envois).toHaveLength(3);
+  });
+
+  test('étape sans alerte ou webhook absent : rien ne part', async () => {
+    const s = preparerSlack();
+    await s.alerter('hybride-envoi-echec', 3);
+    expect(s.envois).toEqual([]);
+    let appels = 0;
+    const sansWebhook = creerAlerteur({ fetch: async () => (appels++, new Response('ok')), magasin: () => new MagasinMemoire() });
+    await sansWebhook('hybride-file-bloquee', 40);
+    expect(appels).toBe(0);
+  });
+
+  test('Slack en panne : la marque est retirée, on réessaiera', async () => {
+    const s = preparerSlack(500);
+    await s.alerter('hybride-secret-jeton-different', null);
+    await s.alerter('hybride-secret-jeton-different', null);
+    expect(s.envois).toHaveLength(2);
+  });
+
+  test('la file repart après un blocage : envoyerFile le signale', async () => {
+    const t = await preparer();
+    t.panne(true);
+    await t.site('changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true]);
+    await t.finir();
+    t.magasin.file[0].faitLe = new Date(Date.now() - 40 * 60_000).toISOString();
+    t.panne(false);
+    await envoyerFile(t.deps);
+    expect(t.journaux).toContain('hybride-file-repartie');
   });
 });
 
