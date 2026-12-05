@@ -1,0 +1,20 @@
+{
+  "name": "petons-espace-parents",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web App Google Apps Script pour s'inscrire aux permanences périscolaires et au ménage, à partir du Google Sheets de l'association.",
+  "scripts": {
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath apps-script/outils/hooks || true",
+    "build": "rm -rf dist && tsc && node outils/version.mjs && cp appsscript.json dist/",
+    "push": "npm run build && clasp push --force",
+    "deploy": "npm run push && node outils/deployer.js",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node tests/essais.mjs",
+    "banc": "npm run build && node tests/banc.mjs"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1",
+    "@types/google-apps-script": "2.0.16",
+    "typescript": "5.9.3"
+  }
+}

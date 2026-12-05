@@ -1,7 +1,7 @@
 /**
  * Espace parents · Les Petons dans l'Herbe — script de la page /espace-parents.
  *
- * L'appli tourne sur Google Apps Script (dépôt app_petonsdanslherbe), au-dessus du classeur Google Sheets.
+ * L'appli tourne sur Google Apps Script (dossier apps-script/ de ce dépôt), au-dessus du classeur Google Sheets.
  * La page ne lui parle jamais directement : chaque appel passe par /api/espace-parents (fonction Vercel du site),
  * qui garde le jeton de connexion dans un cookie HttpOnly de 60 jours. La page ne voit donc jamais le jeton ;
  * elle sait seulement si la personne est connectée (le serveur répond CONNEXION_REQUISE sinon).
@@ -1998,6 +1998,12 @@ $('changer-telephone').onclick = () => afficherConnexion();
 function garderConnexion(frais) {
   ecrire(CLE_CONNECTE, '1');
   if (Array.isArray(frais.liens)) liens = frais.liens;
+  // Action enregistrée sur le site mais refusée ensuite par le classeur (case prise à la main entre-temps…) :
+  // affiché après le rendu de la page, qui efface les messages.
+  if (Array.isArray(frais.messages) && frais.messages.length) {
+    const texte = frais.messages.join('\n');
+    setTimeout(() => afficherMessage(texte, true), 0);
+  }
 }
 // ----- Mise à jour automatique -----
 // La page peut rester ouverte longtemps sur un appareil (en arrière-plan, par exemple).

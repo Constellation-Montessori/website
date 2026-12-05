@@ -123,7 +123,7 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
                                               animation: confirme .35s ease-out; }
 @keyframes confirme { from { transform: scale(.92); } to { transform: none; } }
 .action:disabled { opacity: .5; }
-.message { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: var(--vert-pale); }
+.message { padding: 12px 14px; border-radius: 10px; margin: 12px 0; background: var(--vert-pale); white-space: pre-line; }
 .message.erreur { background: #fbeae7; color: var(--rouge); }
 .vide { color: var(--gris); text-align: center; padding: 24px 0; }
 /* Chargement : une roue qui tourne. Écran entier à l'ouverture, au-dessus de la grille quand on change de semaine. */

@@ -15,7 +15,11 @@
 //  5. range le jeton reçu (connexion, chargement) dans le cookie et le retire de la réponse ;
 //     ajoute les liens de l'Accueil (liens.ts) à la réponse de chargerTout, donc seulement après un jeton accepté.
 // Toute la logique est ici, sans Astro ni réseau, pour être testée (tests/espace-parents-relais.test.ts).
+//
+// Modèle hybride (hybride.ts) : si une copie du classeur est dans Redis, l'étape 4 se fait sur cette copie,
+// avec le même code qu'Apps Script, sans appeler Google ; les écritures partent ensuite en arrière-plan.
 import type { Fetch } from '../brevo';
+import { ECRITURES, tirerInstantane, traiterHybride, type DependancesHybride } from './hybride';
 import { origineDuSite } from '../origine';
 import type { Rubrique } from './liens';
 
@@ -50,12 +54,16 @@ interface Dependances {
   /** Liens de l'Accueil, déjà filtrés (rubriquesAffichees). */
   readonly liens: ReadonlyArray<Rubrique>;
   readonly delaiMs?: number;
+  /** Modèle hybride (copie du classeur dans Redis) : absent = tout passe par Apps Script. */
+  readonly hybride?: Omit<DependancesHybride, 'appeler' | 'journal' | 'cleSite' | 'fetch'>;
 }
 
 type Corps = { ok: true; resultat: unknown } | { ok: false; erreur: string };
 
-const repondre = (statut: number, corps: Corps, cookie?: string): Response => {
+const repondre = (statut: number, corps: Corps, cookie?: string, chemin?: { nom: string; debut: number }): Response => {
   const headers = new Headers({ 'cache-control': 'no-store' });
+  // Onglet Réseau du navigateur : « hybride » (copie du classeur) ou « apps-script », et la durée côté serveur.
+  if (chemin) headers.set('server-timing', `${chemin.nom};dur=${Math.round(performance.now() - chemin.debut)}`);
   if (statut === 405) headers.set('allow', 'POST');
   if (cookie) headers.append('set-cookie', cookie);
   return Response.json(corps, { status: statut, headers });
@@ -105,7 +113,7 @@ const lireCorps = async (requete: Request): Promise<{ fonction: string; args: un
 };
 
 /** Appelle Apps Script. Google répond par une redirection (302) vers script.googleusercontent.com : fetch la suit. */
-const appelerScript = async (deps: Dependances, fonction: string, args: unknown[]): Promise<Corps | null> => {
+export const appelerScript = async (deps: Pick<Dependances, 'urlScript' | 'cle' | 'fetch' | 'journal' | 'delaiMs'>, fonction: string, args: unknown[]): Promise<Corps | null> => {
   const reponse = await deps.fetch(deps.urlScript!, {
     method: 'POST',
     // text/plain : Apps Script lit le corps tel quel (e.postData.contents).
@@ -153,14 +161,24 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
     return erreur(503, INDISPONIBLE);
   }
 
-  let reponse: Corps | null;
-  try {
-    reponse = await appelerScript(deps, fonction, args);
-  } catch {
-    deps.journal({ fonction, etape: 'apps-script-injoignable', statut: null });
-    return erreur(502, INJOIGNABLE);
+  const debut = performance.now();
+  const appeler = (f: string, a: unknown[]) => appelerScript(deps, f, a).catch(() => null);
+  const dependances = deps.hybride ? { ...deps.hybride, appeler, journal: deps.journal, cleSite: deps.cle, fetch: deps.fetch } : null;
+  let reponse: Corps | null = null;
+  if (dependances) reponse = await traiterHybride(dependances, fonction, args);
+  const chemin = { nom: reponse ? 'hybride' : 'apps-script', debut };
+
+  if (!reponse) {
+    try {
+      reponse = await appelerScript(deps, fonction, args);
+    } catch {
+      deps.journal({ fonction, etape: 'apps-script-injoignable', statut: null });
+      return erreur(502, INJOIGNABLE);
+    }
+    if (!reponse) return erreur(502, INJOIGNABLE);
+    // Écriture faite directement dans le classeur (copie absente ou en panne) : la copie se remet à jour.
+    if (dependances && reponse.ok && ECRITURES.has(fonction)) dependances.attendre(tirerInstantane(dependances));
   }
-  if (!reponse) return erreur(502, INJOIGNABLE);
 
   if (!reponse.ok) {
     if (reponse.erreur.includes(ERREUR_CONNEXION)) return erreur(200, ERREUR_CONNEXION, cookieJeton(requete, ''));
@@ -180,7 +198,7 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
       return erreur(502, INJOIGNABLE);
     }
     const resultat = fonction === 'chargerTout' ? { ...reste, liens: deps.liens } : true;
-    return repondre(200, { ok: true, resultat }, cookieJeton(requete, jeton));
+    return repondre(200, { ok: true, resultat }, cookieJeton(requete, jeton), chemin);
   }
-  return repondre(200, { ok: true, resultat: reponse.resultat });
+  return repondre(200, { ok: true, resultat: reponse.resultat }, undefined, chemin);
 };

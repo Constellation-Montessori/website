@@ -14,7 +14,7 @@ export default defineConfig({
   // (src/integrations/redirections-vercel.ts). Sans barre finale : /chenilles-petons/ redirige vers /chenilles-petons.
   build: { format: 'file' },
   trailingSlash: 'never',
-  // Toutes les pages restent statiques ; seules src/pages/api/formulaire.ts et src/pages/api/espace-parents.ts
+  // Toutes les pages restent statiques ; seules src/pages/api/formulaire.ts et src/pages/api/espace-parents(/synchro).ts
   // tournent sur Vercel (prerender = false).
   adapter: vercel(),
   integrations: [
@@ -54,6 +54,24 @@ export default defineConfig({
       // Adresse /exec du déploiement Apps Script, et clé CLE_SITE (production) ou CLE_SITE_DEV (local, mode dev).
       ESPACE_PARENTS_URL_SCRIPT: envField.string({ context: 'server', access: 'secret', optional: true }),
       ESPACE_PARENTS_CLE: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Modèle hybride (copie du classeur dans Redis, src/lib/espace-parents/hybride.ts) : « on » pour l'activer.
+      ESPACE_PARENTS_HYBRIDE: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Propriété SECRET_JETON d'Apps Script : le site vérifie et renouvelle les jetons de connexion lui-même.
+      ESPACE_PARENTS_SECRET_JETON: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Propriété CLE_SYNCHRO_SITE d'Apps Script : autorise Apps Script à pousser son instantané (/api/espace-parents/synchro).
+      ESPACE_PARENTS_CLE_SYNCHRO: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Clé API Brevo des SMS de connexion envoyés par le site (même compte que la propriété CLE_API_BREVO
+      // d'Apps Script). Sans elle, la connexion passe par Apps Script.
+      ESPACE_PARENTS_CLE_BREVO_SMS: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Préfixe des clés Redis (« ep » par défaut) : à changer pour partager une base entre deux environnements.
+      ESPACE_PARENTS_PREFIXE_REDIS: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Upstash Redis (Marketplace Vercel) : l'intégration pose l'une ou l'autre paire.
+      UPSTASH_REDIS_REST_URL: envField.string({ context: 'server', access: 'secret', optional: true }),
+      UPSTASH_REDIS_REST_TOKEN: envField.string({ context: 'server', access: 'secret', optional: true }),
+      KV_REST_API_URL: envField.string({ context: 'server', access: 'secret', optional: true }),
+      KV_REST_API_TOKEN: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Tâche planifiée de Vercel (vercel.json, « schedules ») : Vercel l'envoie en « Authorization: Bearer ».
+      CRON_SECRET: envField.string({ context: 'server', access: 'secret', optional: true }),
     },
   },
 });

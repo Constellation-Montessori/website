@@ -1,0 +1,18 @@
+#!/bin/sh
+# Refuse un « git push » direct sur la branche main : tout passe par une pull request.
+# Installé tout seul par « npm install » (script « prepare » de package.json).
+# Pour une urgence vraiment justifiée : git push --no-verify
+
+while read -r ref_locale sha_local ref_distante sha_distant; do
+  if [ "$ref_distante" = "refs/heads/main" ]; then
+    echo ""
+    echo "⛔  Pas de push direct sur main."
+    echo "    Créez une branche, poussez-la, puis ouvrez une pull request :"
+    echo "      git switch -c ma-branche"
+    echo "      git push -u origin ma-branche"
+    echo "      gh pr create   (ou depuis github.com)"
+    echo ""
+    exit 1
+  fi
+done
+exit 0
