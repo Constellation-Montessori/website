@@ -14,14 +14,18 @@
  *  - benevole_valide : case cochée = peut s'inscrire aux missions (habilité par les administrateurs).
  *  - encadrant_peri  : case cochée = peut pointer les présences du périscolaire (le soir). Colonne facultative.
  *
- * L'onglet salaries : les salariés du périscolaire, qui se connectent comme les parents (code par SMS).
+ * L'onglet salaries : l'équipe du périscolaire (salariés et stagiaires), qui se connecte comme les parents (code par SMS).
  *
- *   id | prenom | nom | telephone | email | actif
+ *   id | prenom | nom | telephone | email | actif | statut
  *
  *  - id        : S001, S002… (jamais le même qu'un parent : les P… sont aux parents).
  *  - telephone : le numéro qui reçoit le code. Un numéro égale une personne : s'il est aussi celui d'un parent,
  *                c'est le parent qui se connecte (verifierClasseur le signale).
  *  - actif     : case cochée = peut se connecter et pointer (matin et soir).
+ *  - statut    : vide (ou « salarié ») = salarié ; « stagiaire » = stagiaire. Un stagiaire pointe et est pointé
+ *                le soir comme un parent encadrant, n'est pas présent d'office le matin, ne compte pas dans le
+ *                minimum d'adultes du soir, n'a pas accès aux missions ; ses heures vont dans la section
+ *                « stagiaire » de peri_synthese. Colonne facultative (ajoutée par installerPointage).
  *
  * On peut ajouter d'autres colonnes (remarques…) : l'appli les ignore et ne les montre jamais.
  */
@@ -45,6 +49,8 @@ interface Salarie {
   nom: string; // « Prénom Nom »
   telephone: string;
   actif: boolean;
+  stagiaire: boolean; // colonne statut = « stagiaire »
+  statutInconnu: string; // statut ni vide, ni salarié, ni stagiaire (signalé par verifierClasseur)
 }
 
 /** Gardé 10 minutes en cache, vidé dès qu'on modifie le classeur à la main. */
@@ -80,8 +86,15 @@ function lireSalaries_(): Salarie[] {
       nom: [l.prenom, l.nom].filter(Boolean).join(' '),
       telephone: telephoneDeLigne_(l),
       actif: estVrai_(l.actif),
+      stagiaire: estStagiaire_(l.statut),
+      statutInconnu: /^(|salarie|salariee|stagiaire.*)$/.test(clePersonne_(l.statut || '').replace(/[·.]/g, '')) ? '' : (l.statut || ''),
     }))
     .filter((s) => s.id && s.nom);
+}
+
+/** Colonne statut : « stagiaire », « Stagiaire », « stagiaire BPJEPS »… */
+function estStagiaire_(statut: string | undefined): boolean {
+  return clePersonne_(statut || '').indexOf('stagiaire') === 0;
 }
 
 /** Salarié actif de ce numéro (seulement si aucun parent actif ne l'a : un numéro égale une personne). */

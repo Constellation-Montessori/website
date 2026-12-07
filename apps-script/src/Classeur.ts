@@ -51,7 +51,7 @@ const COLONNES: Record<string, string[]> = {
     'total_famille', 'engagement_famille', 'reste_a_faire_famille'],
   peri_encadrement: ['jour', 'creneau', 'horaires', 'adultes_necessaires', 'adulte_1', 'adulte_2', 'adulte_3', 'duree_h'],
   parametres: ['parametre', 'valeur', 'remarque'],
-  salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif'],
+  salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif', 'statut'],
   peri_pointages: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
   peri_synthese: ['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
     'montant_eur', 'hors_inscription', 'anomalies', 'heures', 'creneaux_offerts'],

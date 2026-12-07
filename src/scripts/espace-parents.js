@@ -53,7 +53,7 @@ function ongletsPeri() {
   // Parent : l'inscription, même pendant le chargement de la grille (peri pas encore reçu).
   if (m.parent && (!peri || peri.enfants.length > 0)) res.push('inscription');
   if (m.encadrant) res.push('pointage');
-  if (m.salarie || m.admin) res.push('semaine');
+  if (m.salarie || m.stagiaire || m.admin) res.push('semaine');
   return res;
 }
 // Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
@@ -1736,14 +1736,18 @@ function rendrePointage() {
   $('pt-corps').hidden = !v.ouvert;
   const moment = v.moments[v.creneau];
   // Adultes
-  const presents = v.adultes.filter((a) => a.doffice || (a.pointage && a.pointage.statut === 'present' && !a.pointage.depart)).length;
+  // Les stagiaires sont pointés, mais ne comptent pas dans le minimum d'adultes.
+  const surPlace = (a) => a.doffice || (a.pointage && a.pointage.statut === 'present' && !a.pointage.depart);
+  const presents = v.adultes.filter((a) => surPlace(a) && !a.stagiaire).length;
+  const stagiaires = v.adultes.filter((a) => surPlace(a) && a.stagiaire).length;
   const enCours = v.date === v.aujourdhui && moment && heureParis() < moment.fin;
   const min = v.adultesMinSoir;
   const alerte = v.ouvert && v.creneau === 'soir' && enCours && presents < min;
   $('pt-alerte').hidden = !alerte;
   if (alerte) $('pt-alerte').textContent = '⚠ ' + (presents === 0 ? 'Aucun adulte pointé présent' : presents === 1 ? 'Un seul adulte présent' : presents + ' adultes présents') +
     ' : il en faut ' + min + ' au minimum le soir.';
-  $('pt-nb-adultes').textContent = presents + ' présent' + (presents > 1 ? 's' : '');
+  $('pt-nb-adultes').textContent = presents + ' présent' + (presents > 1 ? 's' : '') +
+    (stagiaires ? ' + ' + stagiaires + ' stagiaire' + (stagiaires > 1 ? 's' : '') : '');
   remplirListe($('pt-adultes'), v.adultes, 'adulte', v, moment);
   $('pt-inconnus').hidden = !v.inconnus.length;
   $('pt-inconnus').textContent = v.inconnus.length ? 'Prévu au planning mais introuvable dans l’appli : ' + v.inconnus.join(', ').replace(/\.$/, '') +
@@ -1789,6 +1793,7 @@ function remplirListe(ul, personnes, type, v, moment) {
     principal.querySelector('.pt-nom span').textContent = n2;
     const marques = [];
     if (type === 'enfant' && (p ? p.inscrit === 'non' : !pers.inscrit)) marques.push(['hors inscription', '']);
+    if (type === 'adulte' && pers.stagiaire) marques.push(['stagiaire', '']);
     if (type === 'adulte' && !pers.prevu) marques.push(['remplaçant', '']);
     if (anomalie) marques.push(['départ non pointé', 'rouge']);
     const heures = principal.querySelector('.pt-heures');
@@ -2015,7 +2020,7 @@ function rendreAjout() {
     const [n1, n2] = nomCourt(x);
     b.innerHTML = '<span class="pt-coche" aria-hidden="true">+</span><strong></strong><span></span>';
     b.querySelector('strong').textContent = n1;
-    b.querySelector('span:last-child').textContent = n2 + (x.ambiance ? ' · ' + x.ambiance : '') + (x.salarie ? ' · salarié·e' : '');
+    b.querySelector('span:last-child').textContent = n2 + (x.ambiance ? ' · ' + x.ambiance : '') + (x.salarie ? ' · salarié·e' : x.stagiaire ? ' · stagiaire' : '');
     b.onclick = () => ajouterPersonne(x);
     li.appendChild(b);
     ul.appendChild(li);
@@ -2109,10 +2114,10 @@ function rendreSemainePeri(s) {
 }
 /** « 👤 Pauline D., Alexandra M. », ou « ⚠ 1 adulte sur 2 : Pauline D. » s'il en manque pour les enfants présents. */
 function adultesSemaine(q, nbEnfants, el) {
-  const na = q.adultes.length;
+  const na = q.adultes.filter((a) => !a.stagiaire).length; // les stagiaires ne comptent pas dans le besoin
   const manque = nbEnfants > 0 && na < q.besoin;
   const p = el('span', 'ps-adultes' + (manque ? ' manque' : ''));
-  const noms = q.adultes.map((a) => a.court || a.nom).join(', ');
+  const noms = q.adultes.map((a) => (a.court || a.nom) + (a.stagiaire ? ' (stagiaire)' : '')).join(', ');
   if (manque) p.appendChild(el('strong', '', '⚠ ' + na + (na > 1 ? ' adultes' : ' adulte') + ' sur ' + q.besoin));
   else p.appendChild(document.createTextNode(noms || q.inconnus.length ? '👤 ' : 'Aucun adulte prévu'));
   if (manque && (noms || q.inconnus.length)) p.appendChild(document.createTextNode(' : '));
