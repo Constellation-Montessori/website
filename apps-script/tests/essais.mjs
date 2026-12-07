@@ -716,7 +716,9 @@ essai('gestion des missions : un admin crée une mission ; refus pour les autres
   refus({ type: 'Périscolaire', date: '2026-12-09', debut: '16:15', fin: '17:15' }, /pas de périscolaire le mercredi/);
   t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-11', '2026-12-11', 'Pont']);
   t.b.cache.clear();
-  refus({ date: '2026-12-11' }, /fermée ce jour-là \(Pont\)/);
+  refus({ type: 'Périscolaire', date: '2026-12-11', debut: '16:15', fin: '17:15' }, /fermée ce jour-là \(Pont\)/);
+  // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
+  assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
 });
 essai('gestion des missions : une soirée de périscolaire fait deux lignes ; une répétition crée un modèle et ses dates', () => {
   const t = nouveau('09:00');
@@ -775,18 +777,18 @@ essai('gestion des missions : annuler une mission la retire et note les inscrits
   assert.ok(!r2.some((m) => m.date === '2026-12-04' && m.type === 'Périscolaire'));
   assert.ok(r2.some((m) => m.type === 'Ménage')); // le reste est intact
 });
-essai('fermeture ajoutée après coup : la nuit retire les missions sans inscrit, verifierClasseur signale les autres', () => {
+essai('fermeture ajoutée après coup : la nuit retire les missions Périscolaire sans inscrit, verifierClasseur signale les autres', () => {
   const t = nouveau('09:00');
   t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-04', '2026-12-08', 'Pont']);
   laNuit(t, '2026-12-04');
   const restent = lignesMissions(t).map((l) => `${l.date} ${l.mission} ${l.debut}`);
-  // Vendredi : 16:15 (Thomas inscrit) reste ; 17:15 et le ménage, sans inscrit, sont retirés. Mardi : Jardin (Claire) reste.
+  // Vendredi : 16:15 (Thomas inscrit) reste, 17:15 (personne) est retiré. Le ménage et le jardin ne sont jamais touchés.
   assert.deepEqual(restent, ['jeu. 03/12/2026 Permanence du soir 16:15', 'jeu. 03/12/2026 Permanence du soir 17:15',
-    'ven. 04/12/2026 Permanence du soir 16:15', 'mar. 08/12/2026 Jardin 09:00']);
-  assert.ok(t.b.ss.getSheetByName('journal').objets().filter((l) => l.action === 'retrait (école fermée)').length === 2);
+    'ven. 04/12/2026 Permanence du soir 16:15', 'ven. 04/12/2026 Ménage de la classe 18:30', 'mar. 08/12/2026 Jardin 09:00']);
+  assert.equal(t.b.ss.getSheetByName('journal').objets().filter((l) => l.action === 'retrait (école fermée)').length, 1);
   const bilan = t.b.appeler('verifierClasseur', []);
   assert.match(bilan, /le 2026-12-04, l’école est fermée mais « Permanence du soir » 16:15–17:15 a des inscrits \(Thomas PETIT\)/);
-  assert.match(bilan, /le 2026-12-08, l’école est fermée mais « Jardin »/);
+  assert.doesNotMatch(bilan, /Jardin|Ménage/);
 });
 essai('Slack : missions à pourvoir des 2 prochains jours, hors périscolaire', () => {
   const t = avecSlack('09:00');
