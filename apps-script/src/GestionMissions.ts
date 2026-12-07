@@ -3,9 +3,10 @@
  * créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier, l'annuler.
  * Le classeur reste la source de vérité : tout ce qui est fait ici peut aussi être fait à la main dans l'onglet missions.
  *
- * Et chaque nuit (surNuitPeri) : les missions « Périscolaire » à venir d'un jour devenu fermé (onglet fermetures), sans
- * personne d'inscrit, sont retirées. Celles qui ont des inscrits restent : verifierClasseur les signale, pour prévenir
- * les personnes. Les autres missions (ménage, entretien…) ne sont jamais touchées : elles se font souvent pendant les vacances.
+ * Et chaque nuit (surNuitPeri) : les missions liées à l'école ouverte (périscolaire, surveillance du midi : voir
+ * TYPES_ECOLE_OUVERTE) à venir d'un jour devenu fermé (onglet fermetures), sans personne d'inscrit, sont retirées.
+ * Celles qui ont des inscrits restent : verifierClasseur les signale, pour prévenir les personnes. Les autres missions
+ * (ménage, entretien…) ne sont jamais touchées : elles se font souvent pendant les vacances.
  */
 
 /** Ce que la page envoie pour créer ou modifier une mission. */
@@ -24,6 +25,18 @@ interface SaisieMission {
 /** Une mission complète et vérifiée, prête à écrire. */
 interface MissionValide {
   type: string; intitule: string; date: string; debut: string; fin: string; lieu: string; necessaires: number; remarques: string;
+}
+
+/**
+ * Types de mission qui n'ont lieu que les jours d'école (texte du type, sans tenir compte des accents ni des majuscules).
+ * Un jour de fermeture, ils ne sont ni créés ni gardés. Pour en ajouter un : l'écrire ici en minuscules sans accents.
+ */
+const TYPES_ECOLE_OUVERTE = ['periscolaire', 'surveillance du midi'];
+
+/** Mission qui n'a lieu que si l'école est ouverte. */
+function lieeAEcoleOuverte_(type: string): boolean {
+  const t = clePersonne_(type);
+  return TYPES_ECOLE_OUVERTE.some((x) => t.indexOf(x) !== -1);
 }
 
 /** Une répétition ne va pas plus loin qu'un an : au-delà, c'est sûrement une faute de frappe. */
@@ -133,7 +146,7 @@ function annulerMission(jeton: string, nomChoisi: string, ...cles: string[]): Mi
 // Fermetures ajoutées après coup (chaque nuit)
 // ---------------------------------------------------------------------------
 
-/** Retire les missions « Périscolaire » à venir d'un jour fermé, sans personne d'inscrit. Renvoie le bilan. */
+/** Retire les missions liées à l'école ouverte, à venir, d'un jour fermé, sans personne d'inscrit. Renvoie le bilan. */
 function retirerMissionsFermees_(): string {
   const fermetures = lireFermetures_();
   if (!fermetures.length) return 'Fermetures : aucune mission à retirer.';
@@ -145,7 +158,7 @@ function retirerMissionsFermees_(): string {
     const retirees: { ligne: number; mission: MissionVue }[] = [];
     for (let i = 1; i < valeurs.length; i++) {
       const m = versMission_(valeurs[i], i + 1, colonnes);
-      if (!m || m.date < aujourdhui || !estMissionPeri_(m.type) || m.inscrits.length || !fermeLe_(m.date, fermetures)) continue;
+      if (!m || m.date < aujourdhui || !lieeAEcoleOuverte_(m.type) || m.inscrits.length || !fermeLe_(m.date, fermetures)) continue;
       retirees.push({ ligne: i + 1, mission: m });
     }
     if (!retirees.length) return 'Fermetures : aucune mission à retirer.';
@@ -157,11 +170,11 @@ function retirerMissionsFermees_(): string {
   });
 }
 
-/** Pour verifierClasseur : les missions « Périscolaire » à venir d'un jour fermé où quelqu'un est inscrit. */
+/** Pour verifierClasseur : les missions liées à l'école ouverte, à venir, d'un jour fermé où quelqu'un est inscrit. */
 function missionsFermeesAvecInscrits_(): string[] {
   const fermetures = lireFermetures_();
   return missionsAVenir_()
-    .filter((m) => estMissionPeri_(m.type) && m.inscrits.length && fermeLe_(m.date, fermetures))
+    .filter((m) => lieeAEcoleOuverte_(m.type) && m.inscrits.length && fermeLe_(m.date, fermetures))
     .map((m) => `missions : le ${m.date}, l’école est fermée mais « ${m.intitule} » ${m.debut}–${m.fin} a des inscrits `
       + `(${m.inscrits.join(', ')}). Prévenez-les, puis supprimez la ligne.`);
 }
@@ -207,8 +220,8 @@ function validerMission_(s: SaisieMission, avant?: MissionVue): MissionValide {
   const inchangee = avant && avant.date === m.date && avant.debut === m.debut;
   if (!inchangee && `${m.date} ${m.debut}` <= maintenant) throw new Error('Cette date et cette heure sont déjà passées.');
   if (m.date > ajouterJours_(aujourdhui_(), REPETITION_MAX_JOURS)) throw new Error('La date est à plus d’un an : vérifiez l’année.');
-  // École fermée : pas de périscolaire. Le ménage, l'entretien… peuvent se faire pendant les vacances.
-  const fermeture = clePersonne_(m.type) === 'periscolaire' ? fermeLe_(m.date, lireFermetures_()) : undefined;
+  // École fermée : ni périscolaire ni surveillance du midi. Le ménage, l'entretien… peuvent se faire pendant les vacances.
+  const fermeture = lieeAEcoleOuverte_(m.type) ? fermeLe_(m.date, lireFermetures_()) : undefined;
   if (fermeture && !inchangee) throw new Error(`L’école est fermée ce jour-là${fermeture.motif ? ` (${fermeture.motif})` : ''}.`);
   if (clePersonne_(m.type) === 'periscolaire') {
     const jours = lireCreneauxPeri_().reduce((js: number[], c) => js.concat(c.jours), []);

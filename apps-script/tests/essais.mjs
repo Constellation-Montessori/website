@@ -458,21 +458,23 @@ function midi(t, ...lignes) {
 const dates = (t) => t.b.ss.getSheetByName('missions').objets().filter((m) => m.type === 'Surveillance du midi')
   .map((m) => m.date.replace(/^(\d\d)\/(\d\d)\/(\d{4}).*/, '$3-$2-$1'));
 const laNuit = (t, jour) => { reglerHorloge(`${jour}T02:10`); t.b.cache.clear(); t.b.appeler('surNuitPeri', []); };
-essai('missions récurrentes : créées 6 semaines à l’avance, jours respectés, fermetures pour le périscolaire seulement', () => {
+essai('missions récurrentes : créées 6 semaines à l’avance, jours respectés, fermetures pour les missions liées à l’école', () => {
   const t = nouveau('09:00');
   t.b.appeler('surNuitPeri', []); // sans l'onglet : rien, pas d'erreur
   t.b.ss.getSheetByName('fermetures').lignes.push(['19/12/2026', '03/01/2027', 'Noël']);
-  const f = midi(t, MIDI, ['Périscolaire', 'Renfort du soir', 'lundi', '16:15', '17:15', 'École', 1, '', '', '', '']);
+  const f = midi(t, MIDI, ['Périscolaire', 'Renfort du soir', 'lundi', '16:15', '17:15', 'École', 1, '', '', '', ''],
+    ['Ménage', 'Ménage du lundi', 'lundi', '18:30', '19:30', 'École', 1, '', '', '', '']);
   t.b.appeler('creerMissionsRecurrentes', []);
   const d = dates(t);
   assert.equal(d[0], '2026-12-04'); // dès demain
   assert.equal(d[d.length - 1], '2027-01-14'); // 6 semaines
   assert.ok(d.every((x) => [1, 2, 4, 5].includes(new Date(`${x}T12:00:00Z`).getUTCDay())));
-  // Hors périscolaire, les fermetures ne comptent pas : les vacances de Noël ont leurs dates.
-  assert.equal(d.length, 1 + 4 * 4 + 4 + 3);
-  // Le périscolaire saute Noël : lundis 7 et 14 décembre, puis 4 et 11 janvier.
-  const lundis = t.b.ss.getSheetByName('missions').objets().filter((m) => m.mission === 'Renfort du soir').map((m) => m.date.slice(0, 10));
-  assert.deepEqual(lundis, ['07/12/2026', '14/12/2026', '04/01/2027', '11/01/2027']);
+  // La surveillance du midi et le périscolaire sautent les vacances de Noël ; le ménage, non.
+  assert.ok(!d.some((x) => x >= '2026-12-19' && x <= '2027-01-03'));
+  assert.equal(d.length, 1 + 4 + 4 + 4 + 3);
+  const lundis = (mission) => t.b.ss.getSheetByName('missions').objets().filter((m) => m.mission === mission).map((m) => m.date.slice(0, 10));
+  assert.deepEqual(lundis('Renfort du soir'), ['07/12/2026', '14/12/2026', '04/01/2027', '11/01/2027']);
+  assert.deepEqual(lundis('Ménage du lundi'), ['07/12/2026', '14/12/2026', '21/12/2026', '28/12/2026', '04/01/2027', '11/01/2027']);
   assert.equal(f.lignes[1][10], '2027-01-14');
   const m = t.tout('lise').missions.find((x) => x.type === 'Surveillance du midi');
   assert.deepEqual([m.intitule, m.debut, m.fin, m.lieu, m.necessaires, m.casesLibres], ['Surveillance du midi', '12:00', '13:30', 'École', 2, 4]);
@@ -720,6 +722,7 @@ essai('gestion des missions : un admin crée une mission ; refus pour les autres
   t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-11', '2026-12-11', 'Pont']);
   t.b.cache.clear();
   refus({ type: 'Périscolaire', date: '2026-12-11', debut: '16:15', fin: '17:15' }, /fermée ce jour-là \(Pont\)/);
+  refus({ type: 'Surveillance du midi', date: '2026-12-11', debut: '12:00', fin: '13:30' }, /fermée ce jour-là/);
   // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
   assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
 });
@@ -780,15 +783,17 @@ essai('gestion des missions : annuler une mission la retire et note les inscrits
   assert.ok(!r2.some((m) => m.date === '2026-12-04' && m.type === 'Périscolaire'));
   assert.ok(r2.some((m) => m.type === 'Ménage')); // le reste est intact
 });
-essai('fermeture ajoutée après coup : la nuit retire les missions Périscolaire sans inscrit, verifierClasseur signale les autres', () => {
+essai('fermeture ajoutée après coup : la nuit retire périscolaire et midi sans inscrit, verifierClasseur signale les autres', () => {
   const t = nouveau('09:00');
+  t.b.ss.getSheetByName('missions').lignes.push(['lun. 07/12/2026', 'Surveillance du midi', 'Surveillance du midi', '12:00', '13:30', 'École', 2, '', '', '', '', '']);
   t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-04', '2026-12-08', 'Pont']);
   laNuit(t, '2026-12-04');
   const restent = lignesMissions(t).map((l) => `${l.date} ${l.mission} ${l.debut}`);
-  // Vendredi : 16:15 (Thomas inscrit) reste, 17:15 (personne) est retiré. Le ménage et le jardin ne sont jamais touchés.
+  // Vendredi : 16:15 (Thomas inscrit) reste, 17:15 (personne) est retiré, le midi du lundi aussi.
+  // Le ménage et le jardin ne sont jamais touchés.
   assert.deepEqual(restent, ['jeu. 03/12/2026 Permanence du soir 16:15', 'jeu. 03/12/2026 Permanence du soir 17:15',
     'ven. 04/12/2026 Permanence du soir 16:15', 'ven. 04/12/2026 Ménage de la classe 18:30', 'mar. 08/12/2026 Jardin 09:00']);
-  assert.equal(t.b.ss.getSheetByName('journal').objets().filter((l) => l.action === 'retrait (école fermée)').length, 1);
+  assert.equal(t.b.ss.getSheetByName('journal').objets().filter((l) => l.action === 'retrait (école fermée)').length, 2);
   const bilan = t.b.appeler('verifierClasseur', []);
   assert.match(bilan, /le 2026-12-04, l’école est fermée mais « Permanence du soir » 16:15–17:15 a des inscrits \(Thomas PETIT\)/);
   assert.doesNotMatch(bilan, /Jardin|Ménage/);
