@@ -458,18 +458,23 @@ function midi(t, ...lignes) {
 const dates = (t) => t.b.ss.getSheetByName('missions').objets().filter((m) => m.type === 'Surveillance du midi')
   .map((m) => m.date.replace(/^(\d\d)\/(\d\d)\/(\d{4}).*/, '$3-$2-$1'));
 const laNuit = (t, jour) => { reglerHorloge(`${jour}T02:10`); t.b.cache.clear(); t.b.appeler('surNuitPeri', []); };
-essai('missions récurrentes : créées 6 semaines à l’avance, jours et fermetures respectés, ouvertes à l’inscription', () => {
+essai('missions récurrentes : créées 6 semaines à l’avance, jours respectés, fermetures pour les missions liées à l’école', () => {
   const t = nouveau('09:00');
   t.b.appeler('surNuitPeri', []); // sans l'onglet : rien, pas d'erreur
   t.b.ss.getSheetByName('fermetures').lignes.push(['19/12/2026', '03/01/2027', 'Noël']);
-  const f = midi(t, MIDI);
+  const f = midi(t, MIDI, ['Périscolaire', 'Renfort du soir', 'lundi', '16:15', '17:15', 'École', 1, '', '', '', ''],
+    ['Ménage', 'Ménage du lundi', 'lundi', '18:30', '19:30', 'École', 1, '', '', '', '']);
   t.b.appeler('creerMissionsRecurrentes', []);
   const d = dates(t);
   assert.equal(d[0], '2026-12-04'); // dès demain
   assert.equal(d[d.length - 1], '2027-01-14'); // 6 semaines
-  assert.ok(!d.some((x) => x >= '2026-12-19' && x <= '2027-01-03'));
   assert.ok(d.every((x) => [1, 2, 4, 5].includes(new Date(`${x}T12:00:00Z`).getUTCDay())));
+  // La surveillance du midi et le périscolaire sautent les vacances de Noël ; le ménage, non.
+  assert.ok(!d.some((x) => x >= '2026-12-19' && x <= '2027-01-03'));
   assert.equal(d.length, 1 + 4 + 4 + 4 + 3);
+  const lundis = (mission) => t.b.ss.getSheetByName('missions').objets().filter((m) => m.mission === mission).map((m) => m.date.slice(0, 10));
+  assert.deepEqual(lundis('Renfort du soir'), ['07/12/2026', '14/12/2026', '04/01/2027', '11/01/2027']);
+  assert.deepEqual(lundis('Ménage du lundi'), ['07/12/2026', '14/12/2026', '21/12/2026', '28/12/2026', '04/01/2027', '11/01/2027']);
   assert.equal(f.lignes[1][10], '2027-01-14');
   const m = t.tout('lise').missions.find((x) => x.type === 'Surveillance du midi');
   assert.deepEqual([m.intitule, m.debut, m.fin, m.lieu, m.necessaires, m.casesLibres], ['Surveillance du midi', '12:00', '13:30', 'École', 2, 4]);
@@ -576,6 +581,8 @@ function avecSlack(heure) {
   const b = t.b;
   b.appeler('installerPointage', []);
   b.proprietes.SLACK_WEBHOOK_PERI = 'https://hooks.slack.com/services/T/B/X';
+  // Les missions à pourvoir (hors périscolaire) ont leur propre essai : coupées ici pour ne pas mélanger les messages.
+  b.ss.getSheetByName('parametres').lignes.find((l) => l[0] === 'slack_missions_a_pourvoir')[1] = '';
   return {
     ...t,
     passer: (quand) => { reglerHorloge(quand); b.appeler('surQuartDHeurePeri', []); },
@@ -687,6 +694,129 @@ essai('Slack : inscription d’enfant au dernier moment, une seule fois, fratrie
   t.passer('2026-12-07T11:30');
   assert.equal(b.slack.length, 3);
 });
+// Gestion des missions par les administrateurs (GestionMissions.ts). Claire est admin, Lise non.
+const gerer = (t, qui, fonction, ...args) => t.b.appeler(fonction, [t.b.jeton(qui), '', ...args]);
+const lignesMissions = (t) => t.b.ss.getSheetByName('missions').objets();
+const MENAGE = { type: 'Ménage', intitule: 'Grand ménage', date: '2026-12-10', debut: '18:30', fin: '20:00', lieu: 'École', necessaires: 3, remarques: 'Apporter des gants' };
+essai('gestion des missions : un admin crée une mission ; refus pour les autres et pour les saisies impossibles', () => {
+  const t = nouveau('09:00');
+  assert.throws(() => gerer(t, 'lise', 'creerMission', MENAGE), /Seuls les administrateurs/);
+  const r = gerer(t, 'claire', 'creerMission', MENAGE);
+  const m = r.find((x) => x.intitule === 'Grand ménage');
+  assert.deepEqual([m.date, m.debut, m.fin, m.type, m.lieu, m.necessaires, m.remarques, m.casesLibres],
+    ['2026-12-10', '18:30', '20:00', 'Ménage', 'École', 3, 'Apporter des gants', 4]);
+  // Bénévoles : la mission apparaît et on peut s'y inscrire.
+  assert.deepEqual([...gerer(t, 'lise', 'inscrire', m.cle)[0].inscrits], ['Lise MAROT']);
+  const j = t.b.ss.getSheetByName('journal').objets().pop();
+  assert.equal(j.action, 'inscription');
+  assert.ok(t.b.ss.getSheetByName('journal').objets().some((l) => l.action === 'création' && l.parent === 'Claire BUREAU' && l.mission === 'Grand ménage'));
+  const refus = (o, motif) => assert.throws(() => gerer(t, 'claire', 'creerMission', { ...MENAGE, ...o }), motif);
+  refus({}, /existe déjà/);
+  refus({ date: '2026-12-02' }, /déjà passées/);
+  refus({ date: '2026-12-03', debut: '08:00', fin: '08:30' }, /déjà passées/);
+  refus({ fin: '18:00' }, /fin doit être après/);
+  refus({ type: '' }, /type/);
+  refus({ necessaires: 5 }, /de 1 à 4/);
+  refus({ date: 'demain' }, /illisible/);
+  refus({ type: 'Périscolaire', date: '2026-12-09', debut: '16:15', fin: '17:15' }, /pas de périscolaire le mercredi/);
+  t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-11', '2026-12-11', 'Pont']);
+  t.b.cache.clear();
+  refus({ type: 'Périscolaire', date: '2026-12-11', debut: '16:15', fin: '17:15' }, /fermée ce jour-là \(Pont\)/);
+  refus({ type: 'Surveillance du midi', date: '2026-12-11', debut: '12:00', fin: '13:30' }, /fermée ce jour-là/);
+  // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
+  assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
+});
+essai('gestion des missions : une soirée de périscolaire fait deux lignes ; une répétition crée un modèle et ses dates', () => {
+  const t = nouveau('09:00');
+  // Sans l'onglet missions_recurrentes : refusé, et rien n'est écrit.
+  const avant = lignesMissions(t).length;
+  assert.throws(() => gerer(t, 'claire', 'creerMission', { ...MENAGE, repeterJusquAu: '2026-12-31' }), /missions_recurrentes n’existe pas/);
+  assert.equal(lignesMissions(t).length, avant);
+  midi(t); // crée l'onglet missions_recurrentes
+  gerer(t, 'claire', 'creerMission', { type: 'Périscolaire', intitule: 'Permanence du soir', date: '2026-12-07', debut: '16:15', fin: '18:15', lieu: 'École', necessaires: 2 });
+  const soir = lignesMissions(t).filter((l) => /07\/12\/2026/.test(l.date));
+  assert.deepEqual(soir.map((l) => `${l.debut}-${l.fin}`), ['16:15-17:15', '17:15-18:15']);
+  // Chaque mardi jusqu'au 29/12, vacances de Noël comprises (le ménage n'est pas lié à l'école ouverte).
+  t.b.ss.getSheetByName('fermetures').lignes.push(['19/12/2026', '03/01/2027', 'Noël']);
+  t.b.cache.clear();
+  gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-08', repeterJusquAu: '2026-12-29' });
+  const dates = lignesMissions(t).filter((l) => l.mission === 'Grand ménage').map((l) => l.date.slice(0, 10));
+  assert.deepEqual(dates, ['08/12/2026', '15/12/2026', '22/12/2026', '29/12/2026']);
+  const modele = t.b.ss.getSheetByName('missions_recurrentes').objets().pop();
+  assert.deepEqual([modele.type, modele.mission, modele.jours, modele.debut, modele.fin, modele.cree_jusqu_au],
+    ['Ménage', 'Grand ménage', 'mardi', '18:30', '20:00', '2026-12-29']);
+  assert.throws(() => gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-09', repeterJusquAu: '2026-12-09' }), /finir après/);
+});
+essai('gestion des missions : modifier une mission, ou seulement lieu, nombre et remarques d’une soirée', () => {
+  const t = nouveau('09:00');
+  const menage = t.tout('claire').missions.find((m) => m.type === 'Ménage');
+  assert.throws(() => gerer(t, 'lise', 'modifierMission', [menage.cle], { debut: '18:00' }), /Seuls les administrateurs/);
+  const r = gerer(t, 'claire', 'modifierMission', [menage.cle], { debut: '18:00', fin: '19:30', necessaires: 1, remarques: 'Seau dans le placard' });
+  const apres = r.find((m) => m.type === 'Ménage');
+  assert.deepEqual([apres.date, apres.debut, apres.fin, apres.necessaires, apres.remarques], ['2026-12-04', '18:00', '19:30', 1, 'Seau dans le placard']);
+  // L'ancienne clé ne vaut plus (l'heure a changé).
+  assert.throws(() => gerer(t, 'claire', 'modifierMission', [menage.cle], { lieu: 'Jardin' }), /modifié entre-temps/);
+  // Soirée du vendredi : deux clés.
+  const soir = r.filter((m) => m.date === '2026-12-04' && m.type === 'Périscolaire').map((m) => m.cle);
+  assert.throws(() => gerer(t, 'claire', 'modifierMission', soir, { debut: '16:00' }), /seuls le lieu/);
+  const r2 = gerer(t, 'claire', 'modifierMission', soir, { necessaires: 2, lieu: 'Préau' });
+  assert.deepEqual(r2.filter((m) => m.date === '2026-12-04' && m.type === 'Périscolaire').map((m) => [m.debut, m.necessaires, m.lieu, m.inscrits.length]),
+    [['16:15', 2, 'Préau', 1], ['17:15', 2, 'Préau', 0]]);
+  // Une mission déjà commencée ne se modifie plus ici.
+  reglerHorloge('2026-12-03T16:30');
+  const jeudi = t.tout('claire').missions.find((m) => m.date === JOUR_ESSAI && m.debut === '16:15');
+  assert.throws(() => gerer(t, 'claire', 'modifierMission', [jeudi.cle], { lieu: 'Préau' }), /déjà commencé/);
+});
+essai('gestion des missions : annuler une mission la retire et note les inscrits dans le journal', () => {
+  const t = nouveau('09:00');
+  const jardin = t.tout('claire').missions.find((m) => m.intitule === 'Jardin');
+  assert.throws(() => gerer(t, 'lise', 'annulerMission', jardin.cle), /Seuls les administrateurs/);
+  const avant = lignesMissions(t).length;
+  const r = gerer(t, 'claire', 'annulerMission', jardin.cle);
+  assert.ok(!r.some((m) => m.intitule === 'Jardin'));
+  assert.equal(lignesMissions(t).length, avant - 1);
+  const j = t.b.ss.getSheetByName('journal').objets().pop();
+  assert.deepEqual([j.action, j.parent, j.date_mission, j.mission], ['annulation (inscrits : Claire BUREAU)', 'Claire BUREAU', '2026-12-08', 'Jardin']);
+  // Les deux heures d'une soirée d'un coup.
+  const soir = r.filter((m) => m.date === '2026-12-04' && m.type === 'Périscolaire').map((m) => m.cle);
+  const r2 = gerer(t, 'claire', 'annulerMission', ...soir);
+  assert.ok(!r2.some((m) => m.date === '2026-12-04' && m.type === 'Périscolaire'));
+  assert.ok(r2.some((m) => m.type === 'Ménage')); // le reste est intact
+});
+essai('fermeture ajoutée après coup : la nuit retire périscolaire et midi sans inscrit, verifierClasseur signale les autres', () => {
+  const t = nouveau('09:00');
+  t.b.ss.getSheetByName('missions').lignes.push(['lun. 07/12/2026', 'Surveillance du midi', 'Surveillance du midi', '12:00', '13:30', 'École', 2, '', '', '', '', '']);
+  t.b.ss.getSheetByName('fermetures').lignes.push(['2026-12-04', '2026-12-08', 'Pont']);
+  laNuit(t, '2026-12-04');
+  const restent = lignesMissions(t).map((l) => `${l.date} ${l.mission} ${l.debut}`);
+  // Vendredi : 16:15 (Thomas inscrit) reste, 17:15 (personne) est retiré, le midi du lundi aussi.
+  // Le ménage et le jardin ne sont jamais touchés.
+  assert.deepEqual(restent, ['jeu. 03/12/2026 Permanence du soir 16:15', 'jeu. 03/12/2026 Permanence du soir 17:15',
+    'ven. 04/12/2026 Permanence du soir 16:15', 'ven. 04/12/2026 Ménage de la classe 18:30', 'mar. 08/12/2026 Jardin 09:00']);
+  assert.equal(t.b.ss.getSheetByName('journal').objets().filter((l) => l.action === 'retrait (école fermée)').length, 2);
+  const bilan = t.b.appeler('verifierClasseur', []);
+  assert.match(bilan, /le 2026-12-04, l’école est fermée mais « Permanence du soir » 16:15–17:15 a des inscrits \(Thomas PETIT\)/);
+  assert.doesNotMatch(bilan, /Jardin|Ménage/);
+});
+essai('Slack : missions à pourvoir des 2 prochains jours, hors périscolaire', () => {
+  const t = avecSlack('09:00');
+  t.regler('slack_missions_a_pourvoir', '10:00');
+  t.regler('slack_manque_parents_jour', ''); // le périscolaire a son alerte à lui
+  t.passer('2026-12-03T10:00');
+  // Vendredi 4 : ménage (2 personnes manquent). Mardi 8 : trop loin. Le périscolaire a son alerte à lui.
+  assert.deepEqual(t.corps(), ['🙋 *MISSIONS À POURVOIR*\n• *vendredi 4 décembre* · 18h30–20h00 · Ménage de la classe (École) · il manque 2 personnes\n'
+    + '👉 <https://www.ecolemontessorinantes.com/espace-parents#missions|*S’inscrire à une mission*>']);
+  t.passer('2026-12-03T10:15');
+  assert.equal(t.b.slack.length, 1); // une fois par jour
+  // Dimanche 6 : lundi rien, mardi le jardin manque de 2 personnes.
+  t.passer('2026-12-06T10:00');
+  assert.match(t.corps()[1], /mardi 8 décembre\* · 9h00–11h00 · Jardin \(Jardin\) · il manque 2 personnes/);
+  // Lundi 7 : mardi encore ; mercredi 9 rien. Tout pourvu : pas de message.
+  const jardin = t.b.ss.getSheetByName('missions').lignes.find((l) => l[2] === 'Jardin');
+  jardin[8] = 'Lise MAROT'; jardin[9] = 'Thomas PETIT';
+  t.passer('2026-12-07T10:00');
+  assert.equal(t.b.slack.length, 2);
+});
 essai('Slack : oublis de pointage à 19 h, rien si tout est complet', () => {
   const t = avecSlack('17:00');
   t.saisir('antoine', '', [
@@ -722,7 +852,7 @@ essai('Slack : rien sans webhook ; installerPointage retire les anciens réglage
   const avant = params.lignes.filter((l) => !/^slack_/.test(l[0])).map((l) => l[0]);
   b.appeler('installerPointage', []);
   assert.deepEqual(params.lignes.map((l) => l[0]),
-    [...avant, 'heure_limite_matin', 'debut_facturation_soir', 'slack_inscription_jour_meme', 'slack_manque_parents_veille', 'slack_manque_parents_jour', 'slack_oublis_soir']);
+    [...avant, 'heure_limite_matin', 'debut_facturation_soir', 'slack_inscription_jour_meme', 'slack_manque_parents_veille', 'slack_manque_parents_jour', 'slack_missions_a_pourvoir', 'slack_oublis_soir']);
   b.appeler('surQuartDHeurePeri', []);
   assert.equal(b.slack.length, 0);
   assert.throws(() => b.appeler('essayerSlack', []), /SLACK_WEBHOOK_PERI/);

@@ -56,7 +56,8 @@ function ongletsPeri() {
   if (m.salarie || m.admin) res.push('semaine');
   return res;
 }
-const aMissions = () => moi().benevole;
+// Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
+const aMissions = () => moi().benevole || moi().admin;
 const aPeri = () => ongletsPeri().length > 0;
 
 /** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'liens', sous: 'pointage' | '2'… }. */
@@ -979,6 +980,7 @@ function choisirVue(vue) {
 
 function rendre() {
   rendreMes();
+  $('nouvelle-mission').hidden = !moi().admin;
   const enSemaine = vueMissions === 'semaine';
   $('liste').hidden = enSemaine;
   $('calendrier').hidden = !enSemaine;
@@ -1163,7 +1165,9 @@ function creerCarte(ms) {
     : 'Complet ✓';
 
   // Pendant la confirmation, le bouton désactivé évite un second toucher.
-  const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : boutonsCarte(ms);
+  const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : moi().benevole ? boutonsCarte(ms) : [];
+  // Administrateurs : modifier ou annuler la mission (pas une fois commencée : elle se corrige dans le classeur).
+  if (moi().admin && ms.every((m) => m.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
   for (const b of boutons) {
     const bouton = document.createElement('button');
     bouton.className = b.classe || 'action';
@@ -1254,6 +1258,163 @@ function ouvrirChoixCreneau(ms) {
   $('panneau-creneau').focus();
 }
 
+// ----- Gestion des missions (administrateurs) -----
+// « + Nouvelle mission » en haut des missions, et « Modifier » sur chaque carte : un panneau par le bas.
+// Le serveur revérifie tout (administrateur, date à venir, heures, doublon, école fermée…).
+const MAX_PERSONNES = 4; // colonnes benevole_1 à benevole_4 du classeur
+let missionEditee = null; // null : nouvelle mission ; sinon les missions de la carte (une, ou les deux heures d'une soirée)
+let annulationArmee = false; // « Annuler la mission » demande un second toucher
+const estPeri = (t) => sansAccents(t || '') === 'periscolaire';
+const inscritsDe = (ms) => [...new Set(ms.flatMap((m) => m.inscrits))];
+
+function ouvrirMission(ms) {
+  missionEditee = ms || null;
+  annulationArmee = false;
+  const m = ms ? ms[0] : null;
+  const soiree = !!ms && ms.length > 1;
+  $('titre-mission').textContent = !m ? 'Nouvelle mission' : soiree ? 'Modifier la soirée' : 'Modifier la mission';
+  // Types : ceux de la liste du script, puis ceux trouvés dans le classeur.
+  const types = [...new Set(Object.keys(TYPES).concat(typesPresents()))];
+  $('m-type').innerHTML = '';
+  for (const t of types) {
+    const o = document.createElement('option');
+    o.value = t; o.textContent = emoji(t) + ' ' + t;
+    $('m-type').appendChild(o);
+  }
+  $('m-necessaires').innerHTML = '';
+  for (let n = 1; n <= MAX_PERSONNES; n++) {
+    const o = document.createElement('option');
+    o.value = String(n); o.textContent = String(n);
+    $('m-necessaires').appendChild(o);
+  }
+  const demain = ajouterJoursClient(aujourdhuiClient(), 1);
+  $('m-type').value = m ? m.type : 'Ménage';
+  $('m-intitule').value = m ? m.intitule : '';
+  $('m-date').value = m ? m.date : (jourChoisi && jourChoisi >= demain ? jourChoisi : demain);
+  $('m-date').min = aujourdhuiClient();
+  $('m-debut').value = m ? m.debut : '';
+  $('m-fin').value = m ? ms[ms.length - 1].fin : '';
+  $('m-lieu').value = m ? m.lieu : '';
+  $('m-necessaires').value = String(m ? Math.min(MAX_PERSONNES, m.necessaires) : 1);
+  $('m-remarques').value = m ? m.remarques : '';
+  $('m-champs-horaires').hidden = soiree;
+  $('m-repetition').hidden = !!m;
+  $('m-repeter').checked = false;
+  $('m-fin-repetition').value = '';
+  const inscrits = m ? inscritsDe(ms) : [];
+  $('m-inscrits').hidden = !inscrits.length;
+  $('m-inscrits').textContent = 'Inscrit·e' + (inscrits.length > 1 ? 's' : '') + ' : ' + inscrits.join(', ') +
+    (soiree ? '.' : '. Si vous changez la date ou l’heure, pensez à les prévenir.');
+  $('m-annuler-mission').hidden = !m;
+  $('m-annuler-mission').textContent = 'Annuler la mission';
+  $('m-enregistrer').textContent = m ? 'Enregistrer' : 'Créer la mission';
+  $('m-enregistrer').disabled = false;
+  erreurMission('');
+  majChampsMission();
+  $('voile-mission').hidden = false;
+  $('panneau-mission').hidden = false;
+  document.body.style.overflow = 'hidden';
+  $('panneau-mission').focus();
+}
+
+function fermerMission() {
+  $('voile-mission').hidden = true;
+  $('panneau-mission').hidden = true;
+  document.body.style.overflow = '';
+  missionEditee = null;
+}
+
+function erreurMission(texte) {
+  $('m-erreur').hidden = !texte;
+  $('m-erreur').textContent = texte || '';
+  if (texte) $('m-erreur').scrollIntoView({ block: 'nearest' });
+}
+
+/** Périscolaire : une nouvelle soirée est pré-remplie de 16h15 à 18h15 (deux missions d'une heure). */
+function majChampsMission(typeChange) {
+  const creation = !missionEditee;
+  if (creation && typeChange && estPeri($('m-type').value)) {
+    if (!$('m-debut').value) $('m-debut').value = '16:15';
+    if (!$('m-fin').value) $('m-fin').value = '18:15';
+    if (!$('m-intitule').value) $('m-intitule').value = 'Permanence du soir';
+  }
+  $('m-aide-peri').hidden = !(creation && estPeri($('m-type').value) && $('m-debut').value === '16:15' && $('m-fin').value === '18:15');
+  $('m-jusqu-au').hidden = !$('m-repeter').checked;
+  if ($('m-repeter').checked) $('m-fin-repetition').min = ajouterJoursClient($('m-date').value || aujourdhuiClient(), 7);
+}
+
+/** Ce qui part au serveur. Sur une soirée, seuls le lieu, le nombre de personnes et les remarques changent. */
+function saisieMission() {
+  const base = { lieu: $('m-lieu').value, necessaires: Number($('m-necessaires').value), remarques: $('m-remarques').value };
+  if (missionEditee && missionEditee.length > 1) return base;
+  const s = { ...base, type: $('m-type').value, intitule: $('m-intitule').value, date: $('m-date').value,
+    debut: $('m-debut').value, fin: $('m-fin').value };
+  if (!missionEditee && $('m-repeter').checked) s.repeterJusquAu = $('m-fin-repetition').value;
+  return s;
+}
+
+async function enregistrerMission(e) {
+  if (e) e.preventDefault();
+  const s = saisieMission();
+  const soiree = missionEditee && missionEditee.length > 1;
+  if (!soiree && (!s.date || !s.debut || !s.fin)) { erreurMission('Indiquez la date, l’heure de début et l’heure de fin.'); return; }
+  if (!soiree && s.fin <= s.debut) { erreurMission('L’heure de fin doit être après l’heure de début.'); return; }
+  if (!missionEditee && $('m-repeter').checked && !s.repeterJusquAu) { erreurMission('Choisissez jusqu’à quand la mission se répète.'); return; }
+  erreurMission('');
+  const bouton = $('m-enregistrer');
+  const texte = bouton.textContent;
+  boutonEnAttente(bouton, missionEditee ? 'Enregistrement…' : 'Création…');
+  try {
+    missions = missionEditee
+      ? await appeler('modifierMission', nom(), missionEditee.map((m) => m.cle), s)
+      : await appeler('creerMission', nom(), s);
+    boutonPret(bouton, missionEditee ? 'Enregistré ✓' : 'Créée ✓');
+    bouton.disabled = true;
+    // On montre la semaine de la mission (vue Semaine), avec son jour ouvert.
+    if (s.date) { semaineMissions = lundiDe(s.date); jourChoisi = s.date; }
+    rendreFiltres(); rendre();
+    sauverInstantane();
+    setTimeout(fermerMission, 900);
+  } catch (err) {
+    boutonPret(bouton, texte);
+    if (err.connexion) { fermerMission(); return; }
+    erreurMission(err.message || 'Une erreur est survenue.');
+    if (/modifié entre-temps/.test(err.message || '')) charger();
+  }
+}
+
+/** Premier toucher : rappelle qui est inscrit. Second toucher : annule (les lignes sont retirées du classeur). */
+async function annulerMissionChoisie() {
+  const ms = missionEditee;
+  if (!ms) return;
+  const bouton = $('m-annuler-mission');
+  if (!annulationArmee) {
+    annulationArmee = true;
+    const inscrits = inscritsDe(ms);
+    erreurMission(inscrits.length
+      ? 'Attention : ' + inscrits.join(', ') + (inscrits.length > 1 ? ' sont inscrit·es' : ' est inscrit·e') +
+        '. Pensez à prévenir sur Slack après l’annulation.'
+      : 'Personne n’est inscrit : la mission sera simplement retirée.');
+    bouton.textContent = 'Oui, annuler la mission';
+    return;
+  }
+  boutonEnAttente(bouton, 'Annulation…');
+  try {
+    missions = await appeler('annulerMission', nom(), ...ms.map((m) => m.cle));
+    boutonPret(bouton, 'Annulée ✓');
+    bouton.disabled = true;
+    rendreFiltres(); rendre();
+    sauverInstantane();
+    setTimeout(fermerMission, 900);
+  } catch (err) {
+    boutonPret(bouton, 'Annuler la mission');
+    annulationArmee = false;
+    if (err.connexion) { fermerMission(); return; }
+    erreurMission(err.message || 'Une erreur est survenue.');
+    if (/modifié entre-temps/.test(err.message || '')) charger();
+  }
+}
+
 async function charger() {
   chargementMissions = true;
   rendre();
@@ -1278,7 +1439,7 @@ function afficherPage(periConnu) {
   }
   rendre();
   // Missions pas encore chargées : on les demande.
-  if (moi().benevole && !missions.length) charger();
+  if (aMissions() && !missions.length) charger();
   // Pointage : déjà reçu avec chargerTout, sinon on le demande.
   if (moi().encadrant) { if (pointage) rendrePointage(); else chargerPointage(); envoyerFilePointage(); }
   if (!moi().parent) appliquerPeri(null); // bénévole sans enfant : rien à charger
@@ -2015,6 +2176,7 @@ function ajouterJoursClient(iso, n) {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('panneau-mission').hidden) { fermerMission(); return; }
   if (e.key === 'Escape' && !$('modale-retrait').hidden) { fermerModaleRetrait(); return; }
   if (e.key === 'Escape' && !$('modale-pointage').hidden) { fermerCorrection(); return; }
   if (e.key === 'Escape' && !$('panneau-ajout').hidden) { fermerAjout(); return; }
@@ -2033,6 +2195,12 @@ $('voile').onclick = () => {
   else ouvrirFiltres(false);
 };
 $('voile-creneau').onclick = $('fermer-creneau').onclick = () => ouvrirChoixCreneau(null);
+$('nouvelle-mission').onclick = () => ouvrirMission(null);
+$('voile-mission').onclick = $('fermer-mission').onclick = fermerMission;
+$('form-mission').onsubmit = enregistrerMission;
+$('m-annuler-mission').onclick = annulerMissionChoisie;
+$('m-type').onchange = () => majChampsMission(true);
+$('m-debut').oninput = $('m-fin').oninput = $('m-date').oninput = $('m-repeter').onchange = () => majChampsMission(false);
 $('tout-types').onclick = () => {
   const types = typesPresents();
   typesExclus = types.every(typeAffiche) ? new Set(types) : new Set();

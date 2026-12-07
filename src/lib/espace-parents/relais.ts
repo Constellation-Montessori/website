@@ -39,8 +39,13 @@ const SANS_CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']
 /** Fonctions d'Apps Script qui reçoivent (jeton, nom, …) : le relais ajoute le jeton du cookie. */
 const AVEC_CONNEXION = new Set([
   'chargerTout', 'inscrire', 'desinscrire', 'getPeri', 'changerPresence', 'copierSemaine',
-  'getPointage', 'getSemainePeri', 'enregistrerPointages',
+  'getPointage', 'getSemainePeri', 'enregistrerPointages', 'creerMission', 'modifierMission', 'annulerMission',
 ]);
+/**
+ * Gestion des missions par les administrateurs : toujours faite par Apps Script (jamais sur la copie), qui ajoute
+ * ou supprime des lignes. La copie se remet ensuite à jour, comme après une modification à la main.
+ */
+const GESTION_MISSIONS = new Set(['creerMission', 'modifierMission', 'annulerMission']);
 
 export type JournalEspaceParents = (evenement: { fonction: string; etape: string; statut: number | null }) => void;
 
@@ -178,6 +183,8 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
     if (!reponse) return erreur(502, INJOIGNABLE);
     // Écriture faite directement dans le classeur (copie absente ou en panne) : la copie se remet à jour.
     if (dependances && reponse.ok && ECRITURES.has(fonction)) dependances.attendre(tirerInstantane(dependances));
+    // Mission créée, modifiée ou annulée par un administrateur : la copie se remet à jour tout de suite.
+    if (dependances && reponse.ok && GESTION_MISSIONS.has(fonction)) dependances.attendre(tirerInstantane(dependances, { forcer: true }));
   }
 
   if (!reponse.ok) {

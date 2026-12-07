@@ -45,6 +45,7 @@ const PARAMETRES_POINTAGE: Reglage[] = [
   { parametre: 'slack_inscription_jour_meme', valeur: 'oui', remarque: 'Slack : alerte quand un enfant est inscrit le jour même. Vide = pas d’alerte' },
   { parametre: 'slack_manque_parents_veille', valeur: '18:00', remarque: 'Slack : heure, la veille, de l’alerte « il manque des parents » sur un créneau du soir. Vide = pas d’alerte' },
   { parametre: 'slack_manque_parents_jour', valeur: '08:00', remarque: 'Slack : heure, le jour même, de l’alerte « il manque des parents » sur un créneau du soir. Vide = pas d’alerte' },
+  { parametre: 'slack_missions_a_pourvoir', valeur: '10:00', remarque: 'Slack : heure de l’alerte des missions (hors périscolaire) des 2 prochains jours où il manque du monde. Vide = pas d’alerte' },
   { parametre: 'slack_oublis_soir', valeur: '19:00', remarque: 'Slack : heure du rappel des oublis de pointage du jour (à corriger avant minuit). Vide = pas de message' },
 ];
 /** Réglages d'anciennes versions, qui n'ont plus d'effet : installerPointage retire leurs lignes de parametres. */
@@ -821,6 +822,12 @@ function recalculerSynthesePeri(): string {
 }
 /** Déclencheur de nuit : missions récurrentes (Recurrentes.ts), puis synthèse. L'un en échec n'empêche pas l'autre. */
 function surNuitPeri(): void {
+  try {
+    console.log(retirerMissionsFermees_());
+  }
+  catch (e) {
+    console.error(`Fermetures : ${(e as Error).message}`);
+  }
   try {
     console.log(ajouterMissionsRecurrentes_());
   }

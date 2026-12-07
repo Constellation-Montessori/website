@@ -8,7 +8,8 @@
  *  - cree_jusqu_au : rempli par l'appli. Elle ne revient jamais sur les dates déjà traitées : une mission supprimée
  *    ou modifiée à la main le reste. Vider la case fait repasser l'appli (sans doublon, mais les supprimées reviennent).
  *
- * Les jours de l'onglet fermetures sont sautés. Une fermeture ajoutée après coup n'efface pas les missions déjà créées.
+ * Les jours de l'onglet fermetures sont sautés pour les missions liées à l'école ouverte seulement (périscolaire,
+ * surveillance du midi : TYPES_ECOLE_OUVERTE, GestionMissions.ts) : le ménage, l'entretien… se font aussi pendant les vacances. Une fermeture ajoutée après coup : voir retirerMissionsFermees_ (GestionMissions.ts).
  * Chaque nuit (surNuitPeri, Pointage.ts), ou tout de suite avec creerMissionsRecurrentes (éditeur).
  */
 const SEMAINES_RECURRENTES = 6;
@@ -69,7 +70,7 @@ function ajouterMissionsRecurrentes_(): string {
       if (debut > fin) continue;
       for (let date = debut; date <= fin; date = ajouterJours_(date, 1)) {
         if (m.jours.indexOf(new Date(`${date}T12:00:00Z`).getUTCDay()) === -1) continue;
-        if (fermetures.some((f) => date >= f.debut && date <= f.fin)) continue;
+        if (lieeAEcoleOuverte_(m.type) && fermetures.some((f) => date >= f.debut && date <= f.fin)) continue;
         const k = cle(date, m.type, m.debut, m.mission);
         if (existantes[k]) continue;
         existantes[k] = true;

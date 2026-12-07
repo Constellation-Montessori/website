@@ -170,6 +170,7 @@ import jsEspaceParents from '../scripts/espace-parents.js?raw';
 </div>
 <div id="vue-missions" hidden>
 <div id="mes"></div>
+<button class="action secondaire nouvelle-mission" id="nouvelle-mission" type="button" hidden>+ Nouvelle mission</button>
 
 <div class="barre-filtres">
   <button class="bouton-filtres" id="ouvrir-filtres" type="button" aria-haspopup="dialog" aria-controls="panneau-filtres">
@@ -269,6 +270,40 @@ import jsEspaceParents from '../scripts/espace-parents.js?raw';
   <div class="panneau-pied">
     <button class="action secondaire" id="reinitialiser" type="button">Réinitialiser</button>
     <button class="action" id="voir-missions" type="button">Voir les missions</button>
+  </div>
+</div>
+
+<div class="voile" id="voile-mission" hidden></div>
+<div class="panneau" id="panneau-mission" role="dialog" aria-modal="true" aria-labelledby="titre-mission" tabindex="-1" hidden>
+  <div class="panneau-poignee" aria-hidden="true"></div>
+  <div class="panneau-tete">
+    <h2 id="titre-mission">Nouvelle mission</h2>
+    <button class="fermer" id="fermer-mission" type="button" aria-label="Fermer">✕</button>
+  </div>
+  <form class="panneau-corps form-mission" id="form-mission" novalidate>
+    <p class="aide" id="m-inscrits" hidden></p>
+    <div id="m-champs-horaires">
+      <label>Type<select class="champ" id="m-type" required></select></label>
+      <label>Intitulé<input class="champ" id="m-intitule" type="text" maxlength="120" placeholder="Ex. Ménage de la classe" autocomplete="off"></label>
+      <label>Date<input class="champ" id="m-date" type="date" required></label>
+      <div class="m-heures">
+        <label>Début<input class="champ" id="m-debut" type="time" step="300" required></label>
+        <label>Fin<input class="champ" id="m-fin" type="time" step="300" required></label>
+      </div>
+      <p class="aide" id="m-aide-peri" hidden>Une soirée de 16h15 à 18h15 fait deux missions d’une heure : on peut ne venir qu’à l’une.</p>
+    </div>
+    <label>Lieu<input class="champ" id="m-lieu" type="text" maxlength="120" placeholder="Ex. École" autocomplete="off"></label>
+    <label>Personnes nécessaires<select class="champ" id="m-necessaires"></select></label>
+    <label>Remarques<textarea class="champ" id="m-remarques" rows="2" maxlength="500" placeholder="Facultatif"></textarea></label>
+    <div id="m-repetition">
+      <label class="m-case"><input type="checkbox" id="m-repeter"> Répéter chaque semaine, le même jour</label>
+      <label id="m-jusqu-au" hidden>Jusqu’au<input class="champ" id="m-fin-repetition" type="date"></label>
+    </div>
+    <p class="m-erreur" id="m-erreur" role="alert" hidden></p>
+  </form>
+  <div class="panneau-pied">
+    <button class="action danger" id="m-annuler-mission" type="button" hidden>Annuler la mission</button>
+    <button class="action" id="m-enregistrer" type="submit" form="form-mission">Créer la mission</button>
   </div>
 </div>
 

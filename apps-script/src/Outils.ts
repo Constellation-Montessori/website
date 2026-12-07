@@ -102,6 +102,9 @@ function verifierClasseur(): string {
     }
   }
 
+  // Fermeture ajoutée après coup : les missions Périscolaire et Surveillance du midi sans inscrit sont retirées la nuit, les autres sont à régler à la main.
+  problemes.push(...missionsFermeesAvecInscrits_());
+
   problemes.push(...lireModelesMissions_().erreurs);
   problemes.push(...problemesPointage_(telsVus));
 
