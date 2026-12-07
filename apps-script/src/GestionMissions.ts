@@ -142,6 +142,53 @@ function annulerMission(jeton: string, nomChoisi: string, ...cles: string[]): Mi
   });
 }
 
+/** Quelqu'un que l'administrateur peut mettre sur une mission : parent actif, salarié ou stagiaire actif. */
+interface Designable { id: string; nom: string; role: string } // role : '', 'salarié' ou 'stagiaire'
+
+/** Tous les parents actifs, puis les salariés et stagiaires actifs (sans le numéro ni l'e-mail), par ordre alphabétique. */
+function personnesDesignables_(): Designable[] {
+  const parents = lireParents_().filter((p) => p.actif).map((p) => ({ id: p.id, nom: p.nom, role: '' }));
+  const salaries = lireSalaries_().filter((s) => s.actif)
+    .map((s) => ({ id: s.id, nom: s.nom, role: s.stagiaire ? 'stagiaire' : 'salarié' }));
+  return parents.concat(salaries).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+}
+
+/**
+ * Un administrateur met une personne sur une mission (une ou les deux heures d'une soirée de périscolaire),
+ * par exemple une stagiaire ce soir. Son nom va dans la première case libre, comme si elle s'était inscrite.
+ * Renvoie les missions à venir.
+ */
+function designerPersonne(jeton: string, nomChoisi: string, personneId: string, ...cles: string[]): MissionVue[] {
+  const moi = adminConnecte_(jeton, nomChoisi);
+  const id = normaliserId_(String(personneId || ''));
+  const personne = personnesDesignables_().find((p) => p.id === id);
+  if (!personne) throw new Error('Cette personne n’est pas (ou plus) active dans le classeur.');
+  const salarie = personne.role !== '';
+  modifierMissions_(cles, moi.nom, (cases, mission) => {
+    if (cases.some((c) => memeNom_(c, personne.nom))) throw new Error(`${personne.nom} est déjà sur cette mission.`);
+    if (salarie && estMissionPeri_(mission.type) && auPlanningPeri_(personne.id, mission.date, mission.debut, mission.fin)) {
+      throw new Error(`${personne.nom} encadre déjà le périscolaire sur ce créneau (planning des salariés).`);
+    }
+    const libre = cases.findIndex((c) => c.trim() === '');
+    if (libre === -1) throw new Error('Il n’y a plus de case libre sur cette mission.');
+    return { index: libre, valeur: personne.nom, action: `désignation : ${personne.nom}` };
+  });
+  return missionsAVenir_();
+}
+
+/** Un administrateur retire une personne d'une mission (nomInscrit : le texte de sa case, tel que la page l'affiche). */
+function retirerPersonne(jeton: string, nomChoisi: string, nomInscrit: string, ...cles: string[]): MissionVue[] {
+  const moi = adminConnecte_(jeton, nomChoisi);
+  const nom = String(nomInscrit || '').trim();
+  if (!nom) throw new Error('Personne à retirer manquante.');
+  modifierMissions_(cles, moi.nom, (cases) => {
+    const index = cases.findIndex((c) => c.trim() === nom);
+    if (index === -1) throw new Error(`${nom} n’est plus sur cette mission.`);
+    return { index, valeur: '', action: `retrait : ${nom}` };
+  });
+  return missionsAVenir_();
+}
+
 // ---------------------------------------------------------------------------
 // Fermetures ajoutées après coup (chaque nuit)
 // ---------------------------------------------------------------------------

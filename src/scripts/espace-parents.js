@@ -14,6 +14,7 @@ const CLE_CONNECTE = 'petons.connecte';
 const ERREUR_CONNEXION = 'CONNEXION_REQUISE'; // même valeur que dans Connexion.ts (Apps Script) et le relais
 const API = '/api/espace-parents';
 let missions = [];
+let designables = []; // administrateurs : personnes qu'on peut désigner sur une mission { id, nom, role }
 /** Liens de l'Accueil (Slack, documents de l'association…) : envoyés par le serveur du site après connexion. */
 let liens = [];
 const CLE_TYPES_EXCLUS = 'petons.typesExclus';
@@ -659,7 +660,7 @@ function appeler(fonction, ...args) {
 function seDeconnecter(erreur, prevenirServeur = true) {
   effacer(CLE_CONNECTE); effacer(CLE_NOM); effacer(CLE_INSTANTANE);
   if (prevenirServeur) appelerServeur('seDeconnecter').catch(() => {});
-  personne = null; missions = []; peri = null; periEnfant = ''; liens = [];
+  personne = null; missions = []; designables = []; peri = null; periEnfant = ''; liens = [];
   premierChargement = true;
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   pointage = null; ptChoix = null; // la file d'envoi du pointage, elle, reste : rien n'est perdu
@@ -1301,10 +1302,7 @@ function ouvrirMission(ms) {
   $('m-repetition').hidden = !!m;
   $('m-repeter').checked = false;
   $('m-fin-repetition').value = '';
-  const inscrits = m ? inscritsDe(ms) : [];
-  $('m-inscrits').hidden = !inscrits.length;
-  $('m-inscrits').textContent = 'Inscrit·e' + (inscrits.length > 1 ? 's' : '') + ' : ' + inscrits.join(', ') +
-    (soiree ? '.' : '. Si vous changez la date ou l’heure, pensez à les prévenir.');
+  rendrePersonnesMission();
   $('m-annuler-mission').hidden = !m;
   $('m-annuler-mission').textContent = 'Annuler la mission';
   $('m-enregistrer').textContent = m ? 'Enregistrer' : 'Créer la mission';
@@ -1315,6 +1313,114 @@ function ouvrirMission(ms) {
   $('panneau-mission').hidden = false;
   document.body.style.overflow = 'hidden';
   $('panneau-mission').focus();
+}
+
+/**
+ * « Personnes sur la mission » (modification seulement) : chaque personne avec « Retirer »,
+ * puis « Désigner quelqu'un » (parents actifs, salariés, stagiaires) et, pour une soirée, les heures.
+ */
+function rendrePersonnesMission() {
+  const ms = missionEditee;
+  $('m-personnes').hidden = !ms;
+  if (!ms) return;
+  const soiree = ms.length > 1;
+  const heures = (m) => heureCourte(m.debut) + '–' + heureCourte(m.fin);
+  const liste = $('m-liste-personnes');
+  liste.innerHTML = '';
+  const inscrits = inscritsDe(ms);
+  for (const qui of inscrits) {
+    const sur = ms.filter((m) => m.inscrits.indexOf(qui) !== -1);
+    const li = document.createElement('li');
+    const texte = document.createElement('span');
+    texte.className = 'qui';
+    texte.textContent = qui;
+    if (soiree && sur.length < ms.length) {
+      const detail = document.createElement('small');
+      detail.textContent = sur.map(heures).join(', ');
+      texte.appendChild(detail);
+    }
+    const retirer = document.createElement('button');
+    retirer.type = 'button';
+    retirer.className = 'retirer';
+    retirer.textContent = 'Retirer';
+    retirer.onclick = () => changerPersonneMission('retirerPersonne', qui, sur, retirer);
+    li.append(texte, retirer);
+    liste.appendChild(li);
+  }
+  if (!inscrits.length) {
+    const li = document.createElement('li');
+    li.className = 'vide';
+    li.textContent = 'Personne pour l’instant.';
+    liste.appendChild(li);
+  }
+  $('m-inscrits').hidden = !inscrits.length || soiree;
+  $('m-inscrits').textContent = 'Si vous changez la date ou l’heure, pensez à prévenir ces personnes.';
+
+  const choix = $('m-personne');
+  const avant = choix.value;
+  choix.innerHTML = '';
+  const premiere = document.createElement('option');
+  premiere.value = '';
+  premiere.textContent = designables.length ? 'Choisir une personne…' : 'Chargement de la liste…';
+  choix.appendChild(premiere);
+  for (const p of designables) {
+    if (ms.every((m) => m.inscrits.indexOf(p.nom) !== -1)) continue; // déjà sur toute la mission
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = p.nom + (p.role ? ' (' + p.role + ')' : '');
+    choix.appendChild(o);
+  }
+  choix.value = [...choix.options].some((o) => o.value === avant) ? avant : '';
+  $('m-heures-designer').hidden = !soiree;
+  if (soiree) {
+    const heure = $('m-heure');
+    const avantHeure = heure.value;
+    heure.innerHTML = '';
+    const options = [['tout', 'Les deux heures']].concat(ms.map((m, i) => [String(i), heures(m)]));
+    for (const [valeur, texte] of options) {
+      const o = document.createElement('option');
+      o.value = valeur; o.textContent = texte;
+      heure.appendChild(o);
+    }
+    heure.value = options.some(([v]) => v === avantHeure) ? avantHeure : 'tout';
+  }
+}
+
+/** Désigner (designerPersonne) ou retirer (retirerPersonne) quelqu'un ; le panneau reste ouvert. */
+async function changerPersonneMission(fonction, qui, ms, bouton) {
+  if (!ms.length) return;
+  erreurMission('');
+  const texte = bouton.textContent;
+  boutonEnAttente(bouton, fonction === 'retirerPersonne' ? 'Retrait…' : 'Ajout…');
+  try {
+    missions = await appeler(fonction, nom(), qui, ...ms.map((m) => m.cle));
+    // Les clés ne changent pas : on retrouve les missions de la carte dans la liste à jour.
+    const cles = (missionEditee || []).map((m) => m.cle);
+    missionEditee = missions.filter((m) => cles.indexOf(m.cle) !== -1);
+    if (!missionEditee.length) { fermerMission(); rendre(); return; }
+    rendreFiltres(); rendre();
+    sauverInstantane();
+    if (fonction === 'designerPersonne') $('m-personne').value = '';
+    rendrePersonnesMission();
+    if (fonction === 'designerPersonne') {
+      boutonPret(bouton, 'Ajouté ✓');
+      setTimeout(() => { if (bouton.textContent === 'Ajouté ✓') bouton.textContent = 'Ajouter'; }, 2000);
+    }
+  } catch (err) {
+    boutonPret(bouton, texte);
+    if (err.connexion) { fermerMission(); return; }
+    erreurMission(err.message || 'Une erreur est survenue.');
+    if (/modifié entre-temps/.test(err.message || '')) charger();
+  }
+}
+
+function designerChoisi() {
+  const ms = missionEditee || [];
+  const id = $('m-personne').value;
+  if (!id) { erreurMission('Choisissez la personne à désigner.'); return; }
+  const h = ms.length > 1 ? $('m-heure').value : 'tout';
+  const cible = h === 'tout' ? ms : [ms[Number(h)]];
+  changerPersonneMission('designerPersonne', id, cible, $('m-ajouter-personne'));
 }
 
 function fermerMission() {
@@ -2204,6 +2310,7 @@ $('nouvelle-mission').onclick = () => ouvrirMission(null);
 $('voile-mission').onclick = $('fermer-mission').onclick = fermerMission;
 $('form-mission').onsubmit = enregistrerMission;
 $('m-annuler-mission').onclick = annulerMissionChoisie;
+$('m-ajouter-personne').onclick = designerChoisi;
 $('m-type').onchange = () => majChampsMission(true);
 $('m-debut').oninput = $('m-fin').oninput = $('m-date').oninput = $('m-repeter').onchange = () => majChampsMission(false);
 $('tout-types').onclick = () => {
@@ -2230,6 +2337,7 @@ $('changer-telephone').onclick = () => afficherConnexion();
 function garderConnexion(frais) {
   ecrire(CLE_CONNECTE, '1');
   if (Array.isArray(frais.liens)) liens = frais.liens;
+  if (Array.isArray(frais.designables)) designables = frais.designables;
   // Action enregistrée sur le site mais refusée ensuite par le classeur (case prise à la main entre-temps…) :
   // affiché après le rendu de la page, qui efface les messages.
   if (Array.isArray(frais.messages) && frais.messages.length) {
@@ -2256,7 +2364,7 @@ async function rafraichir() {
     garderConnexion(frais);
     personne = frais.personne;
     afficherCompte();
-    if (moi().benevole) missions = frais.missions;
+    if (aMissions()) missions = frais.missions;
     // Pointage : une autre personne pointe peut-être sur un autre téléphone. Jour/créneau choisis à la main : on les relit.
     if (moi().encadrant && !ptCorr && !ptAjout) {
       if (ptChoix) await chargerPointage(ptChoix.date, ptChoix.creneau);

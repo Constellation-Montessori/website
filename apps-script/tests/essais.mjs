@@ -783,6 +783,40 @@ essai('gestion des missions : annuler une mission la retire et note les inscrits
   assert.ok(!r2.some((m) => m.date === '2026-12-04' && m.type === 'Périscolaire'));
   assert.ok(r2.some((m) => m.type === 'Ménage')); // le reste est intact
 });
+essai('désigner : un admin met une personne (stagiaire, parent…) sur une mission, et peut la retirer', () => {
+  const t = nouveau('09:00');
+  const tout = t.tout('claire');
+  // La liste des personnes désignables : seulement pour les admins, sans les inactifs.
+  assert.ok(tout.designables.some((p) => p.id === 'S004' && p.nom === 'Inès STAGE' && p.role === 'stagiaire'));
+  assert.ok(tout.designables.some((p) => p.id === 'P002' && p.role === ''));
+  assert.ok(!tout.designables.some((p) => p.id === 'S003'));
+  assert.deepEqual([...t.tout('lise').designables], []);
+  const soir = tout.missions.filter((m) => m.date === '2026-12-04' && m.type === 'Périscolaire').map((m) => m.cle);
+  assert.throws(() => gerer(t, 'lise', 'designerPersonne', 'S004', ...soir), /Seuls les administrateurs/);
+  // Les deux heures de la soirée de vendredi d'un coup.
+  const r = gerer(t, 'claire', 'designerPersonne', 'S004', ...soir);
+  assert.deepEqual(r.filter((m) => m.date === '2026-12-04' && m.type === 'Périscolaire').map((m) => [...m.inscrits]),
+    [['Thomas PETIT', 'Inès STAGE'], ['Inès STAGE']]);
+  const j = t.b.ss.getSheetByName('journal').objets().pop();
+  assert.deepEqual([j.action, j.parent, j.date_mission], ['désignation : Inès STAGE', 'Claire BUREAU', '2026-12-04']);
+  assert.throws(() => gerer(t, 'claire', 'designerPersonne', 'S004', soir[1]), /Inès STAGE est déjà sur cette mission/);
+  // Un salarié déjà au planning de ce soir-là compterait pour deux.
+  assert.throws(() => gerer(t, 'claire', 'designerPersonne', 'S001', soir[1]), /Antoine LEROY encadre déjà le périscolaire/);
+  assert.throws(() => gerer(t, 'claire', 'designerPersonne', 'S003', soir[1]), /pas \(ou plus\) active/);
+  // Un parent qui n'est pas bénévole validé peut quand même être désigné par un admin.
+  const menage = r.find((m) => m.type === 'Ménage');
+  assert.deepEqual([...gerer(t, 'claire', 'designerPersonne', 'P002', menage.cle).find((m) => m.cle === menage.cle).inscrits], ['Marc DURAND']);
+  // Retirer : la case se vide, c'est noté dans le journal.
+  const r2 = gerer(t, 'claire', 'retirerPersonne', 'Inès STAGE', soir[1]);
+  assert.deepEqual([...r2.find((m) => m.cle === soir[1]).inscrits], []);
+  assert.equal(t.b.ss.getSheetByName('journal').objets().pop().action, 'retrait : Inès STAGE');
+  assert.throws(() => gerer(t, 'claire', 'retirerPersonne', 'Inès STAGE', soir[1]), /n’est plus sur cette mission/);
+  assert.throws(() => gerer(t, 'lise', 'retirerPersonne', 'Thomas PETIT', soir[0]), /Seuls les administrateurs/);
+  // Plus de case libre.
+  const jardin = r2.find((m) => m.intitule === 'Jardin');
+  for (const id of ['P001', 'P003', 'P002']) gerer(t, 'claire', 'designerPersonne', id, jardin.cle);
+  assert.throws(() => gerer(t, 'claire', 'designerPersonne', 'S004', jardin.cle), /plus de case libre/);
+});
 essai('fermeture ajoutée après coup : la nuit retire périscolaire et midi sans inscrit, verifierClasseur signale les autres', () => {
   const t = nouveau('09:00');
   t.b.ss.getSheetByName('missions').lignes.push(['lun. 07/12/2026', 'Surveillance du midi', 'Surveillance du midi', '12:00', '13:30', 'École', 2, '', '', '', '', '']);
