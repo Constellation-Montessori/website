@@ -90,6 +90,18 @@ function verifierClasseur(): string {
     if (ecart[date]) problemes.push(`missions : le ${date}, une heure de périscolaire (16:15–17:15 ou 17:15–18:15) n’a pas sa jumelle.`);
   }
 
+  // Missions « Périscolaire » à venir un jour sans périscolaire (mercredi, week-end) : souvent une date tapée de travers.
+  const joursPeri = lireCreneauxPeri_().reduce((js: number[], c) => js.concat(c.jours), []);
+  if (joursPeri.length) {
+    for (const m of missionsAVenir_()) {
+      const jour = new Date(`${m.date}T12:00:00Z`).getUTCDay();
+      if (clePersonne_(m.type) === 'periscolaire' && joursPeri.indexOf(jour) === -1) {
+        problemes.push(`missions : le ${m.date} (${NOMS_JOURS[jour]}), « ${m.intitule} » ${m.debut}–${m.fin} est une mission `
+          + 'Périscolaire un jour sans périscolaire. Date à corriger, ou ligne à supprimer.');
+      }
+    }
+  }
+
   problemes.push(...lireModelesMissions_().erreurs);
   problemes.push(...problemesPointage_(telsVus));
 

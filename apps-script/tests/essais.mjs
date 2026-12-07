@@ -322,6 +322,22 @@ essai('facturation : matin offert aussi ; colonne creneaux_offerts ajoutée à u
   t.synthese();
   assert.equal(syn.lignes[0].filter((x) => x === 'creneaux_offerts').length, 1);
 });
+essai('facturation : matin seulement avant 8h35, soir seulement à partir de 16h20 ; sinon aucune ligne', () => {
+  const t = nouveau('18:30');
+  t.b.ss.getSheetByName('peri_pointages').lignes.push(
+    ['2026-12-03 08:34:00', JOUR_ESSAI, 'matin', 'enfant', 'E01', '08:34', '', 'present', 'oui', 'S002'], // 3 €
+    ['2026-12-03 08:35:00', JOUR_ESSAI, 'matin', 'enfant', 'E02', '08:35', '', 'present', 'oui', 'S002'], // pas facturé
+    ['2026-12-03 16:19:00', JOUR_ESSAI, 'soir', 'enfant', 'E03', '16:15', '16:19', 'present', 'oui', 'S001'], // tolérance
+    ['2026-12-03 16:20:00', JOUR_ESSAI, 'soir', 'enfant', 'E04', '16:15', '16:20', 'present', 'non', 'S001']); // 6 €
+  const syn = t.synthese().filter((x) => x.section === 'enfant');
+  assert.deepEqual(syn.map((x) => [x.personne_id, x.montant_eur, x.matins, x.soirs_court]).sort(),
+    [['E01', '3', '1', '0'], ['E04', '6', '0', '1']]);
+  // Les heures se règlent dans parametres.
+  const p = t.b.ss.getSheetByName('parametres');
+  p.lignes.push(['heure_limite_matin', '08:40', ''], ['debut_facturation_soir', '16:15', '']);
+  t.b.cache.clear();
+  assert.deepEqual(t.synthese().filter((x) => x.section === 'enfant').map((x) => x.personne_id).sort(), ['E01', 'E02', 'E03', 'E04']);
+});
 essai('tarifs et bascule lus dans parametres', () => {
   const t = nouveau('18:20');
   const p = t.b.ss.getSheetByName('parametres');
@@ -706,7 +722,7 @@ essai('Slack : rien sans webhook ; installerPointage retire les anciens réglage
   const avant = params.lignes.filter((l) => !/^slack_/.test(l[0])).map((l) => l[0]);
   b.appeler('installerPointage', []);
   assert.deepEqual(params.lignes.map((l) => l[0]),
-    [...avant, 'slack_inscription_jour_meme', 'slack_manque_parents_veille', 'slack_manque_parents_jour', 'slack_oublis_soir']);
+    [...avant, 'heure_limite_matin', 'debut_facturation_soir', 'slack_inscription_jour_meme', 'slack_manque_parents_veille', 'slack_manque_parents_jour', 'slack_oublis_soir']);
   b.appeler('surQuartDHeurePeri', []);
   assert.equal(b.slack.length, 0);
   assert.throws(() => b.appeler('essayerSlack', []), /SLACK_WEBHOOK_PERI/);
@@ -826,6 +842,18 @@ essai('verifierClasseur signale les noms de peri_encadrement introuvables', () =
   const bilan = t.b.appeler('verifierClasseur', []);
   assert.match(bilan, /« Claire B\. ».*Claire BUREAU \(P004\).*encadrant_peri n'est pas cochée/);
   assert.match(bilan, /« Marc X\. ».*Marc DURAND \(P002, nom de famille lu : « DURAND »\)/);
+});
+
+essai('verifierClasseur signale une mission Périscolaire un jour sans périscolaire (samedi)', () => {
+  const t = nouveau();
+  assert.doesNotMatch(t.b.appeler('verifierClasseur', []), /un jour sans périscolaire/);
+  // La deuxième heure du vendredi tapée avec la date du lendemain, et un ménage le samedi (normal).
+  t.b.ss.getSheetByName('missions').lignes.push(
+    ['sam. 05/12/2026', 'Périscolaire', 'Permanence du soir', '17:15', '18:15', 'École', 1, '', '', '', '', ''],
+    ['sam. 05/12/2026', 'Ménage', 'Ménage des ambiances', '10:00', '13:00', 'École', 2, '', '', '', '', '']);
+  const bilan = t.b.appeler('verifierClasseur', []);
+  assert.match(bilan, /le 2026-12-05 \(samedi\), « Permanence du soir » 17:15–18:15 est une mission Périscolaire un jour sans périscolaire/);
+  assert.doesNotMatch(bilan, /Ménage des ambiances.*sans périscolaire/);
 });
 
 // ---------------------------------------------------------------------------

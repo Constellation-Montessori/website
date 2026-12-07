@@ -36,8 +36,21 @@ import jsEspaceParents from '../scripts/espace-parents.js?raw';
 }
 </style><style is:inline set:html={cssEspaceParents}></style></head><body>
 <main id="espace-parents">
-<a class="retour-site" href="/"><img src="assets/img/logo-petons-2026.svg" alt="Les Petons dans l’Herbe : retour au site" width="150" height="49"></a>
-<h1>Espace parents</h1>
+<div class="haut">
+  <a class="retour-site" href="/"><img src="assets/img/logo-petons-2026.svg" alt="Les Petons dans l’Herbe : retour au site" width="150" height="49"></a>
+  <!-- Connecté : une pastille aux initiales ouvre le menu du compte (nom, déconnexion). -->
+  <div class="compte" id="compte" hidden>
+    <button class="compte-bouton" id="compte-bouton" type="button" aria-expanded="false" aria-controls="compte-menu">
+      <span id="compte-initiales" aria-hidden="true"></span><span class="sr-only">Mon compte</span>
+    </button>
+    <div class="compte-menu" id="compte-menu" hidden>
+      <p class="compte-nom">Bonjour <strong id="bonjour-nom"></strong></p>
+      <button class="compte-sortir" id="changer-nom" type="button">Se déconnecter</button>
+    </div>
+  </div>
+</div>
+<!-- Dans une rubrique : « Espace parents » en petit au-dessus de son nom. -->
+<h1><span class="sur-titre" id="sur-titre" hidden>Espace parents</span><span id="titre-page">Espace parents</span></h1>
 
 <section id="ecran-connexion" hidden>
   <form id="form-telephone">
@@ -65,15 +78,8 @@ import jsEspaceParents from '../scripts/espace-parents.js?raw';
 </div>
 
 <section id="page-missions" hidden>
-<p class="bonjour">
-  <span>Bonjour <strong id="bonjour-nom"></strong></span>
-  <button id="changer-nom" type="button">Se déconnecter</button>
-</p>
-<!-- Dans une rubrique : « ‹ Accueil » et le nom de la rubrique. Le bouton Retour du téléphone fait pareil. -->
-<div class="barre-section" id="barre-section" hidden>
-  <button class="retour" id="retour-accueil" type="button">‹ Accueil</button>
-  <h2 id="titre-section"></h2>
-</div>
+<!-- Rubriques : une barre d'onglets fixée en bas de l'écran (cachée pendant une saisie au clavier). -->
+<nav class="nav-bas" id="nav-bas" aria-label="Rubriques" hidden></nav>
 
 <div id="vue-accueil" hidden>
   <div class="hub" id="hub-cartes"></div>

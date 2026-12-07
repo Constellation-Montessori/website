@@ -95,10 +95,12 @@ function afficherRoute() {
   $('vue-peri').hidden = onglet !== 'inscription';
   $('vue-pointage').hidden = onglet !== 'pointage' && onglet !== 'semaine';
 
-  $('barre-section').hidden = rubrique === 'accueil';
-  $('titre-section').textContent = rubrique === 'missions' ? '🙋 Missions'
-    : rubrique === 'periscolaire' ? '🧒 Périscolaire'
-    : lienChoisi ? (lienChoisi.emoji || '🔗') + ' ' + lienChoisi.titre : '';
+  // Titre : « Espace parents » à l'Accueil ; dans une rubrique, son nom, avec « Espace parents » en petit au-dessus.
+  $('sur-titre').hidden = rubrique === 'accueil';
+  $('titre-page').textContent = rubrique === 'missions' ? 'Missions'
+    : rubrique === 'periscolaire' ? 'Périscolaire'
+    : lienChoisi ? lienChoisi.titre : 'Espace parents';
+  rendreNavBas(rubrique === 'liens' ? 'accueil' : rubrique);
 
   // Onglets du Périscolaire : seulement s'il y en a plusieurs.
   $('peri-onglets').hidden = rubrique !== 'periscolaire' || onglets.length < 2;
@@ -126,6 +128,49 @@ function afficherRoute() {
 function retourAccueil() {
   if (history.state && history.state.espace && history.length > 1 && routeDeLAdresse().rubrique !== 'accueil') history.back();
   else allerA('', true);
+}
+
+// ----- Barre d'onglets en bas : Accueil et les rubriques de la personne -----
+const ONGLETS_BAS = [
+  { rubrique: 'accueil', emoji: '🏠', titre: 'Accueil', visible: () => true },
+  { rubrique: 'missions', emoji: '🙋', titre: 'Missions', visible: () => aMissions() },
+  { rubrique: 'periscolaire', emoji: '🧒', titre: 'Périscolaire', visible: () => aPeri() },
+];
+function rendreNavBas(active) {
+  const nav = $('nav-bas');
+  const onglets = ONGLETS_BAS.filter((o) => o.visible());
+  // Une seule rubrique (l'Accueil) : pas de barre.
+  nav.hidden = onglets.length < 2;
+  document.body.classList.toggle('avec-nav', !nav.hidden);
+  nav.innerHTML = '';
+  for (const o of onglets) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span class="nav-emoji" aria-hidden="true"></span><span class="nav-titre"></span>';
+    b.querySelector('.nav-emoji').textContent = o.emoji;
+    b.querySelector('.nav-titre').textContent = o.titre;
+    if (o.rubrique === active) b.setAttribute('aria-current', 'page');
+    b.onclick = () => {
+      if (o.rubrique === active) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (o.rubrique === 'accueil') retourAccueil(); else allerA(o.rubrique);
+    };
+    nav.appendChild(b);
+  }
+}
+
+// ----- Menu du compte (pastille aux initiales, en haut à droite) -----
+function initiales(n) {
+  const mots = String(n || '').trim().split(/\s+/).filter(Boolean);
+  return ((mots[0] || '?').charAt(0) + (mots.length > 1 ? mots[mots.length - 1].charAt(0) : '')).toUpperCase();
+}
+function afficherCompte() {
+  $('compte').hidden = false;
+  $('bonjour-nom').textContent = nom();
+  $('compte-initiales').textContent = initiales(nom());
+}
+function ouvrirCompte(ouvrir) {
+  $('compte-menu').hidden = !ouvrir;
+  $('compte-bouton').setAttribute('aria-expanded', ouvrir);
 }
 
 /**
@@ -623,6 +668,9 @@ function seDeconnecter(erreur, prevenirServeur = true) {
 /** Écran de connexion, étape 1 (numéro de mobile). */
 function afficherConnexion(erreur) {
   $('app').hidden = true; $('ecran-connexion').hidden = false;
+  $('compte').hidden = true; ouvrirCompte(false);
+  $('sur-titre').hidden = true; $('titre-page').textContent = 'Espace parents';
+  document.body.classList.remove('avec-nav');
   $('form-telephone').hidden = false; $('form-code').hidden = true;
   $('ecran-connexion').after($('message'));
   afficherMessage(erreur || '', !!erreur);
@@ -900,7 +948,7 @@ async function confirmerRetrait() {
 
 // ----- Missions : vue « Liste » ou vue « Semaine » -----
 const CLE_VUE = 'petons.vueMissions';
-let vueMissions = 'liste';   // 'liste' ou 'semaine' (mémorisé sur l'appareil)
+let vueMissions = 'semaine'; // 'liste' ou 'semaine' (mémorisé sur l'appareil)
 let semaineMissions = '';    // lundi (yyyy-MM-dd) de la semaine affichée dans la vue semaine
 let jourChoisi = '';         // jour dont le détail est affiché sous la grille
 let chargementMissions = false;
@@ -1224,7 +1272,7 @@ function afficherPage(periConnu) {
   afficherChargement(false);
   afficherMessage('');
   $('page-missions').hidden = false;
-  $('bonjour-nom').textContent = nom();
+  afficherCompte();
   if (!moi().benevole && !moi().parent && !moi().encadrant) {
     afficherMessage('Vous êtes bien connecté·e, mais aucune mission ni aucun enfant n’est encore rattaché à votre nom. Contactez les administrateurs.', true);
   }
@@ -1934,8 +1982,20 @@ $('manquantes').onclick = () => {
   ecrire(CLE_MANQUANTES, seulementManquantes ? '1' : '0');
   rendreFiltres(); rendre();
 };
-$('changer-nom').onclick = () => seDeconnecter();
-vueMissions = lire(CLE_VUE) === 'semaine' ? 'semaine' : 'liste';
+$('changer-nom').onclick = () => { ouvrirCompte(false); seDeconnecter(); };
+$('compte-bouton').onclick = (e) => { e.stopPropagation(); ouvrirCompte($('compte-menu').hidden); };
+// Le menu du compte se ferme en touchant ailleurs ou avec Échap.
+document.addEventListener('click', (e) => { if (!$('compte').contains(e.target)) ouvrirCompte(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('compte-menu').hidden) { ouvrirCompte(false); $('compte-bouton').focus(); } });
+// Pendant une saisie au clavier, la barre du bas se cache : sur téléphone, elle remonterait au-dessus du clavier.
+const estSaisie = (el) => el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+  (el.tagName === 'INPUT' && ['checkbox', 'radio', 'button', 'submit'].indexOf(el.type) === -1));
+document.addEventListener('focusin', (e) => { if (estSaisie(e.target)) document.body.classList.add('saisie'); });
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!estSaisie(document.activeElement)) document.body.classList.remove('saisie');
+}, 0));
+// Vue Semaine (calendrier) par défaut ; la Liste seulement si la personne l'a choisie sur cet appareil.
+vueMissions = lire(CLE_VUE) === 'liste' ? 'liste' : 'semaine';
 $('vue-liste').onclick = () => choisirVue('liste');
 $('vue-semaine').onclick = () => choisirVue('semaine');
 $('cal-precedente').onclick = () => { semaineMissions = ajouterJoursClient(semaineMissions, -7); jourChoisi = ''; rendreSemaine(); };
@@ -1943,7 +2003,6 @@ $('cal-suivante').onclick = () => { semaineMissions = ajouterJoursClient(semaine
 $('onglet-inscription').onclick = () => allerA('periscolaire/inscription', true);
 $('onglet-pointage').onclick = () => allerA('periscolaire/pointage', true);
 $('onglet-semaine').onclick = () => allerA('periscolaire/semaine', true);
-$('retour-accueil').onclick = retourAccueil;
 // Bouton Retour du téléphone ou du navigateur : la rubrique de la nouvelle adresse.
 window.addEventListener('popstate', () => { afficherRoute(); window.scrollTo(0, 0); });
 $('peri-precedente').onclick = async () => { await periFile; chargerPeri(ajouterJoursClient(peri.lundi, -7)); };
@@ -2023,7 +2082,7 @@ async function rafraichir() {
     dernierChargement = Date.now();
     garderConnexion(frais);
     personne = frais.personne;
-    $('bonjour-nom').textContent = nom();
+    afficherCompte();
     if (moi().benevole) missions = frais.missions;
     // Pointage : une autre personne pointe peut-être sur un autre téléphone. Jour/créneau choisis à la main : on les relit.
     if (moi().encadrant && !ptCorr && !ptAjout) {

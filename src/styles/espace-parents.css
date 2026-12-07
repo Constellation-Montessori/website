@@ -13,9 +13,13 @@ body { margin: 0; background: var(--fond); color: var(--encre); font-family: Nun
 @media (min-width: 900px) {
   #espace-parents { max-width: 1040px; padding: 28px 32px 64px; }
 }
-h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 16px; }
-/* Logo en haut : retour au site de l'école. */
-.retour-site { display: inline-block; margin: 0 0 12px; }
+h1 { font-family: Kalam, Nunito, cursive; font-size: 2rem; margin: 0 0 16px; line-height: 1.15; }
+/* Dans une rubrique : « Espace parents » en petit, au-dessus du nom de la rubrique. */
+.sur-titre { display: block; font-family: Nunito, system-ui, sans-serif; font-size: .85rem; font-weight: 700;
+             color: var(--gris); letter-spacing: .02em; }
+/* En haut : le logo (retour au site de l'école) et, une fois connecté, la pastille du compte. */
+.haut { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.retour-site { display: inline-block; }
 .retour-site img { display: block; width: 150px; height: auto; }
 label { font-weight: 700; display: block; margin-bottom: 6px; }
 .aide { color: var(--gris); font-size: .9rem; margin: 8px 0 0; }
@@ -165,9 +169,33 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .lien { background: none; border: none; color: var(--gris); text-decoration: underline;
         font-family: inherit; font-size: .85rem; padding: 0; margin-top: 32px; }
 .continuer { width: 100%; min-height: 52px; margin-top: 16px; font-size: 1rem; }
-.bonjour { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: 1rem; }
-.bonjour button { border: none; background: none; padding: 6px 0; color: var(--gris); font-size: .85rem;
-                  font-family: inherit; text-decoration: underline; cursor: pointer; }
+/* Compte : pastille aux initiales et petit menu (nom, déconnexion). */
+.compte { position: relative; }
+.compte-bouton { width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
+                 background: var(--encre); color: #fff; font-weight: 800; font-size: 1rem; letter-spacing: .02em; }
+.compte-bouton[aria-expanded="true"] { outline: 3px solid var(--orange); outline-offset: 2px; }
+.compte-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; min-width: 220px; padding: 14px;
+               border-radius: 14px; background: var(--carte); border: 1px solid var(--bord);
+               box-shadow: 0 8px 24px rgba(20, 35, 40, .16); }
+.compte-nom { margin: 0 0 12px; }
+.compte-sortir { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--bord); background: none;
+                 color: var(--rouge); font-weight: 700; cursor: pointer; }
+/* Barre d'onglets fixée en bas (au-dessus de la barre d'accueil de l'iPhone). */
+body { --nav-bas: 0px; }
+body.avec-nav { --nav-bas: calc(64px + env(safe-area-inset-bottom)); }
+body.avec-nav #espace-parents { padding-bottom: calc(48px + var(--nav-bas)); }
+.nav-bas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center;
+           padding: 0 8px env(safe-area-inset-bottom); background: var(--carte); border-top: 1px solid var(--bord); }
+.nav-bas button { flex: 1; max-width: 160px; min-height: 64px; display: flex; flex-direction: column; align-items: center;
+                  justify-content: center; gap: 2px; border: none; background: none; cursor: pointer; color: var(--gris);
+                  font-size: .8rem; font-weight: 700; }
+.nav-emoji { font-size: 1.35rem; line-height: 1; filter: grayscale(1); opacity: .7; }
+.nav-bas button[aria-current="page"] { color: var(--encre); }
+.nav-bas button[aria-current="page"] .nav-emoji { filter: none; opacity: 1; }
+.nav-bas button[aria-current="page"] .nav-titre { border-bottom: 3px solid var(--orange); }
+/* Clavier ouvert : la barre se cache (sinon elle remonte au-dessus du clavier). */
+body.saisie .nav-bas { display: none; }
+body.avec-nav.saisie { --nav-bas: 0px; }
 /* Onglets Missions / Périscolaire */
 .onglets { display: flex; gap: 4px; margin: 14px 0 4px; padding: 4px; border-radius: 999px; background: var(--vert-pale); }
 .onglets button { flex: 1; min-height: 44px; border: none; border-radius: 999px; background: none; color: var(--encre);
@@ -371,9 +399,10 @@ summary.ps-ligne::after { content: "›"; grid-column: 3; grid-row: 1; justify-s
 .pt-ajout { display: block; width: 100%; min-height: 46px; margin-top: 8px; border-style: dashed; }
 .pt-vide { color: var(--gris); font-size: .9rem; padding: 10px 2px; }
 /* Ligne d'état collée en bas de l'écran : « 2 en attente » / « Tout est enregistré ✓ ». */
-.pt-etat { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 8px;
+.pt-etat { position: sticky; bottom: var(--nav-bas); z-index: 5; display: flex; align-items: center; justify-content: center; gap: 8px;
            margin: 16px -16px -48px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--fond);
            border-top: 1px solid var(--bord); font-size: .9rem; color: var(--gris); }
+body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà la marge de l'iPhone */
 .pt-etat.ok { color: #2f5a3a; font-weight: 700; }
 .pt-etat.attente { color: #6b3d0f; font-weight: 700; background: #fdf1e4; }
 .pt-etat .roue { width: 16px; height: 16px; border-width: 2px; }
@@ -423,13 +452,6 @@ summary.ps-ligne::after { content: "›"; grid-column: 3; grid-row: 1; justify-s
 .hub-carte.bientot:hover { box-shadow: none; }
 .hub-carte.bientot .hub-fleche { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: var(--vert-pale);
                                  white-space: nowrap; }
-/* Dans une rubrique : « ‹ Accueil » puis son nom. Collée en haut de l'écran quand on fait défiler. */
-.barre-section { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
-                                 margin: 10px -16px 0; padding: 6px 16px; background: var(--fond); border-bottom: 1px solid var(--bord); }
-@media (min-width: 900px) { .barre-section { margin-left: -32px; margin-right: -32px; padding: 6px 32px; } }
-.barre-section h2 { margin: 0; font-size: 1.15rem; }
-.retour { flex: none; min-height: 44px; padding: 6px 14px 6px 10px; border-radius: 999px; border: 1px solid var(--encre);
-                          background: var(--carte); color: var(--encre); font-weight: 700; cursor: pointer; }
 /* Une rubrique de liens (Documents…) */
 .liste-liens { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .liste-liens a { display: flex; align-items: center; min-height: 52px; padding: 10px 14px; border-radius: 12px;
