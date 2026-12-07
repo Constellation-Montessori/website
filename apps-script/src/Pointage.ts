@@ -60,7 +60,7 @@ interface Moment { debut: string; fin: string; codes: string[]; jours: number[] 
 type Moments = Record<string, Moment | null>; // { matin, soir }
 
 /** Un adulte qui peut être pointé : parent « encadrant_peri » ou salarié. */
-interface Encadrant { id: string; nom: string; prenom: string; nomFamille: string; famille: string; salarie: boolean }
+interface Encadrant { id: string; nom: string; prenom: string; nomFamille: string; famille: string; salarie: boolean; stagiaire: boolean }
 
 interface ContextePointage {
   creneaux: Moments;
@@ -87,7 +87,8 @@ interface LignePointage {
 
 interface PointageVu { statut: string; arrivee: string; depart: string; inscrit: string; horodatage: string }
 
-interface AdulteVu { id: string; nom: string; prevu: boolean; salarie: boolean; doffice?: boolean; pointage: PointageVu | null }
+/** stagiaire : ne compte pas dans le minimum d'adultes du soir (la page l'affiche à part). */
+interface AdulteVu { id: string; nom: string; prevu: boolean; salarie: boolean; stagiaire: boolean; doffice?: boolean; pointage: PointageVu | null }
 
 interface VuePointage {
   date: string; aujourdhui: string; creneau: string; moments: Moments;
@@ -96,12 +97,12 @@ interface VuePointage {
   adultes: AdulteVu[];
   inconnus: string[];
   tousEnfants: { id: string; prenom: string; nom: string; ambiance: string }[];
-  tousAdultes: { id: string; nom: string; salarie: boolean }[];
+  tousAdultes: { id: string; nom: string; salarie: boolean; stagiaire: boolean }[];
   adultesMinSoir: number;
 }
 
 /** Vue de la semaine (salariés, admins) . */
-interface AdultePrevu { nom: string; court: string; doffice: boolean }
+interface AdultePrevu { nom: string; court: string; doffice: boolean; stagiaire: boolean }
 interface Equipe { libelle: string; debut: string; fin: string; adultes: AdultePrevu[]; inconnus: string[]; besoin: number; nbEnfants: number }
 interface CreneauSemaine { code: string; libelle: string; debut: string; fin: string; enfants: number }
 interface EnfantSemaine { id: string; prenom: string; nom: string; codes: string[]; inscrit: boolean }
@@ -117,13 +118,13 @@ function getPointage(jeton: string, nomChoisi: string, date: string, creneau: st
   return vuePointage_(moi, date, creneau);
 }
 /**
- * Effectifs d'une semaine (salariés et admins) : enfants inscrits et adultes prévus, jour par jour
+ * Effectifs d'une semaine (salariés, stagiaires et admins) : enfants inscrits et adultes prévus, jour par jour
  * (peri_inscriptions + peri_encadrement), plus les enfants venus sans être inscrits (peri_pointages).
  */
 function getSemainePeri(jeton: string, nomChoisi: string, lundi: string): SemainePeri {
   const moi = encadrantConnecte_(jeton, nomChoisi);
-  if (!moi.salarie && !moi.admin)
-    throw new Error('La vue de la semaine est réservée aux salariés et aux administrateurs.');
+  if (!moi.salarie && !moi.stagiaire && !moi.admin)
+    throw new Error('La vue de la semaine est réservée à l’équipe du périscolaire et aux administrateurs.');
   return semainePeri_(lundi);
 }
 /**
@@ -231,8 +232,9 @@ function vuePointage_(moi: Personne, dateDemandee: string, creneauDemande: strin
   const adultes: AdulteVu[] = ctx.tous
     .filter((a) => (ouvert && doffice(a)) || prevus.ids.indexOf(a.id) !== -1 || etat[`adulte|${a.id}`])
     .map((a): AdulteVu => doffice(a)
-    ? { id: a.id, nom: a.nom, prevu: true, salarie: true, doffice: true, pointage: null }
-    : { id: a.id, nom: a.nom, prevu: prevus.ids.indexOf(a.id) !== -1, salarie: a.salarie, pointage: pointageVu_(etat[`adulte|${a.id}`]) })
+    ? { id: a.id, nom: a.nom, prevu: true, salarie: true, stagiaire: false, doffice: true, pointage: null }
+    : { id: a.id, nom: a.nom, prevu: prevus.ids.indexOf(a.id) !== -1, salarie: a.salarie, stagiaire: a.stagiaire,
+      pointage: pointageVu_(etat[`adulte|${a.id}`]) })
     .sort((a, b) => Number(!!b.doffice) - Number(!!a.doffice) || Number(b.prevu) - Number(a.prevu) || a.nom.localeCompare(b.nom, 'fr'));
   return {
     date,
@@ -251,7 +253,7 @@ function vuePointage_(moi: Personne, dateDemandee: string, creneauDemande: strin
     // Pour « + Enfant non inscrit » et « + Remplaçant ».
     tousEnfants: ctx.enfants.map((e) => ({ id: e.id, prenom: e.prenom, nom: e.nom, ambiance: e.ambiance || '' }))
       .sort((a, b) => (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr')),
-    tousAdultes: ctx.encadrants.filter((a) => !doffice(a)).map((a) => ({ id: a.id, nom: a.nom, salarie: a.salarie }))
+    tousAdultes: ctx.encadrants.filter((a) => !doffice(a)).map((a) => ({ id: a.id, nom: a.nom, salarie: a.salarie, stagiaire: a.stagiaire }))
       .sort((a, b) => a.nom.localeCompare(b.nom, 'fr')),
     // Pas de tarifs : ils ne servent qu'à la facturation (peri_synthese) et ne quittent pas le serveur.
     adultesMinSoir: tarifsPeri_().adultesMinSoir,
@@ -310,7 +312,7 @@ function semainePeri_(lundiDemande: string): SemainePeri {
         const inconnus: string[] = [];
         if (m === 'matin')
           for (const a of salaries)
-            adultes.push({ nom: a.nom, court: nomCourt_(a.prenom, a.nomFamille), doffice: true });
+            adultes.push({ nom: a.nom, court: nomCourt_(a.prenom, a.nomFamille), doffice: true, stagiaire: false });
         // Les plages du planning et des missions qui chevauchent ce créneau.
         const ici = plages.filter((p) => p.debut < c.fin && p.fin > c.debut);
         let besoin = 0;
@@ -318,7 +320,7 @@ function semainePeri_(lundiDemande: string): SemainePeri {
           for (const id of p.ids) {
             const a = parId[id];
             if (a && !adultes.some((x) => x.nom === a.nom))
-              adultes.push({ nom: a.nom, court: nomCourt_(a.prenom, a.nomFamille), doffice: false });
+              adultes.push({ nom: a.nom, court: nomCourt_(a.prenom, a.nomFamille), doffice: false, stagiaire: a.stagiaire });
           }
           for (const t of p.inconnus)
             if (inconnus.indexOf(t) === -1)
@@ -394,7 +396,7 @@ function momentsPeri_(): Moments {
   return res;
 }
 /**
- * Les adultes qui peuvent être pointés : parents actifs « encadrant_peri » et salariés actifs.
+ * Les adultes qui peuvent être pointés : parents actifs « encadrant_peri », salariés et stagiaires actifs.
  * tousLesParents = true : aussi les parents non cochés (pour le diagnostic de verifierClasseur).
  */
 function encadrantsPeri_(tousLesParents: boolean): Encadrant[] {
@@ -403,10 +405,11 @@ function encadrantsPeri_(tousLesParents: boolean): Encadrant[] {
     // Prénom : colonne prenom, sinon premier mot du nom. Nom de famille : colonne famille, sinon le reste du nom.
     const prenom = p.prenom || p.nom.split(' ')[0];
     const reste = clePersonne_(p.nom).indexOf(clePersonne_(prenom) + ' ') === 0 ? p.nom.slice(prenom.length).trim() : p.nom;
-    return { id: p.id, nom: p.nom, prenom, nomFamille: p.famille || reste, famille: p.famille, salarie: false };
+    return { id: p.id, nom: p.nom, prenom, nomFamille: p.famille || reste, famille: p.famille, salarie: false, stagiaire: false };
   });
   const salaries = lireSalaries_().filter((s) => s.actif)
-    .map((s): Encadrant => ({ id: s.id, nom: s.nom, prenom: s.prenom, nomFamille: s.nomFamille, famille: '', salarie: true }));
+    .map((s): Encadrant => ({ id: s.id, nom: s.nom, prenom: s.prenom, nomFamille: s.nomFamille, famille: '', salarie: !s.stagiaire,
+      stagiaire: s.stagiaire }));
   return salaries.concat(parents);
 }
 /** Une plage d'encadrement prévue : une ligne du planning peri_encadrement (salariés) ou une mission « Périscolaire ». */
@@ -718,6 +721,7 @@ function creneauxOfferts_(l: LignePointage, tarifs: Tarifs, moments: Moments, pa
  *                       creneaux_offerts (un de ses parents encadrait, pointé présent : non facturés) ;
  *  - section salarie  : heures réellement pointées (départ − arrivée), le soir seulement : le matin, les
  *                       salariés sont présents d'office et ces heures ne comptent pas ;
+ *  - section stagiaire : heures pointées des stagiaires (onglet salaries, statut « stagiaire »), matin compris ;
  *  - section benevole : idem, pour les parents encadrants. Ce sont elles qui remplissent heures_periscolaire
  *                       de l'onglet heures (nom = celui de l'onglet parents).
  */
@@ -779,12 +783,13 @@ function recalculerSynthesePeri(): string {
     }
     else if (l.type === 'adulte' && l.statut === 'present') {
       const salarie = /^S/.test(l.personne_id) && salaries[l.personne_id];
-      // Le matin des salariés n'est pas compté (présents d'office, déjà dans leur temps de travail).
-      if (l.creneau === 'matin' && /^S/.test(l.personne_id))
+      const stagiaire = !!salarie && salarie.stagiaire;
+      // Le matin des salariés n'est pas compté (présents d'office, déjà dans leur temps de travail). Celui des stagiaires, si.
+      if (l.creneau === 'matin' && /^S/.test(l.personne_id) && !stagiaire)
         continue;
       const p = parents[l.personne_id];
       const nom = salarie ? salarie.nom : p ? p.nom : l.personne_id;
-      const s = ligne(salarie ? 'salarie' : 'benevole', mois, l.personne_id, nom, p ? p.famille : '');
+      const s = ligne(stagiaire ? 'stagiaire' : salarie ? 'salarie' : 'benevole', mois, l.personne_id, nom, p ? p.famille : '');
       if (!l.arrivee || !l.depart) {
         s.anomalies.push(`départ non pointé ${jj} ${l.creneau}`);
         continue;
@@ -792,7 +797,7 @@ function recalculerSynthesePeri(): string {
       s.heures += (minutes_(l.depart) - minutes_(l.arrivee)) / 60;
     }
   }
-  const ordre: Record<string, number> = { enfant: 0, salarie: 1, benevole: 2 };
+  const ordre: Record<string, number> = { enfant: 0, salarie: 1, stagiaire: 2, benevole: 3 };
   const res = Object.keys(lignes).map((k) => lignes[k])
     .sort((a, b) => ordre[a.section] - ordre[b.section] || a.mois.localeCompare(b.mois) || a.nom.localeCompare(b.nom, 'fr'))
     .map((s) => ({ ...s, anomalies: s.anomalies.join(' ; '), heures: Math.round(s.heures * 100) / 100,
@@ -907,7 +912,10 @@ function creerOngletsPointage_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet): st
       salaries.getRange(1, col).setValue(c).setFontWeight('bold');
       if (c === 'telephone') salaries.getRange(2, col, 1000, 1).setNumberFormat('@');
       if (c === 'actif') salaries.getRange(2, col, 1000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
-      if (i === manquantes.length - 1) bilan.push(`colonne(s) ajoutée(s) à salaries : ${manquantes.join(', ')} (à remplir)`);
+      if (i === manquantes.length - 1) {
+        bilan.push(`colonne(s) ajoutée(s) à salaries : ${manquantes.map((x) => (x === 'statut'
+          ? 'statut (vide = salarié, « stagiaire » pour un stagiaire)' : `${x} (à remplir)`)).join(', ')}`);
+      }
     });
   }
   if (!ss.getSheetByName(ONGLETS.pointages)) {

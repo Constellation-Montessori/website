@@ -120,6 +120,9 @@ function problemesPointage_(telsParents: Record<string, string>): string[] {
   for (const sal of salaries) {
     if (!/^S\d+$/.test(sal.id)) problemes.push(`salaries : l’id ${sal.id} (${sal.nom}) devrait commencer par S (S001, S002…).`);
     if (salaries.filter((x) => x.id === sal.id).length > 1) problemes.push(`salaries : l’id ${sal.id} est utilisé plusieurs fois.`);
+    if (sal.statutInconnu) {
+      problemes.push(`salaries : ${sal.id} (${sal.nom}), statut « ${sal.statutInconnu} » inconnu : laissez vide (salarié) ou écrivez « stagiaire ».`);
+    }
     if (!sal.actif) continue;
     if (!sal.telephone) problemes.push(`salaries : ${sal.id} (${sal.nom}) est actif mais n’a pas de numéro, il ne pourra pas se connecter.`);
     else if (telsParents[sal.telephone]) {

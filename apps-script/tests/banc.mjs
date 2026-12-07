@@ -36,7 +36,7 @@ export const CLE_BANC_DEV = 'cle-banc-dev';
 /** Les personnes du banc et leur numéro (la connexion se fait par téléphone). */
 export const TELEPHONES = {
   lise: '+33600000001', marc: '+33600000002', thomas: '+33600000003', claire: '+33600000004',
-  antoine: '+33600000101', pauline: '+33600000102', ancien: '+33600000103',
+  antoine: '+33600000101', pauline: '+33600000102', ancien: '+33600000103', ines: '+33600000104',
 };
 const TZ = 'Europe/Paris';
 
@@ -169,10 +169,11 @@ export function donneesEssai() {
       ['P004', 'BUREAU', 'Claire', 'Claire BUREAU', 'claire@test.fr', TELEPHONES.claire, VRAI, VRAI, '', '', '', '', '', FAUX],
     ],
     salaries: [
-      ['id', 'prenom', 'nom', 'telephone', 'email', 'actif'],
-      ['S001', 'Antoine', 'LEROY', TELEPHONES.antoine, '', VRAI],
-      ['S002', 'Pauline', 'ROUX', TELEPHONES.pauline, '', VRAI],
-      ['S003', 'Ancien', 'SALARIE', TELEPHONES.ancien, '', FAUX],
+      ['id', 'prenom', 'nom', 'telephone', 'email', 'actif', 'statut'],
+      ['S001', 'Antoine', 'LEROY', TELEPHONES.antoine, '', VRAI, ''],
+      ['S002', 'Pauline', 'ROUX', TELEPHONES.pauline, '', VRAI, ''],
+      ['S003', 'Ancien', 'SALARIE', TELEPHONES.ancien, '', FAUX, ''],
+      ['S004', 'Inès', 'STAGE', TELEPHONES.ines, '', VRAI, 'Stagiaire'],
     ],
     enfants: [
       ['id', 'prenom', 'nom', 'ambiance', 'parents', 'actif'],

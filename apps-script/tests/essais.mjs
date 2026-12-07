@@ -27,7 +27,7 @@ const s = (o) => ({ saisi_le: maintenant(), date: JOUR_ESSAI, statut: 'present',
 essai('connexion : un salarié se connecte, est encadrant, voit les missions mais pas les inscriptions des enfants', () => {
   const t = nouveau();
   const r = t.tout('antoine');
-  assert.deepEqual({ ...r.personne }, { id: 'S001', nom: 'Antoine LEROY', benevole: true, parent: false, salarie: true, encadrant: true, admin: false });
+  assert.deepEqual({ ...r.personne }, { id: 'S001', nom: 'Antoine LEROY', benevole: true, parent: false, salarie: true, stagiaire: false, encadrant: true, admin: false });
   assert.deepEqual([...r.missions], [...t.tout('lise').missions]);
   assert.equal(r.peri, null);
   assert.equal(r.pointage.creneau, 'soir');
@@ -550,7 +550,7 @@ essai('semaine : un enfant venu sans être inscrit est compté, aux heures point
 essai('semaine : effectifs attendus pour salariés et admins, refusée aux bénévoles', () => {
   const t = nouveau('16:20');
   const sem = (qui, lundi = '') => t.b.appeler('getSemainePeri', [t.b.jeton(qui), '', lundi]);
-  assert.throws(() => sem('lise'), /réservée aux salariés/);
+  assert.throws(() => sem('lise'), /réservée à l’équipe du périscolaire/);
   assert.throws(() => sem('marc'), /réservé aux encadrants/);
   const v = sem('antoine');
   assert.equal(v.lundi, '2026-11-30');
@@ -892,7 +892,7 @@ essai('installerPointage ajoute la colonne telephone à un ancien onglet salarie
   sal.lignes = [['id', 'prenom', 'nom', 'email', 'actif'], ['S001', 'Antoine', 'LEROY', 'antoine@exemple.fr', true]];
   const bilan = b.appeler('installerPointage', []);
   assert.match(bilan, /colonne\(s\) ajoutée\(s\) à salaries : telephone/);
-  assert.deepEqual(sal.lignes[0], ['id', 'prenom', 'nom', 'email', 'actif', 'telephone']);
+  assert.deepEqual(sal.lignes[0], ['id', 'prenom', 'nom', 'email', 'actif', 'telephone', 'statut']);
   assert.match(b.appeler('verifierClasseur', []), /S001 \(Antoine LEROY\) est actif mais n’a pas de numéro/);
 });
 essai('bénévoles du périscolaire : lus dans les missions « Périscolaire », peuvent pointer le jour de leur mission', () => {
@@ -950,6 +950,46 @@ essai('salariés et missions : remplacer un parent le soir, sauf si on y travail
   t.saisir('pauline', '', [s({ creneau: 'soir', type: 'adulte', personne_id: 'S002', arrivee: '16:15', depart: '18:15' })]);
   const lignes = t.synthese().filter((l) => l.personne_id === 'S002');
   assert.deepEqual(lignes.map((l) => [l.section, l.heures]), [['salarie', '2']]);
+});
+essai('stagiaires : pointent le soir, pas le matin, pas de missions, à part dans le minimum d’adultes et la synthèse', () => {
+  const t = nouveau('16:20');
+  const r = t.tout('ines');
+  assert.deepEqual({ ...r.personne }, { id: 'S004', nom: 'Inès STAGE', benevole: false, parent: false, salarie: false, stagiaire: true, encadrant: true, admin: false });
+  assert.deepEqual([...r.missions], []);
+  const m = t.tout('lise').missions[0];
+  assert.throws(() => t.b.appeler('inscrire', [t.b.jeton('ines'), '', m.cle]), /réservées aux bénévoles/);
+  // Au planning du jeudi soir (« Inès S. ») : prévue, marquée stagiaire, et proposée comme remplaçante ailleurs.
+  t.b.ss.getSheetByName('peri_encadrement').lignes.find((l) => l[0] === 'Jeudi' && l[1] === 'Soir')[6] = 'Inès S.';
+  t.b.cache.clear();
+  const v = t.vue('ines', '');
+  const ines = v.adultes.find((a) => a.id === 'S004');
+  assert.deepEqual([ines.prevu, ines.salarie, ines.stagiaire], [true, false, true]);
+  assert.ok(v.tousAdultes.some((a) => a.id === 'S004' && a.stagiaire));
+  // Elle pointe les enfants le soir…
+  t.saisir('ines', '', [s({ creneau: 'soir', type: 'enfant', personne_id: 'E01', arrivee: '16:15' })]);
+  assert.equal(t.pointages().pop().par.indexOf('S004'), 0);
+  // …et voit la semaine, où elle est à part.
+  const equipe = t.b.appeler('getSemainePeri', [t.b.jeton('ines'), '', '']).jours.find((j) => j.date === JOUR_ESSAI)
+    .moments.find((x) => x.moment === 'soir').equipes[0];
+  assert.ok(equipe.adultes.some((a) => a.nom === 'Inès STAGE' && a.stagiaire));
+  // Le matin : pas présente d'office, ne pointe pas (sauf correction par un admin), mais ses heures comptent.
+  reglerHorloge(`${JOUR_ESSAI}T08:30`);
+  const matin = t.vue('ines', '', JOUR_ESSAI, 'matin');
+  assert.ok(!matin.adultes.some((a) => a.id === 'S004'));
+  assert.match(matin.refus, /pointé par les salariés/);
+  t.saisir('pauline', '', [s({ creneau: 'matin', type: 'adulte', personne_id: 'S004', arrivee: '08:15', depart: '08:45' })]);
+  reglerHorloge(`${JOUR_ESSAI}T18:30`);
+  t.saisir('ines', '', [s({ creneau: 'soir', type: 'adulte', personne_id: 'S004', arrivee: '16:15', depart: '18:15' })]);
+  const lignes = t.synthese().filter((l) => l.personne_id === 'S004');
+  assert.deepEqual(lignes.map((l) => [l.section, l.heures]), [['stagiaire', '2.5']]);
+});
+essai('stagiaires : statut inconnu signalé par verifierClasseur', () => {
+  const t = nouveau('09:00');
+  t.b.ss.getSheetByName('salaries').lignes.find((l) => l[0] === 'S002')[6] = 'intérimaire';
+  t.b.cache.clear();
+  const bilan = t.b.appeler('verifierClasseur', []);
+  assert.match(bilan, /S002 \(Pauline ROUX\), statut « intérimaire » inconnu/);
+  assert.doesNotMatch(bilan, /S004/);
 });
 essai('inscription à une mission Périscolaire depuis l’appli : visible tout de suite au pointage', () => {
   const t = nouveau('10:00');

@@ -20,7 +20,7 @@ const PROTOCOLE_SYNCHRO = 1;
 /** Onglets envoyés au site, et colonnes gardées (toutes si absent). Les autres ne servent pas aux fonctions du site. */
 const COLONNES_SYNCHRO: Record<string, string[] | null> = {
   parents: ['id', 'famille', 'prenom', 'nom', 'email', 'telephone', 'actif', 'benevole_valide', 'encadrant_peri'],
-  salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif'],
+  salaries: ['id', 'prenom', 'nom', 'telephone', 'email', 'actif', 'statut'],
   enfants: null,
   missions: null,
   peri_creneaux: null,

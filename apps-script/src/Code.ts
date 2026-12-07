@@ -35,6 +35,7 @@ interface Personne {
   benevole: boolean; // missions (bénévoles validés et salariés)
   parent: boolean; // périscolaire de ses enfants
   salarie: boolean; // salarié du périscolaire (onglet salaries)
+  stagiaire: boolean; // stagiaire du périscolaire (onglet salaries, statut « stagiaire »)
   encadrant: boolean; // pointage du périscolaire
   admin: boolean; // corrige les pointages des jours passés
 }
