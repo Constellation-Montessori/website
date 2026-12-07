@@ -37,6 +37,8 @@ const PARAMETRES_POINTAGE: Reglage[] = [
   { parametre: 'tarif_soir_court', valeur: 6, remarque: 'Périscolaire : prix d’un soir quand le parent arrive au plus tard à heure_bascule_soir (€)' },
   { parametre: 'tarif_soir_long', valeur: 9, remarque: 'Périscolaire : prix d’un soir quand le parent arrive après heure_bascule_soir (€)' },
   { parametre: 'heure_bascule_soir', valeur: '17:15', remarque: 'Périscolaire : départ jusqu’à cette heure comprise = soir court' },
+  { parametre: 'heure_limite_matin', valeur: '08:35', remarque: 'Périscolaire : le matin n’est facturé que si l’enfant arrive avant cette heure (à cette heure pile : non facturé)' },
+  { parametre: 'debut_facturation_soir', valeur: '16:20', remarque: 'Périscolaire : le soir n’est facturé que si l’enfant part à cette heure ou après (avant : tolérance)' },
   { parametre: 'adultes_min_soir', valeur: 2, remarque: 'Périscolaire : alerte sur l’écran de pointage tant que moins d’adultes sont présents le soir' },
   { parametre: 'recalculer_synthese_peri', valeur: false, remarque: 'Cocher pour recalculer peri_synthese tout de suite (elle se recalcule aussi chaque nuit)' },
   // Alertes Slack (voir Slack.ts) : case vide = alerte coupée.
@@ -631,7 +633,10 @@ function nombre_(texte: unknown, defaut: number): number {
   const n = Number(String(texte).replace(',', '.').replace(/[^\d.]/g, ''));
   return String(texte).trim() !== '' && !isNaN(n) ? n : defaut;
 }
-interface Tarifs { matin: number; soirCourt: number; soirLong: number; bascule: string; adultesMinSoir: number }
+interface Tarifs {
+  matin: number; soirCourt: number; soirLong: number; bascule: string; adultesMinSoir: number;
+  limiteMatin: string; debutSoir: string;
+}
 
 function tarifsPeri_(): Tarifs {
   return {
@@ -640,24 +645,30 @@ function tarifsPeri_(): Tarifs {
     soirLong: nombre_(parametre_('tarif_soir_long', 9), 9),
     bascule: heure_(String(parametre_('heure_bascule_soir', '17:15'))) || '17:15',
     adultesMinSoir: nombre_(parametre_('adultes_min_soir', 2), 2),
+    limiteMatin: heure_(String(parametre_('heure_limite_matin', '08:35'))) || '08:35',
+    debutSoir: heure_(String(parametre_('debut_facturation_soir', '16:20'))) || '16:20',
   };
 }
 /**
  * Montant d'un pointage d'enfant (état final) :
  *  - absent (ou pas pointé) : 0 € ;
- *  - matin présent : tarif_matin ;
- *  - soir : départ ≤ heure_bascule_soir → tarif_soir_court, après → tarif_soir_long (sans tolérance) ;
- *  - soir sans départ : 0 € et anomalie « départ non pointé » (rien n'est deviné : un admin corrige).
+ *  - matin présent : tarif_matin, si l'arrivée est avant heure_limite_matin (8h35) ;
+ *  - soir : départ ≤ heure_bascule_soir → tarif_soir_court, après → tarif_soir_long ;
+ *  - soir sans départ : 0 € et anomalie « départ non pointé » (rien n'est deviné : un admin corrige) ;
+ *  - hors facturation (horsFacture) : arrivé le matin à heure_limite_matin ou après, ou parti le soir avant
+ *    debut_facturation_soir (tolérance pour un parent en retard). Compté dans l'effectif, absent de la synthèse.
  * Un de ses parents encadrait (pointé présent) : ses créneaux sont offerts, voir creneauxOfferts_. Le soir, s'il reste
  * une heure sans le parent, elle est facturée tarif_soir_court.
  */
 function facturer_(l: LignePointage, tarifs: Tarifs, moments: Moments, parentsPointes: LignePointage[]): {
-  montant: number; forfait: string; offerts: number; anomalie: string;
+  montant: number; forfait: string; offerts: number; anomalie: string; horsFacture?: boolean;
 } {
   if (!l || l.statut !== 'present')
     return { montant: 0, forfait: '', offerts: 0, anomalie: '' };
   if (l.creneau === 'soir' && !l.depart)
     return { montant: 0, forfait: '', offerts: 0, anomalie: 'départ non pointé' };
+  if ((l.creneau === 'matin' && l.arrivee && l.arrivee >= tarifs.limiteMatin) || (l.creneau === 'soir' && l.depart < tarifs.debutSoir))
+    return { montant: 0, forfait: '', offerts: 0, anomalie: '', horsFacture: true };
   const { total, offerts } = creneauxOfferts_(l, tarifs, moments, parentsPointes);
   // Sans l'heure de départ du parent, on ne sait pas ce qu'il a encadré : facturé normalement, et signalé.
   const anomalie = parentsPointes.some((p) => !p.arrivee || !p.depart) ? 'départ du parent bénévole non pointé' : '';
@@ -748,7 +759,8 @@ function recalculerSynthesePeri(): string {
       const parentsPointes = (e ? e.parents : []).map((id) => etat[`${l.date}|${l.creneau}|adulte|${id}`])
         .filter((x) => x && x.statut === 'present');
       const f = facturer_(l, tarifs, moments, parentsPointes);
-      if (l.statut !== 'present')
+      // Absent, ou présent hors des heures facturées (avant 16h20 le soir, à partir de 8h35 le matin) : pas de ligne.
+      if (l.statut !== 'present' || f.horsFacture)
         continue;
       const s = ligne('enfant', mois, l.personne_id, nom, famille);
       if (f.forfait === 'matin')
