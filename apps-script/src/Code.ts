@@ -74,7 +74,7 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
-    creerMission, modifierMission, annulerMission, // administrateurs seulement (GestionMissions.ts)
+    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs seulement (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
@@ -133,6 +133,7 @@ function verifierCleSite_(cle: string): boolean {
  */
 function chargerTout(jeton: string, nom: string): {
   jeton: string; personne: Personne; missions: MissionVue[]; peri: PeriVue | null; pointage: VuePointage | null;
+  designables: Designable[];
 } {
   const { telephone, moi } = identifier_(jeton, nom);
   return {
@@ -143,6 +144,8 @@ function chargerTout(jeton: string, nom: string): {
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
     // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
     pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,
+    // Administrateurs : les personnes qu'on peut désigner sur une mission (noms seulement).
+    designables: moi.admin ? personnesDesignables_() : [],
   };
 }
 

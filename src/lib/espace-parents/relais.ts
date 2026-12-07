@@ -40,12 +40,13 @@ const SANS_CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']
 const AVEC_CONNEXION = new Set([
   'chargerTout', 'inscrire', 'desinscrire', 'getPeri', 'changerPresence', 'copierSemaine',
   'getPointage', 'getSemainePeri', 'enregistrerPointages', 'creerMission', 'modifierMission', 'annulerMission',
+  'designerPersonne', 'retirerPersonne',
 ]);
 /**
  * Gestion des missions par les administrateurs : toujours faite par Apps Script (jamais sur la copie), qui ajoute
  * ou supprime des lignes. La copie se remet ensuite à jour, comme après une modification à la main.
  */
-const GESTION_MISSIONS = new Set(['creerMission', 'modifierMission', 'annulerMission']);
+const GESTION_MISSIONS = new Set(['creerMission', 'modifierMission', 'annulerMission', 'designerPersonne', 'retirerPersonne']);
 
 export type JournalEspaceParents = (evenement: { fonction: string; etape: string; statut: number | null }) => void;
 

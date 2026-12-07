@@ -281,7 +281,16 @@ import jsEspaceParents from '../scripts/espace-parents.js?raw';
     <button class="fermer" id="fermer-mission" type="button" aria-label="Fermer">✕</button>
   </div>
   <form class="panneau-corps form-mission" id="form-mission" novalidate>
-    <p class="aide" id="m-inscrits" hidden></p>
+    <section class="m-personnes" id="m-personnes" hidden>
+      <h3>Personnes sur la mission</h3>
+      <ul class="m-liste-personnes" id="m-liste-personnes"></ul>
+      <p class="aide" id="m-inscrits" hidden></p>
+      <div class="m-designer">
+        <label>Désigner quelqu’un<select class="champ" id="m-personne"></select></label>
+        <label id="m-heures-designer" hidden>Heures<select class="champ" id="m-heure"></select></label>
+        <button class="action secondaire" id="m-ajouter-personne" type="button">Ajouter</button>
+      </div>
+    </section>
     <div id="m-champs-horaires">
       <label>Type<select class="champ" id="m-type" required></select></label>
       <label>Intitulé<input class="champ" id="m-intitule" type="text" maxlength="120" placeholder="Ex. Ménage de la classe" autocomplete="off"></label>

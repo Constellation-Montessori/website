@@ -484,3 +484,16 @@ body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà
 .form-mission input::-webkit-date-and-time-value { text-align: left; }
 .m-heures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .form-mission textarea { resize: none; }
+/* Personnes sur la mission (administrateurs) : retirer quelqu'un, ou désigner une personne (une stagiaire ce soir…). */
+.m-personnes { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--vert-pale); }
+.m-personnes h3 { margin: 0; font-size: 1rem; }
+.m-liste-personnes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.m-liste-personnes li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 4px 4px 12px;
+  border-radius: 10px; background: var(--carte); border: 1px solid var(--bord); }
+.m-liste-personnes .qui { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.m-liste-personnes .qui small { display: block; color: var(--gris); }
+.m-liste-personnes .vide { color: var(--gris); background: none; border: none; padding-left: 0; }
+.m-liste-personnes .retirer { flex: none; min-height: 40px; padding: 0 12px; font-size: 1rem; border-radius: 8px;
+  border: 1px solid var(--rouge); background: var(--carte); color: var(--rouge); cursor: pointer; font-family: inherit; }
+.m-designer { display: flex; flex-direction: column; gap: 8px; }
+.m-designer .action { min-height: 44px; }
