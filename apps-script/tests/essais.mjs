@@ -828,6 +828,18 @@ essai('verifierClasseur signale les noms de peri_encadrement introuvables', () =
   assert.match(bilan, /« Marc X\. ».*Marc DURAND \(P002, nom de famille lu : « DURAND »\)/);
 });
 
+essai('verifierClasseur signale une mission Périscolaire un jour sans périscolaire (samedi)', () => {
+  const t = nouveau();
+  assert.doesNotMatch(t.b.appeler('verifierClasseur', []), /un jour sans périscolaire/);
+  // La deuxième heure du vendredi tapée avec la date du lendemain, et un ménage le samedi (normal).
+  t.b.ss.getSheetByName('missions').lignes.push(
+    ['sam. 05/12/2026', 'Périscolaire', 'Permanence du soir', '17:15', '18:15', 'École', 1, '', '', '', '', ''],
+    ['sam. 05/12/2026', 'Ménage', 'Ménage des ambiances', '10:00', '13:00', 'École', 2, '', '', '', '', '']);
+  const bilan = t.b.appeler('verifierClasseur', []);
+  assert.match(bilan, /le 2026-12-05 \(samedi\), « Permanence du soir » 17:15–18:15 est une mission Périscolaire un jour sans périscolaire/);
+  assert.doesNotMatch(bilan, /Ménage des ambiances.*sans périscolaire/);
+});
+
 // ---------------------------------------------------------------------------
 // Synchro avec le cache du site (Synchro.ts)
 // ---------------------------------------------------------------------------
