@@ -471,6 +471,16 @@ body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà
 .m-heures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form-mission .m-case { flex-direction: row; align-items: center; gap: 10px; font-weight: 400; font-size: 1rem; min-height: 44px; }
 .m-case input { width: 22px; height: 22px; flex: none; }
-.form-mission textarea { resize: vertical; }
 .m-erreur { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fbe9e7; color: #8a1c12; font-size: .9rem; }
 #panneau-mission .panneau-pied .danger { flex: none; }
+/* Le panneau ne bouge pas : rien ne déborde en largeur (iOS donne une largeur minimale aux champs date et heure),
+   et le défilement reste dans le formulaire au lieu de passer à la page derrière. */
+#panneau-mission { max-height: 85dvh; overflow: hidden; overscroll-behavior: contain; }
+#panneau-mission .panneau-corps { overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+#panneau-mission .panneau-tete, #panneau-mission .panneau-pied, #voile-mission { touch-action: none; }
+.form-mission label, .form-mission .champ { min-width: 0; max-width: 100%; }
+.form-mission input[type="date"], .form-mission input[type="time"] { -webkit-appearance: none; appearance: none;
+  display: block; width: 100%; min-height: 48px; text-align: left; }
+.form-mission input::-webkit-date-and-time-value { text-align: left; }
+.m-heures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.form-mission textarea { resize: none; }
