@@ -73,6 +73,7 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
+    creerMission, modifierMission, annulerMission, // administrateurs seulement (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
@@ -136,8 +137,8 @@ function chargerTout(jeton: string, nom: string): {
   return {
     jeton: signerJeton_(telephone),
     personne: moi,
-    // Missions : pour les bénévoles et les salariés. Périscolaire : pour les parents.
-    missions: moi.benevole ? missionsAVenir_() : [],
+    // Missions : pour les bénévoles, les salariés et les administrateurs (qui les gèrent). Périscolaire : pour les parents.
+    missions: moi.benevole || moi.admin ? missionsAVenir_() : [],
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
     // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
     pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,

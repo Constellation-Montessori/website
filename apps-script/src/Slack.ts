@@ -8,6 +8,8 @@
  *     Envoyée la veille (slack_manque_parents_veille) et, si rien n'a changé, le jour même (slack_manque_parents_jour).
  *  3. Pointage à compléter : le soir à slack_oublis_soir (19:00), les départs non pointés et autres oublis du jour,
  *     tant que tout le monde peut encore les corriger (jusqu'à minuit).
+ *  4. Missions à pourvoir : chaque jour à slack_missions_a_pourvoir (10:00), les missions hors périscolaire des 2 prochains
+ *     jours où il manque du monde (ménage, entretien, surveillance du midi…).
  *
  * Rien à signaler = aucun message. Les réglages sont dans parametres ; case vide = alerte coupée.
  *
@@ -36,6 +38,7 @@ interface InscriptionTardive { enfant: string; date: string; creneau: CreneauPer
 const MESSAGES_A_HEURE: { parametre: string; fabriquer: (aujourdhui: string) => MessageSlack | null }[] = [
   { parametre: 'slack_manque_parents_veille', fabriquer: (d) => messageManqueParents_(ajouterJours_(d, 1)) },
   { parametre: 'slack_manque_parents_jour', fabriquer: (d) => messageManqueParents_(d) },
+  { parametre: 'slack_missions_a_pourvoir', fabriquer: (d) => messageMissionsAPourvoir_(d) },
   { parametre: 'slack_oublis_soir', fabriquer: (d) => messageOublis_(d) },
 ];
 
@@ -191,6 +194,36 @@ function manqueParents_(date: string, c: CreneauPeri): string {
   const besoin = Math.max(1, missions.reduce((n, m) => n + m.necessaires, 0));
   if (inscrits >= besoin) return '';
   return `${inscrits ? `${inscrits} personne${inscrits > 1 ? 's' : ''} inscrite${inscrits > 1 ? 's' : ''}` : 'personne n’est inscrit'}, il en faut ${besoin}`;
+}
+
+// ---------------------------------------------------------------------------
+// Message 4 : missions à pourvoir (ménage, entretien, surveillance du midi…)
+// ---------------------------------------------------------------------------
+
+/** Combien de jours à l'avance (demain, après-demain). */
+const JOURS_MISSIONS_A_POURVOIR = 2;
+
+/**
+ *   🙋 *MISSIONS À POURVOIR*
+ *   • *vendredi 4 décembre* · 18h30–20h00 · 🧹 Ménage de la classe · il manque 2 personnes
+ *   👉 S'inscrire
+ * Les missions « Périscolaire » ont leur propre alerte (message 2). null s'il ne manque personne.
+ */
+function messageMissionsAPourvoir_(aujourdhui: string): MessageSlack | null {
+  const fin = ajouterJours_(aujourdhui, JOURS_MISSIONS_A_POURVOIR);
+  const manques = missionsAVenir_().filter((m) => m.date > aujourdhui && m.date <= fin && !estMissionPeri_(m.type)
+    && m.inscrits.length < m.necessaires);
+  if (!manques.length) return null;
+  const h = (x: string) => x.replace(/^0/, '').replace(':', 'h');
+  const lignes = manques.map((m) => {
+    const n = m.necessaires - m.inscrits.length;
+    return `• *${jourEnLettres_(m.date)}* · ${h(m.debut)}–${h(m.fin)} · ${m.intitule}${m.lieu ? ` (${m.lieu})` : ''} · `
+      + `il manque ${n} personne${n > 1 ? 's' : ''}`;
+  });
+  return {
+    texte: `Missions à pourvoir : ${manques.map((m) => `${jourEnLettres_(m.date)} ${m.intitule}`).join(', ')}`,
+    corps: `🙋 *MISSIONS À POURVOIR*\n${lignes.join('\n')}\n👉 <${URL_ESPACE_PARENTS}#missions|*S’inscrire à une mission*>`,
+  };
 }
 
 // ---------------------------------------------------------------------------
