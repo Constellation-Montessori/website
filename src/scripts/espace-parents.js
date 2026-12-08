@@ -69,11 +69,20 @@ function routeDeLAdresse() {
   return { rubrique: rubrique || 'accueil', sous: sous || '' };
 }
 
-/** Va vers une rubrique (« missions », « periscolaire/pointage »…, '' = Accueil). remplacer : sans ajouter à l'historique. */
+/**
+ * Va vers une rubrique (« missions », « periscolaire/pointage »…, '' = Accueil). remplacer : sans ajouter à l'historique.
+ * L'historique retient si l'entrée précédente est l'Accueil de l'appli (depuisAccueil) : « ‹ Accueil » ne revient
+ * en arrière que dans ce cas, sinon il sortirait de l'appli (page d'accueil du site) ou irait dans une autre rubrique.
+ */
 function allerA(chemin, remplacer) {
   const adresse = location.pathname + location.search + (chemin ? '#' + chemin : '');
-  if (remplacer) history.replaceState({ espace: true }, '', adresse);
-  else history.pushState({ espace: true }, '', adresse);
+  if (remplacer) {
+    const depuisAccueil = !!(history.state && history.state.depuisAccueil);
+    history.replaceState({ espace: true, depuisAccueil }, '', adresse);
+  } else {
+    const depuisAccueil = routeDeLAdresse().rubrique === 'accueil';
+    history.pushState({ espace: true, depuisAccueil }, '', adresse);
+  }
   afficherRoute();
   window.scrollTo(0, 0);
 }
@@ -126,9 +135,9 @@ function afficherRoute() {
   }
 }
 
-/** « ‹ Accueil » : revient en arrière si on venait de l'Accueil (même effet que le bouton Retour), sinon y va. */
+/** « Accueil » : revient en arrière si on venait de l'Accueil de l'appli (même effet que le bouton Retour), sinon y va. */
 function retourAccueil() {
-  if (history.state && history.state.espace && history.length > 1 && routeDeLAdresse().rubrique !== 'accueil') history.back();
+  if (history.state && history.state.depuisAccueil && routeDeLAdresse().rubrique !== 'accueil') history.back();
   else allerA('', true);
 }
 
@@ -185,7 +194,12 @@ function routeDeDepart() {
   if (m.encadrant && pointage && pointage.ouvert && pointage.date === pointage.aujourdhui) {
     const mo = pointage.moments[pointage.creneau];
     const h = versMinutes(heureParis());
-    if (mo && h >= versMinutes(mo.debut) - 30 && h <= versMinutes(mo.fin) + 30) { allerA('periscolaire/pointage', true); return; }
+    if (mo && h >= versMinutes(mo.debut) - 30 && h <= versMinutes(mo.fin) + 30) {
+      // L'Accueil reste juste derrière : Retour ou « Accueil » y ramènent, sans sortir de l'appli.
+      allerA('', true);
+      allerA('periscolaire/pointage');
+      return;
+    }
   }
   afficherRoute();
 }
