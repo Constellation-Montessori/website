@@ -1161,7 +1161,7 @@ function rendreSemaine() {
  * Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues.
  * En haut l'intitulé, puis « type · horaire · lieu » et les remarques. Ensuite une ligne par place :
  * une personne (son commentaire dessous ; sur sa propre ligne, ✎ commentaire et ✕ se retirer),
- * ou les places libres en pointillés avec « Prendre ». Une soirée range ses places par heure.
+ * ou les places libres en pointillés avec « Je m’inscris ». Une soirée range ses places par heure.
  */
 function creerCarte(ms) {
   const m = ms[0];
@@ -1196,11 +1196,14 @@ function creerCarte(ms) {
     const heure = ms.length > 1 ? heureCourte(x.debut) : '';
     const libres = x.necessaires - x.inscrits.length;
     const jySuis = estInscrit(x, n);
+    // L'heure d'une soirée : écrite sur la première ligne de l'heure seulement, la colonne reste alignée.
+    let premiere = true;
+    const colonneHeure = (li) => { if (ms.length > 1) li.appendChild(el('span', 'place-heure', premiere ? heure : '')); premiere = false; };
     for (const c of x.inscrits) {
       const { nom: qui, commentaire } = lireCase(c);
       const moiMeme = !!n && memeNomPage(c, n);
       const li = el('li', 'place' + (moiMeme ? ' moi' : ''));
-      li.appendChild(el('span', 'place-heure', heure));
+      colonneHeure(li);
       li.appendChild(el('span', 'avatar', initiales(qui)));
       const texte = el('div', 'place-texte');
       texte.appendChild(el('div', 'place-nom', moiMeme ? 'Vous' : qui));
@@ -1218,17 +1221,17 @@ function creerCarte(ms) {
     const peutPrendre = benevole && !confirme && x.modifiable && !jySuis && x.casesLibres > 0;
     if (libres > 0 || (peutPrendre && !x.inscrits.length)) {
       const li = el('li', 'place libre');
-      li.appendChild(el('span', 'place-heure', heure));
+      colonneHeure(li);
       li.appendChild(el('span', 'avatar', '+'));
       li.appendChild(el('div', 'place-texte', libres > 1 ? libres + ' places libres' : 'Place libre'));
-      if (peutPrendre) li.appendChild(bouton('Prendre', 'action petit', (b) => agir('inscrire', [x], b), 'Prendre une place' + (heure ? ' à ' + heure : '') + ', ' + quand));
+      if (peutPrendre) li.appendChild(bouton('Je m’inscris', 'action petit', (b) => agir('inscrire', [x], b), 'Je m’inscris' + (heure ? ' à ' + heure : '') + ', ' + quand));
       liste.appendChild(li);
     } else if (peutPrendre) {
       // Complet, mais il reste une case : on peut venir en renfort.
       const li = el('li', 'place renfort');
-      li.appendChild(el('span', 'place-heure', heure));
+      colonneHeure(li);
       li.appendChild(el('span', 'avatar', '+'));
-      li.appendChild(el('div', 'place-texte', 'Complet, renfort possible'));
+      li.appendChild(el('div', 'place-texte', 'Renfort possible'));
       li.appendChild(bouton('En renfort', 'action secondaire petit', (b) => agir('inscrire', [x], b), 'Venir en renfort' + (heure ? ' à ' + heure : '') + ', ' + quand));
       liste.appendChild(li);
     }
@@ -1240,7 +1243,7 @@ function creerCarte(ms) {
   if (confirme) bas.push(el('span', 'action confirme', confirmation.texte));
   const deuxHeures = ms.filter((x) => x.modifiable && !estInscrit(x, n) && x.casesLibres > 0 && manque(x));
   if (benevole && !confirme && ms.length > 1 && deuxHeures.length === ms.length) {
-    bas.push(bouton('Je prends les deux heures', 'action', (b) => agir('inscrire', ms, b)));
+    bas.push(bouton('Je m’inscris aux deux heures', 'action', (b) => agir('inscrire', ms, b)));
   }
   if (moi().admin && ms.every((x) => x.modifiable)) bas.push(bouton('Modifier', 'lien-creneau petit', () => ouvrirMission(ms)));
   if (bas.length) { const actions = el('div', 'actions'); bas.forEach((b) => actions.appendChild(b)); carte.appendChild(actions); }
