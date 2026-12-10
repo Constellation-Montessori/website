@@ -1195,8 +1195,8 @@ function creerCarte(ms) {
   carte.appendChild(meta);
   if (m.remarques) { const d = el('div', 'detail'); remplirAvecLiens(d, m.remarques); carte.appendChild(d); }
 
-  // Les places : une pastille par adulte attendu (● pris, ○ libre), puis les noms.
-  // Soirée : une ligne par heure (« 16h15 ●○ Thomas PETIT »). « Vous » en gras, commentaire en italique.
+  // Les places : une pastille par adulte attendu (● pris, ○ libre), puis les noms (« Vous » d'abord, en gras ;
+  // commentaire en italique ; « ✎ laisser un commentaire » en bout de sa ligne).
   const peutCommenter = benevole && !confirme && ms.some((x) => x.modifiable && estInscrit(x, n));
   let lienPose = false;
   const personne = (c) => {
@@ -1204,14 +1204,6 @@ function creerCarte(ms) {
     const moiMeme = !!n && memeNomPage(c, n);
     const span = el('span', 'inscrit' + (moiMeme ? ' moi' : ''));
     span.appendChild(el('span', 'inscrit-nom', moiMeme ? 'Vous' : nomCase));
-    if (moiMeme && peutCommenter && !lienPose) {
-      lienPose = true;
-      const ouvert = commentaireOuvert === m.cle;
-      const lien = bouton(commentaire ? '✎' : '✎ un mot', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
-        (commentaire ? 'Modifier mon commentaire, ' : 'Ajouter un commentaire, ') + quand);
-      lien.setAttribute('aria-expanded', ouvert);
-      span.appendChild(lien);
-    }
     if (commentaire) span.appendChild(el('span', 'commentaire', ' « ' + commentaire + ' »'));
     return span;
   };
@@ -1226,14 +1218,31 @@ function creerCarte(ms) {
   const miennes = ms.filter((x) => estInscrit(x, n));
   const modeUneHeure = uneHeureOuverte === m.cle;
   const qui = el('div', 'inscrits');
-  const lignes = soiree ? ms.map((x) => ({ x, inscrits: x.inscrits, attendus: x.necessaires }))
+  // Soirée : une seule ligne « 16h15 – 18h15 » tant que tout le monde fait les deux heures ; les heures
+  // ne sont détaillées que si quelqu'un n'en fait qu'une (ou si l'on déplie « Une heure seulement ? »).
+  const nomsDe = (x) => x.inscrits.map((c) => sansAccents(lireCase(c).nom.trim())).sort().join('|');
+  const memesInscrits = soiree && ms.every((x) => nomsDe(x) === nomsDe(ms[0]) && x.necessaires === ms[0].necessaires);
+  const detaillee = soiree && (!memesInscrits || modeUneHeure);
+  const lignes = detaillee ? ms.map((x) => ({ x, inscrits: x.inscrits, attendus: x.necessaires }))
     : [{ x: m, inscrits: m.inscrits, attendus: m.necessaires }];
   for (const { x, inscrits, attendus } of lignes) {
     const ligne = el('div', 'inscrits-ligne');
-    if (soiree) ligne.appendChild(el('span', 'inscrits-heure', heureCourte(x.debut)));
+    if (detaillee) ligne.appendChild(el('span', 'inscrits-heure', heureCourte(x.debut)));
     ligne.appendChild(pastilles(inscrits.length, attendus));
     const noms = el('span', 'inscrits-noms');
-    inscrits.forEach((c, i) => { if (i) noms.appendChild(document.createTextNode(', ')); noms.appendChild(personne(c)); });
+    // « Vous » d'abord ; le lien du commentaire en bout de ligne, pour ne pas couper la liste des noms.
+    const tries = inscrits.slice().sort((p, q) => (n && memeNomPage(q, n) ? 1 : 0) - (n && memeNomPage(p, n) ? 1 : 0));
+    tries.forEach((c, i) => { if (i) noms.appendChild(document.createTextNode(', ')); noms.appendChild(personne(c)); });
+    const monCom = tries.find((c) => n && memeNomPage(c, n));
+    if (monCom && peutCommenter && !lienPose) {
+      lienPose = true;
+      const aUnCommentaire = !!lireCase(monCom).commentaire;
+      const ouvert = commentaireOuvert === m.cle;
+      const lien = bouton(aUnCommentaire ? '✎' : '✎ laisser un commentaire', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
+        (aUnCommentaire ? 'Modifier mon commentaire, ' : 'Laisser un commentaire, ') + quand);
+      lien.setAttribute('aria-expanded', ouvert);
+      noms.appendChild(lien);
+    }
     if (!inscrits.length) noms.appendChild(el('span', 'personne', 'personne'));
     ligne.appendChild(noms);
     // « Une heure seulement » dépliée : chaque heure qui manque de monde a son propre petit bouton.
