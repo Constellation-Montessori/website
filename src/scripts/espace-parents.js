@@ -1238,7 +1238,7 @@ function creerCarte(ms) {
       lienPose = true;
       const aUnCommentaire = !!lireCase(monCom).commentaire;
       const ouvert = commentaireOuvert === m.cle;
-      const lien = bouton(aUnCommentaire ? '✎' : '✎ laisser un commentaire', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
+      const lien = bouton(aUnCommentaire ? '✎' : '✎ commentaire', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
         (aUnCommentaire ? 'Modifier mon commentaire, ' : 'Laisser un commentaire, ') + quand);
       lien.setAttribute('aria-expanded', ouvert);
       noms.appendChild(lien);
