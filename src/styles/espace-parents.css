@@ -120,7 +120,9 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .inscrit .commentaire { font-style: italic; color: var(--gris); }
 .inscrits .personne { color: var(--gris); font-style: italic; }
 .action.mini { flex: none; padding: 6px 12px; min-height: 36px; font-size: .9rem; }
-.carte-bas { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-top: 6px; }
+.carte-bas { display: flex; align-items: center; justify-content: flex-end; gap: 6px 12px; flex-wrap: wrap; margin-top: 6px; }
+/* Bouton en bas à droite ; « Une heure seulement ? » à sa gauche. */
+.carte-bas .lien-discret { order: -1; margin-right: auto; }
 .carte-bas .action { min-height: 44px; padding: 10px 22px; }
 .action.renfort { background: transparent; border: 1.5px dashed var(--encre); color: var(--encre); }
 .lien-discret { min-height: 40px; padding: 6px 4px; border: none; background: none; font-family: inherit;
