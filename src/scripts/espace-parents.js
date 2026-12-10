@@ -1242,19 +1242,27 @@ function creerCarte(ms) {
     // Déjà inscrit·e (se retirer : dans « Mes prochaines missions ») ; soirée : l'autre heure manque de monde ?
     if (manquantes.length) bas.appendChild(bouton('Je m’inscris aussi à ' + heuresDe(manquantes), 'action large', (b) => agir('inscrire', manquantes, b)));
   } else if (benevole && manquantes.length) {
-    // Un seul bouton orange : il vise les heures qui manquent de monde (les deux, si les deux manquent).
-    const libelle = soiree ? (manquantes.length === ms.length ? 'Je m’inscris aux deux heures' : 'Je m’inscris à ' + heuresDe(manquantes)) : 'Je m’inscris';
-    bas.appendChild(bouton(libelle, 'action large', (b) => agir('inscrire', manquantes, b)));
-    if (soiree && ouvertes.length === ms.length && manquantes.length < ms.length) {
-      bas.appendChild(bouton('Faire les deux heures', 'lien-creneau petit', (b) => agir('inscrire', ouvertes, b)));
-    } else if (soiree && manquantes.length === ms.length) {
-      const une = el('div', 'une-heure');
-      une.appendChild(document.createTextNode('Une seule heure : '));
-      ms.forEach((x, i) => {
-        if (i) une.appendChild(document.createTextNode(' · '));
-        une.appendChild(bouton(heureCourte(x.debut), 'lien-creneau petit', (b) => agir('inscrire', [x], b), 'Je m’inscris seulement à ' + heureCourte(x.debut) + ', ' + quand));
-      });
-      bas.appendChild(une);
+    if (soiree && ouvertes.length === ms.length) {
+      // Soirée : par défaut, on s'inscrit aux deux heures (16h15 – 18h15), même si une heure est déjà complète.
+      // Une seule heure reste possible en cas d'indisponibilité, mais repliée derrière un petit lien,
+      // pour que tout le monde ne prenne pas seulement la première.
+      bas.appendChild(bouton('Je m’inscris de ' + heureCourte(ms[0].debut) + ' à ' + heureCourte(ms[ms.length - 1].fin), 'action large',
+        (b) => agir('inscrire', ouvertes, b)));
+      if (uneHeureOuverte === m.cle) {
+        const une = el('div', 'une-heure');
+        une.appendChild(el('span', null, 'Je ne peux venir qu’une heure : '));
+        manquantes.forEach((x, i) => {
+          if (i) une.appendChild(document.createTextNode(' · '));
+          une.appendChild(bouton(heureCourte(x.debut) + ' – ' + heureCourte(x.fin), 'lien-creneau petit', (b) => { uneHeureOuverte = ''; agir('inscrire', [x], b); },
+            'Je m’inscris seulement de ' + heureCourte(x.debut) + ' à ' + heureCourte(x.fin) + ', ' + quand));
+        });
+        bas.appendChild(une);
+      } else {
+        bas.appendChild(bouton('Seulement une heure ?', 'lien-discret', () => { uneHeureOuverte = m.cle; rendre(); }));
+      }
+    } else {
+      // Mission simple, ou soirée dont une heure n'a plus de case : on vise ce qui reste.
+      bas.appendChild(bouton(soiree ? 'Je m’inscris à ' + heuresDe(manquantes) : 'Je m’inscris', 'action large', (b) => agir('inscrire', manquantes, b)));
     }
   } else if (benevole && ouvertes.length) {
     // Complet partout, mais il reste une case : renfort, sans faire concurrence à un bouton orange.
@@ -1274,6 +1282,7 @@ const memeNomPage = (c, n) => c === n || c.indexOf(n + ' ') === 0;
 // ----- Commentaire sur son inscription (« j’arrive vers 14h ») -----
 // Écrit dans la case du classeur après le nom, entre parenthèses ; visible de tous à côté du nom.
 const MAX_COMMENTAIRE = 60; // comme dans Code.ts
+let uneHeureOuverte = ''; // clé de la soirée dont l'option « une seule heure » est dépliée
 let commentaireOuvert = ''; // clé de la carte dont le champ est ouvert
 let commentaireBrouillon = ''; // ce qui est tapé (gardé si la liste se redessine)
 

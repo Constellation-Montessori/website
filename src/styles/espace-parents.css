@@ -120,7 +120,9 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .action.renfort { background: transparent; border: 1.5px dashed var(--encre); color: var(--encre); }
 .lien-mot { margin: 0 2px 0 4px; padding: 6px 4px; border: none; background: none; font-family: inherit; font-size: .85rem;
             color: var(--gris); text-decoration: underline; cursor: pointer; vertical-align: baseline; }
-.une-heure { font-size: .9rem; color: var(--gris); }
+.une-heure { font-size: .9rem; color: var(--gris); text-align: center; }
+.lien-discret { align-self: center; min-height: 36px; padding: 6px 8px; border: none; background: none; font-family: inherit;
+                font-size: .85rem; color: var(--gris); text-decoration: underline; cursor: pointer; }
 .une-heure .lien-creneau { min-height: 40px; padding: 8px 6px; }
 .lien-creneau.admin { align-self: flex-start; }
 .lien-creneau.petit { font-size: .9rem; padding: 8px 4px; }
