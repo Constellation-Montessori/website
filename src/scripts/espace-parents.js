@@ -1188,55 +1188,63 @@ function creerCarte(ms) {
   carte.appendChild(meta);
   if (m.remarques) { const d = el('div', 'detail'); remplirAvecLiens(d, m.remarques); carte.appendChild(d); }
 
-  // Une ligne par place. Soirée : par heure, chaque heure gardant ses propres boutons.
-  const groupes = ms.length > 1 ? ms.map((x) => [x]) : [ms];
-  const liste = el('ul', 'places');
-  for (const g of groupes) {
-    const x = g[0];
-    const heure = ms.length > 1 ? heureCourte(x.debut) : '';
-    const libres = x.necessaires - x.inscrits.length;
-    const jySuis = estInscrit(x, n);
-    // L'heure d'une soirée : écrite sur la première ligne de l'heure seulement, la colonne reste alignée.
-    let premiere = true;
-    const colonneHeure = (li) => { if (ms.length > 1) li.appendChild(el('span', 'place-heure', premiere ? heure : '')); premiere = false; };
-    for (const c of x.inscrits) {
+  // Une ligne par place. Soirée : un bloc par heure, titré « 16h15 – 17h15 » avec son état (Complet ✓ / Il manque 1) ;
+  // le renfort d'une heure complète est un petit bouton dans ce titre, pour qu'on voie bien de quelle heure il s'agit.
+  const soiree = ms.length > 1;
+  for (const x of soiree ? ms : [ms[0]]) {
+    const groupe = soiree ? ms.filter((y) => y === x) : ms;
+    const heure = soiree ? heureCourte(x.debut) : '';
+    const inscrits = soiree ? x.inscrits : [...new Set(ms.flatMap((y) => y.inscrits))];
+    const libres = soiree ? x.necessaires - x.inscrits.length : places;
+    const jySuis = groupe.some((y) => estInscrit(y, n));
+    const peutPrendre = benevole && !confirme && groupe.every((y) => y.modifiable && !estInscrit(y, n) && y.casesLibres > 0);
+    const renfort = peutPrendre && libres <= 0;
+    const bloc = el('div', 'heure-bloc' + (soiree ? ' soiree ' + (libres > 0 ? 'manque' : 'complet') : ''));
+    if (soiree) {
+      const tete = el('div', 'heure-tete');
+      tete.appendChild(el('span', 'heure-titre', heureCourte(x.debut) + ' – ' + heureCourte(x.fin)));
+      tete.appendChild(el('span', 'heure-etat', libres > 0 ? 'Il manque ' + libres : 'Complet ✓'));
+      if (renfort) tete.appendChild(bouton('+ En renfort', 'lien-creneau petit renfort', (b) => agir('inscrire', groupe, b), 'Venir en renfort de ' + heure + ', ' + quand));
+      bloc.appendChild(tete);
+    }
+    const liste = el('ul', 'places');
+    for (const c of inscrits) {
       const { nom: qui, commentaire } = lireCase(c);
       const moiMeme = !!n && memeNomPage(c, n);
       const li = el('li', 'place' + (moiMeme ? ' moi' : ''));
-      colonneHeure(li);
       li.appendChild(el('span', 'avatar', initiales(qui)));
       const texte = el('div', 'place-texte');
       texte.appendChild(el('div', 'place-nom', moiMeme ? 'Vous' : qui));
       if (commentaire) texte.appendChild(el('div', 'commentaire', commentaire));
       li.appendChild(texte);
-      if (moiMeme && benevole && x.modifiable && !confirme) {
+      const retirables = groupe.filter((y) => y.modifiable && estInscrit(y, n));
+      if (moiMeme && benevole && retirables.length && !confirme) {
         const outils = el('span', 'place-outils');
         outils.appendChild(bouton('✎', 'outil', () => ouvrirCommentaire(commentaireOuvert === m.cle ? null : ms),
           (commentaire ? 'Modifier mon commentaire, ' : 'Ajouter un commentaire, ') + quand));
-        outils.appendChild(bouton('✕', 'outil', (b) => agir('desinscrire', [x], b), 'Me retirer' + (heure ? ' de ' + heure : '') + ', ' + quand));
+        outils.appendChild(bouton('✕', 'outil', (b) => agir('desinscrire', retirables, b), 'Me retirer' + (heure ? ' de ' + heure : '') + ', ' + quand));
         li.appendChild(outils);
       }
       liste.appendChild(li);
     }
-    const peutPrendre = benevole && !confirme && x.modifiable && !jySuis && x.casesLibres > 0;
-    if (libres > 0 || (peutPrendre && !x.inscrits.length)) {
+    if (libres > 0) {
       const li = el('li', 'place libre');
-      colonneHeure(li);
       li.appendChild(el('span', 'avatar', '+'));
       li.appendChild(el('div', 'place-texte', libres > 1 ? libres + ' places libres' : 'Place libre'));
-      if (peutPrendre) li.appendChild(bouton('Je m’inscris', 'action petit', (b) => agir('inscrire', [x], b), 'Je m’inscris' + (heure ? ' à ' + heure : '') + ', ' + quand));
+      if (peutPrendre) li.appendChild(bouton('Je m’inscris', 'action petit', (b) => agir('inscrire', groupe, b), 'Je m’inscris' + (heure ? ' à ' + heure : '') + ', ' + quand));
       liste.appendChild(li);
-    } else if (peutPrendre) {
-      // Complet, mais il reste une case : on peut venir en renfort.
+    } else if (renfort && !soiree) {
+      // Mission complète, mais il reste une case : on peut venir en renfort.
       const li = el('li', 'place renfort');
-      colonneHeure(li);
       li.appendChild(el('span', 'avatar', '+'));
-      li.appendChild(el('div', 'place-texte', 'Renfort possible'));
-      li.appendChild(bouton('En renfort', 'action secondaire petit', (b) => agir('inscrire', [x], b), 'Venir en renfort' + (heure ? ' à ' + heure : '') + ', ' + quand));
+      li.appendChild(el('div', 'place-texte', 'Complet, renfort possible'));
+      li.appendChild(bouton('En renfort', 'action secondaire petit', (b) => agir('inscrire', groupe, b), 'Venir en renfort, ' + quand));
       liste.appendChild(li);
     }
+    if (!jySuis && !inscrits.length && libres <= 0 && !renfort) continue;
+    bloc.appendChild(liste);
+    carte.appendChild(bloc);
   }
-  carte.appendChild(liste);
 
   // Bas de carte : la confirmation, les deux heures d'un coup, et « Modifier » pour les administrateurs.
   const bas = [];

@@ -106,9 +106,18 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .detail { color: var(--gris); font-size: .9rem; overflow-wrap: anywhere; }
 .detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
 /* Une ligne par place : heure (soirée), rond, nom et commentaire, puis l'action. */
-.places { list-style: none; margin: 4px 0 0; padding: 0; }
+.places { list-style: none; margin: 0; padding: 0; }
+/* Soirée : un bloc par heure, titre « 16h15 – 17h15 » et son état ; le renfort d'une heure complète va dans ce titre. */
+.heure-bloc.soiree { margin-top: 4px; padding: 2px 10px 4px; border-radius: 10px; background: #f6f7f4; }
+.mission.complet .heure-bloc.soiree { background: #fff; }
+.heure-tete { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-height: 36px; }
+.heure-titre { font-weight: 700; font-size: .9rem; color: var(--encre); }
+.heure-etat { font-size: .8rem; font-weight: 700; }
+.soiree.manque .heure-etat { color: #8a4a0c; }
+.soiree.complet .heure-etat { color: #2f5a3a; }
+.heure-tete .renfort { margin-left: auto; min-height: 36px; padding: 4px; }
+.soiree .place:first-child { border-top: none; }
 .place { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; border-top: 1px solid var(--bord); }
-.place-heure { flex: none; width: 2.8rem; font-size: .8rem; font-weight: 700; color: var(--gris); }
 .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
           font-size: .75rem; font-weight: 700; background: #eef0ec; color: var(--gris); }
 .place.moi .avatar { background: var(--encre); color: #fff; }
