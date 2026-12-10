@@ -345,13 +345,21 @@ body.avec-nav.saisie { --nav-bas: 0px; }
 .ps-alerte strong { display: block; }
 .ps-alerte strong::first-letter { text-transform: uppercase; }
 .ps-alerte span { display: block; font-size: .85rem; }
-.ps-grille { display: grid; gap: 6px; margin: 12px 0; align-items: stretch; }
-.ps-tete { display: flex; flex-direction: column; align-items: center; font-size: .8rem; color: var(--gris); line-height: 1.2; text-transform: capitalize; }
-.ps-tete strong { font-size: 1.05rem; color: var(--encre); }
-.ps-tete.aujourdhui, .ps-tete.aujourdhui strong { color: var(--orange); }
-.ps-tete.passe strong { color: var(--gris); }
-.ps-rang { display: flex; align-items: center; font-size: .85rem; color: var(--gris); }
-.ps-case { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.6rem; padding: 6px 2px;
+.ps-grille { display: grid; gap: 4px; margin: 12px 0; }
+/* Façon agenda : chaque jour est une colonne sur fond clair, aujourd'hui sur fond orange pâle. */
+.ps-marge, .ps-col { display: grid; grid-auto-rows: 3.6rem; grid-template-rows: 3.4rem; gap: 6px; }
+.ps-col { padding: 4px; border-radius: 14px; background: #f1f3ef; }
+.ps-col.aujourdhui { background: #fdf1e4; box-shadow: inset 0 0 0 2px var(--orange); }
+.ps-col.passe { opacity: .55; }
+.ps-marge { padding: 4px 0; }
+.ps-tete { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1; }
+.ps-jour-nom { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+.ps-jour-num { display: flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 50%;
+  font-size: 1.1rem; font-weight: 700; color: var(--encre); }
+.ps-col.aujourdhui .ps-jour-nom { color: #b0641f; }
+.ps-col.aujourdhui .ps-jour-num { background: var(--orange); color: #fff; }
+.ps-rang { display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; font-size: .8rem; color: var(--gris); }
+.ps-case { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 4px 2px;
   border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); font: inherit; font-size: 1rem; color: var(--encre); cursor: pointer; }
 .ps-case strong { font-size: 1.35rem; line-height: 1.1; }
 .ps-case span { font-size: .72rem; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -370,8 +378,7 @@ body.avec-nav.saisie { --nav-bas: 0px; }
 .ps-pastille.moyen { background: #c3e0cf; border-color: #a5cfb6; }
 .ps-pastille.beaucoup { background: #8cc3a5; border-color: #6fae8c; }
 .ps-pastille.manque { background: #fbd9b4; border-color: #e8964a; }
-.ps-case.passe { opacity: .6; }
-.ps-case.choisie { border: 2px solid var(--encre); opacity: 1; }
+.ps-case.choisie { border: 2px solid var(--encre); }
 .ps-case.vide { cursor: default; color: var(--gris); font-size: .8rem; background: transparent; border-style: dashed; }
 .ps-detail { padding: 12px 14px 4px; border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); }
 .ps-detail h3 { margin: 0 0 4px; font-size: 1rem; }

@@ -2265,7 +2265,7 @@ function rendreSemainePeri(s) {
 
   // 2. La grille, puis le détail de la case choisie.
   const grille = el('div', 'ps-grille');
-  grille.style.gridTemplateColumns = '3.2rem repeat(' + s.jours.length + ', minmax(0, 1fr))';
+  grille.style.gridTemplateColumns = '3rem repeat(' + s.jours.length + ', minmax(0, 1fr))';
   const detail = el('section', 'ps-detail');
   detail.id = 'ps-detail';
   box.appendChild(grille);
@@ -2284,25 +2284,27 @@ function rendreSemainePeri(s) {
     psChoix = alertes.length ? alertes[0].k : auj || '';
   }
 
+  // Façon agenda : une colonne par jour (en-tête « LUN 30 », aujourd'hui entouré), les heures dans la marge.
   function dessinerGrille() {
     grille.innerHTML = '';
-    grille.appendChild(el('span', ''));
+    const marge = el('div', 'ps-marge');
+    marge.appendChild(el('span', 'ps-tete'));
+    for (const l of lignes) marge.appendChild(el('span', 'ps-rang', l.moment === 'matin' ? 'Matin' : heure(l.debut)));
+    grille.appendChild(marge);
     for (const j of s.jours) {
-      const t = el('span', 'ps-tete' + (j.date === s.aujourdhui ? ' aujourdhui' : j.date < s.aujourdhui ? ' passe' : ''));
-      t.appendChild(el('span', '', j.date === s.aujourdhui ? 'Auj.' : jourCourt(j.date)));
-      t.appendChild(el('strong', '', String(Number(j.date.slice(8)))));
-      grille.appendChild(t);
-    }
-    for (const l of lignes) {
-      grille.appendChild(el('span', 'ps-rang', l.moment === 'matin' ? 'Matin' : heure(l.debut)));
-      for (const j of s.jours) {
+      const col = el('div', 'ps-col' + (j.date === s.aujourdhui ? ' aujourdhui' : j.date < s.aujourdhui ? ' passe' : ''));
+      const t = el('span', 'ps-tete');
+      t.appendChild(el('span', 'ps-jour-nom', jourCourt(j.date)));
+      t.appendChild(el('span', 'ps-jour-num', String(Number(j.date.slice(8)))));
+      if (j.date === s.aujourdhui) t.setAttribute('aria-label', 'Aujourd’hui, ' + jourLong(j.date));
+      col.appendChild(t);
+      for (const l of lignes) {
         const k = j.date + '|' + l.code;
         const c = cases[k];
-        if (!c) { grille.appendChild(el('span', 'ps-case vide', j.fermeture ? 'fermé' : '–')); continue; }
+        if (!c) { col.appendChild(el('span', 'ps-case vide', j.fermeture ? 'fermé' : '–')); continue; }
         const n = c.enfants.length;
         const niveau = n === 0 ? ' zero' : n <= 3 ? ' peu' : n <= 6 ? ' moyen' : ' beaucoup';
-        const b = el('button', 'ps-case' + (c.manque ? ' manque' : niveau) +
-          (j.date < s.aujourdhui ? ' passe' : '') + (k === psChoix ? ' choisie' : ''));
+        const b = el('button', 'ps-case' + (c.manque ? ' manque' : niveau) + (k === psChoix ? ' choisie' : ''));
         b.type = 'button';
         b.setAttribute('aria-pressed', k === psChoix);
         b.setAttribute('aria-label', titreCase(k) + ' : ' + n + ' enfant' + (n > 1 ? 's' : '') +
@@ -2312,8 +2314,9 @@ function rendreSemainePeri(s) {
         b.appendChild(el('span', '', c.manque ? '⚠ ' + c.adultes + ' sur ' + c.equipe.besoin
           : na ? na + (na > 1 ? ' adultes' : ' adulte') : 'personne'));
         b.onclick = () => { psChoix = k; dessinerGrille(); };
-        grille.appendChild(b);
+        col.appendChild(b);
       }
+      grille.appendChild(col);
     }
     dessinerDetail();
   }
