@@ -1181,7 +1181,8 @@ function creerCarte(ms) {
   const carte = el('div', 'mission ' + (places > 0 ? 'manque' : 'complet'));
   carte.style.setProperty('--type', infosType(m.type).couleur);
 
-  carte.appendChild(el('div', 'titre', m.intitule));
+  // L'émoticône du type devant l'intitulé, comme dans « Mes prochaines missions ».
+  carte.appendChild(el('div', 'titre', (m.type ? emoji(m.type) + ' ' : '') + m.intitule));
   const meta = el('div', 'carte-meta', [m.type, horaireCarte(ms), m.lieu].filter(Boolean).join(' · '));
   if (places <= 0) meta.appendChild(el('span', 'carte-complet', ' · Complet ✓'));
   carte.appendChild(meta);
