@@ -107,24 +107,28 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
             font-size: .8rem; font-weight: 700; line-height: 1.5; background: var(--type); color: #fff; }
 .detail { color: var(--gris); font-size: .9rem; overflow-wrap: anywhere; }
 .detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
-.inscrits { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--bord); display: flex; flex-direction: column; gap: 4px;
+.inscrits { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--bord); display: flex; flex-direction: column; gap: 2px;
             font-size: .95rem; line-height: 1.35; overflow-wrap: anywhere; }
-.inscrits-ligne { display: flex; gap: 8px; align-items: baseline; }
-.inscrits-heure { flex: none; width: 2.8rem; font-size: .8rem; font-weight: 700; color: var(--gris); }
+.inscrits-ligne { display: flex; gap: 8px; align-items: center; min-height: 28px; }
+.inscrits-heure { flex: none; width: 2.6rem; font-size: .8rem; font-weight: 700; color: var(--gris); }
+/* Une pastille par adulte attendu : pleine = quelqu'un, vide (orange pointillé) = place à prendre. */
+.pastilles { flex: none; display: inline-flex; gap: 3px; }
+.pastille-place { width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed #c98a45; }
+.pastille-place.prise { border: none; background: var(--type, var(--encre)); }
+.inscrits-noms { flex: 1; min-width: 0; }
 .inscrit.moi .inscrit-nom { font-weight: 800; }
 .inscrit .commentaire { font-style: italic; color: var(--gris); }
-.inscrits .libre { color: #8a4a0c; }
-.inscrits .plein { color: #2f5a3a; font-size: .85rem; }
-.carte-bas { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 8px; }
-.action.large { width: 100%; padding: 12px 14px; border-radius: 12px; text-align: center; }
+.inscrits .personne { color: var(--gris); font-style: italic; }
+.action.mini { flex: none; padding: 6px 12px; min-height: 36px; font-size: .9rem; }
+.carte-bas { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-top: 6px; }
+.carte-bas .action { min-height: 44px; padding: 10px 22px; }
 .action.renfort { background: transparent; border: 1.5px dashed var(--encre); color: var(--encre); }
+.lien-discret { min-height: 40px; padding: 6px 4px; border: none; background: none; font-family: inherit;
+                font-size: .9rem; color: var(--gris); text-decoration: underline; cursor: pointer; }
+.lien-admin { margin-left: 6px; padding: 4px 2px; border: none; background: none; font-family: inherit; font-size: .85rem;
+              color: var(--encre); text-decoration: underline; cursor: pointer; }
 .lien-mot { margin: 0 2px 0 4px; padding: 6px 4px; border: none; background: none; font-family: inherit; font-size: .85rem;
             color: var(--gris); text-decoration: underline; cursor: pointer; vertical-align: baseline; }
-.une-heure { font-size: .9rem; color: var(--gris); text-align: center; }
-.lien-discret { align-self: center; min-height: 36px; padding: 6px 8px; border: none; background: none; font-family: inherit;
-                font-size: .85rem; color: var(--gris); text-decoration: underline; cursor: pointer; }
-.une-heure .lien-creneau { min-height: 40px; padding: 8px 6px; }
-.lien-creneau.admin { align-self: flex-start; }
 .lien-creneau.petit { font-size: .9rem; padding: 8px 4px; }
 .lien-creneau { border: none; background: none; color: var(--encre); text-decoration: underline; cursor: pointer;
                 font-family: inherit; font-size: 1rem; font-weight: 700; padding: 10px 4px; min-height: 44px; }
