@@ -355,9 +355,21 @@ body.avec-nav.saisie { --nav-bas: 0px; }
   border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); font: inherit; font-size: 1rem; color: var(--encre); cursor: pointer; }
 .ps-case strong { font-size: 1.35rem; line-height: 1.1; }
 .ps-case span { font-size: .72rem; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* Couleur des cases : plus c'est foncé, plus il y a d'enfants ; orange s'il manque un adulte. */
 .ps-case.zero strong { color: var(--gris); font-weight: 400; }
-.ps-case.manque { background: #fdf1e4; border-color: #e0a468; }
+.ps-case.peu { background: #d9ebe0; border-color: #b9d8c4; }
+.ps-case.moyen { background: #c3e0cf; border-color: #a5cfb6; }
+.ps-case.beaucoup { background: #8cc3a5; border-color: #6fae8c; }
+.ps-case.peu span, .ps-case.moyen span, .ps-case.beaucoup span { color: #24543b; }
+.ps-case.manque { background: #fbd9b4; border-color: #e8964a; }
+.ps-case.manque strong { color: #6b3d0f; }
 .ps-case.manque span { color: #8a4a0c; font-weight: 700; }
+.ps-legende { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: -4px 0 12px; font-size: .75rem; color: var(--gris); }
+.ps-pastille { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid transparent; }
+.ps-pastille.peu { background: #d9ebe0; border-color: #b9d8c4; }
+.ps-pastille.moyen { background: #c3e0cf; border-color: #a5cfb6; }
+.ps-pastille.beaucoup { background: #8cc3a5; border-color: #6fae8c; }
+.ps-pastille.manque { background: #fbd9b4; border-color: #e8964a; }
 .ps-case.passe { opacity: .6; }
 .ps-case.choisie { border: 2px solid var(--encre); opacity: 1; }
 .ps-case.vide { cursor: default; color: var(--gris); font-size: .8rem; background: transparent; border-style: dashed; }

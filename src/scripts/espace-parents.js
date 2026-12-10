@@ -2237,13 +2237,15 @@ function rendreSemainePeri(s) {
   for (const k of Object.keys(cases).sort()) {
     const c = cases[k];
     if (c.jour.date < s.aujourdhui) continue;
+    if (c.jour.date === s.aujourdhui && versMinutes(c.creneau.fin) <= versMinutes(heureParis())) continue; // déjà fini
     const h = heure(c.creneau.debut) + ' : ';
     if (c.manque) ajouterAlerte(k, 'manque', 'il manque un adulte', h + c.enfants.length + (c.enfants.length > 1 ? ' enfants, ' : ' enfant, ') +
       (c.adultes ? c.adultes + ' adulte sur ' + c.equipe.besoin : 'aucun adulte'));
     if (c.equipe.inconnus.length) ajouterAlerte(k, 'inconnu', 'nom à vérifier', c.equipe.inconnus.join(', ') + ' : introuvable dans l’appli');
   }
   alertes.sort((x, y) => x.k.localeCompare(y.k));
-  const aVenir = s.jours.some((j) => j.date >= s.aujourdhui);
+  const aVenir = s.jours.some((j) => j.date > s.aujourdhui) ||
+    Object.keys(cases).some((k) => k.indexOf(s.aujourdhui + '|') === 0 && versMinutes(cases[k].creneau.fin) > versMinutes(heureParis()));
   if (aVenir) {
     const bloc = el('section', 'ps-alertes');
     if (!alertes.length) bloc.appendChild(el('p', 'ps-ok', '✓ Tous les créneaux à venir ont assez d’adultes.'));
@@ -2267,6 +2269,14 @@ function rendreSemainePeri(s) {
   const detail = el('section', 'ps-detail');
   detail.id = 'ps-detail';
   box.appendChild(grille);
+  const legende = el('p', 'ps-legende');
+  for (const [cls, texte] of [['peu', '1 à 3 enfants'], ['moyen', '4 à 6'], ['beaucoup', '7 et plus'], ['manque', 'manque un adulte']]) {
+    const x = el('span', 'ps-pastille ' + cls);
+    x.setAttribute('aria-hidden', 'true');
+    legende.appendChild(x);
+    legende.appendChild(document.createTextNode(texte + ' '));
+  }
+  box.appendChild(legende);
   box.appendChild(detail);
   // Case affichée par défaut : la première alerte, sinon le premier créneau d'aujourd'hui avec des enfants.
   if (!cases[psChoix]) {
@@ -2290,15 +2300,17 @@ function rendreSemainePeri(s) {
         const c = cases[k];
         if (!c) { grille.appendChild(el('span', 'ps-case vide', j.fermeture ? 'fermé' : '–')); continue; }
         const n = c.enfants.length;
-        const b = el('button', 'ps-case' + (c.manque ? ' manque' : '') + (n ? '' : ' zero') +
+        const niveau = n === 0 ? ' zero' : n <= 3 ? ' peu' : n <= 6 ? ' moyen' : ' beaucoup';
+        const b = el('button', 'ps-case' + (c.manque ? ' manque' : niveau) +
           (j.date < s.aujourdhui ? ' passe' : '') + (k === psChoix ? ' choisie' : ''));
         b.type = 'button';
         b.setAttribute('aria-pressed', k === psChoix);
         b.setAttribute('aria-label', titreCase(k) + ' : ' + n + ' enfant' + (n > 1 ? 's' : '') +
           (c.manque ? ', il manque un adulte' : ''));
         b.appendChild(el('strong', '', String(n)));
-        b.appendChild(el('span', '', c.manque ? c.adultes + ' sur ' + c.equipe.besoin
-          : c.equipe.adultes.length ? c.equipe.adultes.length + (c.equipe.adultes.length > 1 ? ' adultes' : ' adulte') : 'personne'));
+        const na = c.equipe.adultes.length;
+        b.appendChild(el('span', '', c.manque ? '⚠ ' + c.adultes + ' sur ' + c.equipe.besoin
+          : na ? na + (na > 1 ? ' adultes' : ' adulte') : 'personne'));
         b.onclick = () => { psChoix = k; dessinerGrille(); };
         grille.appendChild(b);
       }
