@@ -1158,16 +1158,18 @@ function rendreSemaine() {
 }
 
 /**
- * Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues.
- * En haut l'intitulé, puis « type · horaire · lieu » et les remarques. Ensuite une ligne par place :
- * une personne (son commentaire dessous ; sur sa propre ligne, ✎ commentaire et ✕ se retirer),
- * ou les places libres en pointillés avec « Je m’inscris ». Une soirée range ses places par heure.
+ * Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues. De haut en bas :
+ *  - émoticône et intitulé, l'état à droite (« il manque 1 » / « complet ✓ ») ; horaire · lieu ; remarques ;
+ *  - les inscrits, un par ligne avec leur commentaire (soirée : une ligne par heure, l'heure à gauche) ;
+ *  - le bas selon la situation : un seul bouton orange qui vise l'heure qui manque, ou « ✓ Vous êtes
+ *    inscrit·e » avec Commentaire / Me retirer, ou « + Venir en renfort » quand c'est complet.
  */
 function creerCarte(ms) {
   const m = ms[0];
   const n = nom();
   const benevole = moi().benevole && !!n;
   const confirme = confirmeCarte(ms);
+  const soiree = ms.length > 1;
   const places = Math.max(...ms.map((x) => x.necessaires - x.inscrits.length));
   const el = (tag, cls, texte) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texte != null) e.textContent = texte; return e; };
   const bouton = (texte, cls, lancer, etiquette) => {
@@ -1178,86 +1180,97 @@ function creerCarte(ms) {
     return b;
   };
   const quand = m.intitule + ', ' + formatJour(m.date);
+  const heuresDe = (liste) => liste.map((x) => heureCourte(x.debut)).join(' et ');
   const carte = el('div', 'mission ' + (places > 0 ? 'manque' : 'complet'));
   carte.style.setProperty('--type', infosType(m.type).couleur);
 
-  // L'émoticône du type devant l'intitulé, comme dans « Mes prochaines missions ».
-  carte.appendChild(el('div', 'titre', (m.type ? emoji(m.type) + ' ' : '') + m.intitule));
-  const meta = el('div', 'carte-meta', [m.type, horaireCarte(ms), m.lieu].filter(Boolean).join(' · '));
-  if (places <= 0) meta.appendChild(el('span', 'carte-complet', ' · Complet ✓'));
-  carte.appendChild(meta);
+  // Haut : émoticône et intitulé, l'état à droite ; puis horaire · lieu, et les remarques.
+  const haut = el('div', 'carte-haut');
+  haut.appendChild(el('div', 'titre', (m.type ? emoji(m.type) + ' ' : '') + m.intitule));
+  haut.appendChild(el('span', 'carte-etat', places > 0 ? 'il manque ' + places : 'complet ✓'));
+  carte.appendChild(haut);
+  carte.appendChild(el('div', 'carte-meta', [horaireCarte(ms), m.lieu].filter(Boolean).join(' · ')));
   if (m.remarques) { const d = el('div', 'detail'); remplirAvecLiens(d, m.remarques); carte.appendChild(d); }
 
-  // Une ligne par place. Soirée : un bloc par heure, titré « 16h15 – 17h15 » avec son état (Complet ✓ / Il manque 1) ;
-  // le renfort d'une heure complète est un petit bouton dans ce titre, pour qu'on voie bien de quelle heure il s'agit.
-  const soiree = ms.length > 1;
-  for (const x of soiree ? ms : [ms[0]]) {
-    const groupe = soiree ? ms.filter((y) => y === x) : ms;
-    const heure = soiree ? heureCourte(x.debut) : '';
-    const inscrits = soiree ? x.inscrits : [...new Set(ms.flatMap((y) => y.inscrits))];
-    const libres = soiree ? x.necessaires - x.inscrits.length : places;
-    const jySuis = groupe.some((y) => estInscrit(y, n));
-    const peutPrendre = benevole && !confirme && groupe.every((y) => y.modifiable && !estInscrit(y, n) && y.casesLibres > 0);
-    const renfort = peutPrendre && libres <= 0;
-    const bloc = el('div', 'heure-bloc' + (soiree ? ' soiree ' + (libres > 0 ? 'manque' : 'complet') : ''));
-    if (soiree) {
-      const tete = el('div', 'heure-tete');
-      tete.appendChild(el('span', 'heure-titre', heureCourte(x.debut) + ' – ' + heureCourte(x.fin)));
-      tete.appendChild(el('span', 'heure-etat', libres > 0 ? 'Il manque ' + libres : 'Complet ✓'));
-      if (renfort) tete.appendChild(bouton('+ En renfort', 'lien-creneau petit renfort', (b) => agir('inscrire', groupe, b), 'Venir en renfort de ' + heure + ', ' + quand));
-      bloc.appendChild(tete);
+  // Les inscrits : « Vous » en gras, le commentaire en italique. Soirée : une ligne par heure.
+  const qui = el('div', 'inscrits');
+  const personne = (c) => {
+    const { nom: nomCase, commentaire } = lireCase(c);
+    const span = el('span', 'inscrit' + (n && memeNomPage(c, n) ? ' moi' : ''));
+    span.appendChild(el('span', 'inscrit-nom', n && memeNomPage(c, n) ? 'Vous' : nomCase));
+    if (commentaire) span.appendChild(el('span', 'commentaire', ' « ' + commentaire + ' »'));
+    return span;
+  };
+  if (soiree) {
+    for (const x of ms) {
+      const ligne = el('div', 'inscrits-ligne');
+      ligne.appendChild(el('span', 'inscrits-heure', heureCourte(x.debut)));
+      const noms = el('span', 'inscrits-noms');
+      x.inscrits.forEach((c, i) => { if (i) noms.appendChild(document.createTextNode(', ')); noms.appendChild(personne(c)); });
+      const manquent = x.necessaires - x.inscrits.length;
+      if (!x.inscrits.length) noms.appendChild(el('span', 'libre', 'Personne encore'));
+      else noms.appendChild(el('span', manquent > 0 ? 'libre' : 'plein', manquent > 0 ? ' · il manque ' + manquent : ' · complet'));
+      ligne.appendChild(noms);
+      qui.appendChild(ligne);
     }
-    const liste = el('ul', 'places');
-    for (const c of inscrits) {
-      const { nom: qui, commentaire } = lireCase(c);
-      const moiMeme = !!n && memeNomPage(c, n);
-      const li = el('li', 'place' + (moiMeme ? ' moi' : ''));
-      li.appendChild(el('span', 'avatar', initiales(qui)));
-      const texte = el('div', 'place-texte');
-      texte.appendChild(el('div', 'place-nom', moiMeme ? 'Vous' : qui));
-      if (commentaire) texte.appendChild(el('div', 'commentaire', commentaire));
-      li.appendChild(texte);
-      const retirables = groupe.filter((y) => y.modifiable && estInscrit(y, n));
-      if (moiMeme && benevole && retirables.length && !confirme) {
-        const outils = el('span', 'place-outils');
-        outils.appendChild(bouton('✎', 'outil', () => ouvrirCommentaire(commentaireOuvert === m.cle ? null : ms),
-          (commentaire ? 'Modifier mon commentaire, ' : 'Ajouter un commentaire, ') + quand));
-        outils.appendChild(bouton('✕', 'outil', (b) => agir('desinscrire', retirables, b), 'Me retirer' + (heure ? ' de ' + heure : '') + ', ' + quand));
-        li.appendChild(outils);
-      }
-      liste.appendChild(li);
-    }
-    if (libres > 0) {
-      const li = el('li', 'place libre');
-      li.appendChild(el('span', 'avatar', '+'));
-      li.appendChild(el('div', 'place-texte', libres > 1 ? libres + ' places libres' : 'Place libre'));
-      if (peutPrendre) li.appendChild(bouton('Je m’inscris', 'action petit', (b) => agir('inscrire', groupe, b), 'Je m’inscris' + (heure ? ' à ' + heure : '') + ', ' + quand));
-      liste.appendChild(li);
-    } else if (renfort && !soiree) {
-      // Mission complète, mais il reste une case : on peut venir en renfort.
-      const li = el('li', 'place renfort');
-      li.appendChild(el('span', 'avatar', '+'));
-      li.appendChild(el('div', 'place-texte', 'Complet, renfort possible'));
-      li.appendChild(bouton('En renfort', 'action secondaire petit', (b) => agir('inscrire', groupe, b), 'Venir en renfort, ' + quand));
-      liste.appendChild(li);
-    }
-    if (!jySuis && !inscrits.length && libres <= 0 && !renfort) continue;
-    bloc.appendChild(liste);
-    carte.appendChild(bloc);
+  } else {
+    for (const c of m.inscrits) { const ligne = el('div', 'inscrits-ligne'); ligne.appendChild(personne(c)); qui.appendChild(ligne); }
+    if (places > 0) qui.appendChild(el('div', 'inscrits-ligne libre', m.inscrits.length ? (places > 1 ? places + ' places libres' : '1 place libre') : 'Personne encore'));
   }
+  carte.appendChild(qui);
 
-  // Bas de carte : la confirmation, les deux heures d'un coup, et « Modifier » pour les administrateurs.
-  const bas = [];
-  if (confirme) bas.push(el('span', 'action confirme', confirmation.texte));
-  const deuxHeures = ms.filter((x) => x.modifiable && !estInscrit(x, n) && x.casesLibres > 0 && manque(x));
-  if (benevole && !confirme && ms.length > 1 && deuxHeures.length === ms.length) {
-    bas.push(bouton('Je m’inscris aux deux heures', 'action', (b) => agir('inscrire', ms, b)));
+  // Bas de carte, selon la situation.
+  const bas = el('div', 'carte-bas');
+  const miennes = ms.filter((x) => estInscrit(x, n));
+  const ouvertes = ms.filter((x) => x.modifiable && !estInscrit(x, n) && x.casesLibres > 0);
+  const manquantes = ouvertes.filter(manque);
+  if (confirme) {
+    bas.appendChild(el('div', 'action large confirme', confirmation.texte));
+  } else if (benevole && miennes.length) {
+    const zone = el('div', 'zone-inscrit');
+    zone.appendChild(el('div', 'zone-inscrit-texte', '✓ Vous êtes inscrit·e' + (uneSeuleHeure(ms, miennes) ? ' à ' + heuresDe(miennes) : '')));
+    const retirables = miennes.filter((x) => x.modifiable);
+    if (retirables.length) {
+      const boutons = el('div', 'zone-inscrit-boutons');
+      const ouvert = commentaireOuvert === m.cle;
+      const bc = bouton('💬 ' + (monCommentaire(ms, n) ? 'Modifier' : 'Commentaire'), 'action secondaire', () => ouvrirCommentaire(ouvert ? null : ms),
+        (monCommentaire(ms, n) ? 'Modifier mon commentaire, ' : 'Ajouter un commentaire, ') + quand);
+      bc.setAttribute('aria-expanded', ouvert);
+      boutons.appendChild(bc);
+      boutons.appendChild(bouton('Me retirer', 'action secondaire', (b) => agir('desinscrire', retirables, b), 'Me retirer de ' + quand));
+      zone.appendChild(boutons);
+    }
+    bas.appendChild(zone);
+    // Soirée : l'autre heure manque de monde ? Le seul bouton orange de la carte la propose.
+    if (manquantes.length) bas.appendChild(bouton('Je m’inscris aussi à ' + heuresDe(manquantes), 'action large', (b) => agir('inscrire', manquantes, b)));
+  } else if (benevole && manquantes.length) {
+    // Un seul bouton orange : il vise les heures qui manquent de monde (les deux, si les deux manquent).
+    const libelle = soiree ? (manquantes.length === ms.length ? 'Je m’inscris aux deux heures' : 'Je m’inscris à ' + heuresDe(manquantes)) : 'Je m’inscris';
+    bas.appendChild(bouton(libelle, 'action large', (b) => agir('inscrire', manquantes, b)));
+    if (soiree && ouvertes.length === ms.length && manquantes.length < ms.length) {
+      bas.appendChild(bouton('Faire les deux heures', 'lien-creneau petit', (b) => agir('inscrire', ouvertes, b)));
+    } else if (soiree && manquantes.length === ms.length) {
+      const une = el('div', 'une-heure');
+      une.appendChild(document.createTextNode('Une seule heure : '));
+      ms.forEach((x, i) => {
+        if (i) une.appendChild(document.createTextNode(' · '));
+        une.appendChild(bouton(heureCourte(x.debut), 'lien-creneau petit', (b) => agir('inscrire', [x], b), 'Je m’inscris seulement à ' + heureCourte(x.debut) + ', ' + quand));
+      });
+      bas.appendChild(une);
+    }
+  } else if (benevole && ouvertes.length) {
+    // Complet partout, mais il reste une case : renfort, sans faire concurrence à un bouton orange.
+    bas.appendChild(bouton('+ Venir en renfort' + (soiree && ouvertes.length < ms.length ? ' à ' + heuresDe(ouvertes) : ''), 'action large renfort',
+      (b) => agir('inscrire', ouvertes, b), 'Venir en renfort, ' + quand));
   }
-  if (moi().admin && ms.every((x) => x.modifiable)) bas.push(bouton('Modifier', 'lien-creneau petit', () => ouvrirMission(ms)));
-  if (bas.length) { const actions = el('div', 'actions'); bas.forEach((b) => actions.appendChild(b)); carte.appendChild(actions); }
+  if (moi().admin && ms.every((x) => x.modifiable)) bas.appendChild(bouton('Modifier', 'lien-creneau petit admin', () => ouvrirMission(ms)));
+  if (bas.childNodes.length) carte.appendChild(bas);
   if (commentaireOuvert === m.cle) carte.appendChild(formulaireCommentaire(ms));
   return carte;
 }
+
+/** Soirée où l'on ne fait qu'une des deux heures : on précise laquelle. */
+const uneSeuleHeure = (ms, miennes) => ms.length > 1 && miennes.length < ms.length;
 
 /** « Thomas PETIT (j'arrive vers 19h) » est bien Thomas PETIT (comme estInscrit, case par case). */
 const memeNomPage = (c, n) => c === n || c.indexOf(n + ' ') === 0;
