@@ -742,15 +742,6 @@ const monCommentaire = (ms, n) => {
   for (const m of ms) { const x = m.inscrits.find((y) => y === n || y.indexOf(n + ' ') === 0); if (x) return lireCase(x).commentaire; }
   return '';
 };
-/** Écrit des noms dans el, chaque commentaire en italique après le nom : « Céline MARTIN · j’arrive vers 14h ». */
-function ecrireNoms(el, noms) {
-  noms.forEach((x, i) => {
-    if (i) el.appendChild(document.createTextNode(', '));
-    const { nom: qui, commentaire } = lireCase(x);
-    el.appendChild(document.createTextNode(qui));
-    if (commentaire) { const c = document.createElement('em'); c.className = 'commentaire'; c.textContent = ' · ' + commentaire; el.appendChild(c); }
-  });
-}
 
 // Une soirée de périscolaire est faite de deux missions d'une heure, réunies sur une seule carte.
 const DebutSoir = '16:15', MilieuSoir = '17:15', FinSoir = '18:15';
@@ -1166,60 +1157,76 @@ function rendreSemaine() {
   for (const ms of duJourChoisi) detail.appendChild(creerCarte(ms));
 }
 
-/** Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues. */
+/**
+ * Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues. De haut en bas :
+ *  - le type, l'horaire et l'état (« Il manque 1 » en orange, « Complet ✓ » en vert) ;
+ *  - l'intitulé, puis le lieu et les remarques ;
+ *  - les personnes, une par ligne (moi en gras), leur commentaire dessous, et les places libres ;
+ *    sur une soirée dont une seule heure est incomplète, les personnes sont rangées par heure ;
+ *  - les boutons, en bas, sur toute la largeur.
+ */
 function creerCarte(ms) {
   const m = ms[0];
+  const n = nom();
   const places = Math.max(...ms.map((x) => x.necessaires - x.inscrits.length));
-  // Soirée dont une seule heure est incomplète : on détaille heure par heure.
   const parHeure = ms.length === 2 && manque(ms[0]) !== manque(ms[1]);
-  const carte = document.createElement('div');
-  carte.className = 'mission ' + (places > 0 ? 'manque' : 'complet');
-  carte.innerHTML =
-    '<div class="infos"><div class="titre"></div><div class="detail"></div>' +
-    '<div class="noms"></div><div class="etat"></div></div><div class="actions"></div>';
-  carte.querySelector('.titre').textContent = horaireCarte(ms) + ' · ' + m.intitule;
+  const el = (tag, cls, texte) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texte != null) e.textContent = texte; return e; };
+  const carte = el('div', 'mission ' + (places > 0 ? 'manque' : 'complet'));
   carte.style.setProperty('--type', infosType(m.type).couleur);
-  if (m.type) carte.querySelector('.infos').prepend(pastilleType(m.type));
-  remplirAvecLiens(carte.querySelector('.detail'), [m.lieu, m.remarques].filter(Boolean).join(' · '));
-  if (parHeure) {
-    for (const x of ms) {
-      const ligne = document.createElement('div');
-      const libres = Array(Math.max(0, x.necessaires - x.inscrits.length)).fill('libre');
-      ligne.textContent = horaire(x) + ' : ';
-      ecrireNoms(ligne, x.inscrits.concat(libres));
-      carte.querySelector('.noms').appendChild(ligne);
+
+  const tete = el('div', 'carte-tete');
+  if (m.type) tete.appendChild(pastilleType(m.type));
+  tete.appendChild(el('span', 'carte-heure', horaireCarte(ms)));
+  // Sur une soirée à moitié pleine, les personnes sont rangées par heure : la place libre montre laquelle manque.
+  tete.appendChild(el('span', 'carte-etat', places > 0 ? 'Il manque ' + places : 'Complet ✓'));
+  carte.appendChild(tete);
+  carte.appendChild(el('div', 'titre', m.intitule));
+  const infos = [m.lieu, m.remarques].filter(Boolean).join(' · ');
+  if (infos) { const d = el('div', 'detail'); remplirAvecLiens(d, infos); carte.appendChild(d); }
+
+  // Les personnes : par heure sur une soirée incomplète d'un côté seulement, sinon toutes ensemble.
+  const groupes = parHeure ? ms.map((x) => ({ titre: heureCourte(x.debut), inscrits: x.inscrits, libres: x.necessaires - x.inscrits.length }))
+    : [{ titre: '', inscrits: [...new Set(ms.flatMap((x) => x.inscrits))], libres: places }];
+  const bloc = el('div', 'personnes');
+  for (const g of groupes) {
+    const ligne = el('div', 'personnes-groupe');
+    if (g.titre) ligne.appendChild(el('span', 'personnes-heure', g.titre));
+    const ul = el('ul');
+    for (const x of g.inscrits) {
+      const { nom: qui, commentaire } = lireCase(x);
+      const li = el('li', 'personne' + (n && (x === n || x.indexOf(n + ' ') === 0) ? ' moi' : ''));
+      li.appendChild(el('span', 'personne-nom', qui));
+      if (commentaire) li.appendChild(el('span', 'commentaire', commentaire));
+      ul.appendChild(li);
     }
-  } else {
-    ecrireNoms(carte.querySelector('.noms'), [...new Set(ms.flatMap((x) => x.inscrits))]);
+    if (g.libres > 0) ul.appendChild(el('li', 'personne libre', g.libres > 1 ? g.libres + ' places libres' : 'Place libre'));
+    ligne.appendChild(ul);
+    bloc.appendChild(ligne);
   }
-  const incomplete = ms.find(manque);
-  carte.querySelector('.etat').textContent = places > 0
-    ? 'Il manque ' + places + (places > 1 ? ' personnes' : ' personne') + (parHeure ? ' de ' + incomplete.debut + ' à ' + incomplete.fin : '')
-    : 'Complet ✓';
+  carte.appendChild(bloc);
 
   // Pendant la confirmation, le bouton désactivé évite un second toucher.
   const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : moi().benevole ? boutonsCarte(ms) : [];
+  // Son commentaire : sur une mission où l'on est inscrit·e, pas encore commencée.
+  if (moi().benevole && !confirmeCarte(ms) && ms.some((x) => x.modifiable && estInscrit(x, n))) {
+    boutons.push({ texte: monCommentaire(ms, n) ? '✎ Mon commentaire' : '✎ Commentaire', classe: 'lien-creneau petit',
+      ouvert: commentaireOuvert === m.cle, lancer: () => ouvrirCommentaire(commentaireOuvert === m.cle ? null : ms) });
+  }
   // Administrateurs : modifier ou annuler la mission (pas une fois commencée : elle se corrige dans le classeur).
-  if (moi().admin && ms.every((m) => m.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
-  for (const b of boutons) {
-    const bouton = document.createElement('button');
-    bouton.className = b.classe || 'action';
-    bouton.textContent = b.texte;
-    bouton.disabled = !nom() || !b.lancer;
-    bouton.onclick = () => b.lancer(bouton);
-    carte.querySelector('.actions').appendChild(bouton);
+  if (moi().admin && ms.every((x) => x.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
+  if (boutons.length) {
+    const actions = el('div', 'actions');
+    for (const b of boutons) {
+      const bouton = el('button', b.classe || 'action', b.texte);
+      bouton.type = 'button';
+      bouton.disabled = !n || !b.lancer;
+      if (b.ouvert !== undefined) bouton.setAttribute('aria-expanded', b.ouvert);
+      bouton.onclick = () => b.lancer(bouton);
+      actions.appendChild(bouton);
+    }
+    carte.appendChild(actions);
   }
-  // Sous les noms : ajouter ou modifier son commentaire (mission où l'on est inscrit·e, pas encore commencée).
-  if (moi().benevole && !confirmeCarte(ms) && ms.some((x) => x.modifiable && estInscrit(x, nom()))) {
-    const lien = document.createElement('button');
-    lien.type = 'button';
-    lien.className = 'lien-commentaire';
-    lien.textContent = monCommentaire(ms, nom()) ? '✎ Modifier mon commentaire' : '✎ Ajouter un commentaire';
-    lien.setAttribute('aria-expanded', commentaireOuvert === m.cle);
-    lien.onclick = () => ouvrirCommentaire(commentaireOuvert === m.cle ? null : ms);
-    carte.querySelector('.etat').after(lien);
-  }
-  if (commentaireOuvert === m.cle) { carte.classList.add('avec-commentaire'); carte.appendChild(formulaireCommentaire(ms)); }
+  if (commentaireOuvert === m.cle) carte.appendChild(formulaireCommentaire(ms));
   return carte;
 }
 
@@ -1284,7 +1291,7 @@ function boutonsCarte(ms) {
   const retirables = miennes.filter((m) => m.modifiable);
   const boutons = [];
   if (miennes.length) {
-    if (libres.length) boutons.push({ texte: 'Faire aussi l’autre créneau', lancer: (b) => agir('inscrire', libres, b) });
+    if (libres.length) boutons.push({ texte: 'Aussi à ' + heureCourte(libres[0].debut), lancer: (b) => agir('inscrire', libres, b) });
     boutons.push({ texte: 'Me retirer', classe: 'action secondaire', lancer: retirables.length ? (b) => agir('desinscrire', retirables, b) : null });
   } else if (libres.length === ms.length) {
     // Complet, mais s'il reste une case on peut venir en renfort.

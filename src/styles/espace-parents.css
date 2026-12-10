@@ -93,21 +93,34 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .interrupteur[aria-pressed="true"] .piste { background: var(--orange); }
 .interrupteur[aria-pressed="true"] .piste::after { left: 21px; }
 .jour { margin: 18px 0 8px; font-weight: 700; text-transform: capitalize; }
-.mission { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px;
-           padding: 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
-/* Bande à gauche : couleur du type de mission (--type, posée par le script). */
-.mission { border-left: 6px solid var(--type, var(--bord)); }
+/* Carte d'une mission : tête (type, horaire, état), intitulé, détail, personnes, puis les boutons en bas. */
+.mission { background: var(--carte); border: 1px solid var(--bord); border-left: 6px solid var(--type, var(--bord));
+           border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 .mission.complet { background: var(--vert-pale); }
-.infos { flex: 1; min-width: 0; }
-.titre { font-weight: 700; }
+.carte-tete { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.carte-heure { font-weight: 700; color: var(--encre); font-variant-numeric: tabular-nums; }
+.carte-etat { margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.manque .carte-etat { background: #fdf1e4; border: 1px solid #e0a468; color: #8a4a0c; }
+.complet .carte-etat { background: #fff; border: 1px solid #9fb59a; color: #2f5a3a; }
+.titre { font-weight: 700; font-size: 1.05rem; line-height: 1.3; }
 /* Pastille du type de mission : couleurs définies dans TYPES (script). */
-.pastille { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 999px;
+.pastille { display: inline-block; padding: 2px 10px; border-radius: 999px;
             font-size: .8rem; font-weight: 700; line-height: 1.5; background: var(--type); color: #fff; }
-.detail, .noms { color: var(--gris); font-size: .9rem; margin-top: 2px; overflow-wrap: anywhere; }
+.detail { color: var(--gris); font-size: .9rem; overflow-wrap: anywhere; }
 .detail a { color: var(--encre); font-weight: 700; white-space: nowrap; }
-.etat { font-size: .85rem; font-weight: 700; margin-top: 4px; }
-.manque .etat { color: #a35a14; }
-.actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.personnes { display: grid; gap: 6px; }
+.personnes-groupe { display: flex; align-items: flex-start; gap: 8px; }
+.personnes ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.personnes-heure { flex: none; width: 3rem; padding-top: 5px; font-size: .8rem; font-weight: 700; color: var(--gris); }
+.personne { display: flex; flex-direction: column; padding: 4px 10px; border-radius: 10px; background: #f1f3ef;
+            font-size: .9rem; line-height: 1.3; max-width: 100%; overflow-wrap: anywhere; }
+.complet .personne { background: #fff; }
+.personne.moi .personne-nom { font-weight: 700; color: var(--encre); }
+.personne .commentaire { font-size: .8rem; font-style: italic; color: var(--gris); }
+.personne.libre { background: transparent; border: 1px dashed #e0a468; color: #8a4a0c; }
+.complet .personne.libre { border-color: #9fb59a; color: #2f5a3a; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.lien-creneau.petit { font-size: .9rem; padding: 8px 4px; }
 .lien-creneau { border: none; background: none; color: var(--encre); text-decoration: underline; cursor: pointer;
                 font-family: inherit; font-size: 1rem; font-weight: 700; padding: 10px 4px; min-height: 44px; }
 .panneau-corps .choix { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
@@ -499,11 +512,7 @@ body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà
 .m-designer .action { min-height: 44px; }
 
 /* Commentaire sur son inscription : en italique après le nom, et le petit formulaire dans la carte. */
-.commentaire { color: var(--gris); }
-.mission.avec-commentaire { flex-wrap: wrap; }
-.commentaire-form { flex-basis: 100%; display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--bord); }
+.commentaire-form { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--bord); }
 .commentaire-label { font-size: .85rem; color: var(--gris); }
 .commentaire-champ { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 10px; font: inherit; font-size: 1rem; }
 .commentaire-boutons { display: flex; gap: 8px; }
-.lien-commentaire { display: block; margin-top: 6px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: .9rem;
-  color: var(--encre); text-decoration: underline; cursor: pointer; text-align: left; }
