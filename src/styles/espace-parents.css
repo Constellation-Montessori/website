@@ -335,29 +335,43 @@ body.avec-nav.saisie { --nav-bas: 0px; }
 @media (max-width: 420px) { .onglets.trois button { font-size: .88rem; } }
 /* Semaine du périscolaire (salariés, administrateurs) */
 #ps-semaine .semaine { margin-top: 14px; }
-.ps-jour { margin: 12px 0; padding: 12px 14px 4px; border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); }
-.ps-jour.aujourdhui { border: 2px solid var(--encre); }
-.ps-jour h3 { margin: 0 0 4px; font-size: 1rem; }
-.ps-jour.passe h3 { color: var(--gris); }
-.ps-jour h3::first-letter { text-transform: uppercase; }
-.ps-ferme { margin: 0 0 8px; color: var(--gris); font-style: italic; }
 /* Un créneau : heure à gauche, nombre d'enfants à droite, adultes dessous. La flèche dit qu'on peut déplier. */
-.ps-creneau { border-top: 1px solid var(--bord); }
-.ps-ligne { display: grid; grid-template-columns: 1fr auto 18px; align-items: baseline; row-gap: 2px; padding: 10px 0; list-style: none; }
-.ps-ligne::-webkit-details-marker { display: none; }
-summary.ps-ligne { cursor: pointer; }
-summary.ps-ligne::after { content: "›"; grid-column: 3; grid-row: 1; justify-self: end; color: var(--encre); font-size: 1.3rem; line-height: 1; transition: transform .15s; }
-.ps-creneau[open] > summary.ps-ligne::after { transform: rotate(90deg); }
-.ps-heure { grid-column: 1; grid-row: 1; white-space: nowrap; }
-.ps-nb { grid-column: 2; grid-row: 1; font-weight: 700; white-space: nowrap; }
-.ps-creneau.sans-enfant .ps-nb { font-weight: 400; color: var(--gris); }
+/* Semaine : « À régler », puis la grille (jours en colonnes, créneaux en lignes), puis le détail de la case choisie. */
+.ps-alertes { margin: 12px 0; }
+.ps-alertes h3 { margin: 0 0 6px; font-size: 1rem; }
+.ps-ok { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--vert-pale); color: var(--encre); }
+.ps-alerte { display: block; width: 100%; margin: 0 0 6px; padding: 10px 14px; border-radius: 12px; text-align: left; font: inherit; font-size: 1rem;
+  background: #fdf1e4; border: 1px solid #e0a468; color: #6b3d0f; cursor: pointer; }
+.ps-alerte strong { display: block; }
+.ps-alerte strong::first-letter { text-transform: uppercase; }
+.ps-alerte span { display: block; font-size: .85rem; }
+.ps-grille { display: grid; gap: 6px; margin: 12px 0; align-items: stretch; }
+.ps-tete { display: flex; flex-direction: column; align-items: center; font-size: .8rem; color: var(--gris); line-height: 1.2; text-transform: capitalize; }
+.ps-tete strong { font-size: 1.05rem; color: var(--encre); }
+.ps-tete.aujourdhui, .ps-tete.aujourdhui strong { color: var(--orange); }
+.ps-tete.passe strong { color: var(--gris); }
+.ps-rang { display: flex; align-items: center; font-size: .85rem; color: var(--gris); }
+.ps-case { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.6rem; padding: 6px 2px;
+  border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); font: inherit; font-size: 1rem; color: var(--encre); cursor: pointer; }
+.ps-case strong { font-size: 1.35rem; line-height: 1.1; }
+.ps-case span { font-size: .72rem; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ps-case.zero strong { color: var(--gris); font-weight: 400; }
+.ps-case.manque { background: #fdf1e4; border-color: #e0a468; }
+.ps-case.manque span { color: #8a4a0c; font-weight: 700; }
+.ps-case.passe { opacity: .6; }
+.ps-case.choisie { border: 2px solid var(--encre); opacity: 1; }
+.ps-case.vide { cursor: default; color: var(--gris); font-size: .8rem; background: transparent; border-style: dashed; }
+.ps-detail { padding: 12px 14px 4px; border-radius: 12px; background: var(--carte); border: 1px solid var(--bord); }
+.ps-detail h3 { margin: 0 0 4px; font-size: 1rem; }
+.ps-detail h3::first-letter { text-transform: uppercase; }
+.ps-detail .ps-adultes { display: block; margin-bottom: 10px; }
+.ps-detail .aide { margin: 0 0 10px; }
 .ps-adultes { grid-column: 1 / -1; grid-row: 2; font-size: .85rem; line-height: 1.4; color: var(--gris); }
 .ps-adultes.manque { color: #8a4a0c; }
 .ps-inconnu { color: var(--rouge); }
 .ps-enfants { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 0 12px; list-style: none; }
 .ps-enfants li { padding: 3px 10px; border-radius: 999px; font-size: .9rem; white-space: nowrap; background: var(--vert-pale); border: 1px solid transparent; }
 .ps-enfants li.venu { background: #fdf1e4; border-color: #e0a468; color: #6b3d0f; }
-.ps-exemple { padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: #fdf1e4; border: 1px solid #e0a468; color: #6b3d0f; }
 .pt-tete { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 4px; }
 .pt-jour { margin: 0; }
 .pt-moments { margin: 0; align-self: stretch; display: flex; }
