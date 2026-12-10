@@ -497,3 +497,13 @@ body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà
   border: 1px solid var(--rouge); background: var(--carte); color: var(--rouge); cursor: pointer; font-family: inherit; }
 .m-designer { display: flex; flex-direction: column; gap: 8px; }
 .m-designer .action { min-height: 44px; }
+
+/* Commentaire sur son inscription : en italique après le nom, et le petit formulaire dans la carte. */
+.commentaire { color: var(--gris); }
+.mission.avec-commentaire { flex-wrap: wrap; }
+.commentaire-form { flex-basis: 100%; display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--bord); }
+.commentaire-label { font-size: .85rem; color: var(--gris); }
+.commentaire-champ { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 10px; font: inherit; font-size: 1rem; }
+.commentaire-boutons { display: flex; gap: 8px; }
+.lien-commentaire { display: block; margin-top: 6px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: .9rem;
+  color: var(--encre); text-decoration: underline; cursor: pointer; text-align: left; }

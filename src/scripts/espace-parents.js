@@ -735,6 +735,22 @@ async function validerCode(e) {
 
 // Même règle que côté serveur : « Camille EXEMPLE (16h15-17h15) » compte pour « Camille EXEMPLE ».
 const estInscrit = (m, n) => !!n && m.inscrits.some((x) => x === n || x.indexOf(n + ' ') === 0);
+/** « Céline MARTIN (j’arrive vers 14h) » → { nom: 'Céline MARTIN', commentaire: 'j’arrive vers 14h' }. */
+const lireCase = (x) => { const r = /^(.*?)\s*\((.*)\)\s*$/.exec(x); return r ? { nom: r[1], commentaire: r[2] } : { nom: x, commentaire: '' }; };
+/** Mon commentaire sur ces missions (celui de la première où je suis inscrit·e). */
+const monCommentaire = (ms, n) => {
+  for (const m of ms) { const x = m.inscrits.find((y) => y === n || y.indexOf(n + ' ') === 0); if (x) return lireCase(x).commentaire; }
+  return '';
+};
+/** Écrit des noms dans el, chaque commentaire en italique après le nom : « Céline MARTIN · j’arrive vers 14h ». */
+function ecrireNoms(el, noms) {
+  noms.forEach((x, i) => {
+    if (i) el.appendChild(document.createTextNode(', '));
+    const { nom: qui, commentaire } = lireCase(x);
+    el.appendChild(document.createTextNode(qui));
+    if (commentaire) { const c = document.createElement('em'); c.className = 'commentaire'; c.textContent = ' · ' + commentaire; el.appendChild(c); }
+  });
+}
 
 // Une soirée de périscolaire est faite de deux missions d'une heure, réunies sur une seule carte.
 const DebutSoir = '16:15', MilieuSoir = '17:15', FinSoir = '18:15';
@@ -883,7 +899,8 @@ function rendreMes() {
     li.querySelector('.mes-num').textContent = jourDuMois(m.date);
     li.querySelector('.mes-mois').textContent = moisCourt(m.date);
     li.querySelector('.mes-titre').textContent = emoji(m.type) + ' ' + m.intitule;
-    li.querySelector('.mes-heure').textContent = horaireCarte(ms) + (m.lieu ? ' · ' + m.lieu : '');
+    const commentaire = monCommentaire(ms, n);
+    li.querySelector('.mes-heure').textContent = horaireCarte(ms) + (m.lieu ? ' · ' + m.lieu : '') + (commentaire ? ' · « ' + commentaire + ' »' : '');
     const retirables = ms.filter((x) => x.modifiable);
     if (retirables.length) {
       const retirer = document.createElement('button');
@@ -1168,11 +1185,12 @@ function creerCarte(ms) {
     for (const x of ms) {
       const ligne = document.createElement('div');
       const libres = Array(Math.max(0, x.necessaires - x.inscrits.length)).fill('libre');
-      ligne.textContent = horaire(x) + ' : ' + x.inscrits.concat(libres).join(', ');
+      ligne.textContent = horaire(x) + ' : ';
+      ecrireNoms(ligne, x.inscrits.concat(libres));
       carte.querySelector('.noms').appendChild(ligne);
     }
   } else {
-    carte.querySelector('.noms').textContent = [...new Set(ms.flatMap((x) => x.inscrits))].join(', ');
+    ecrireNoms(carte.querySelector('.noms'), [...new Set(ms.flatMap((x) => x.inscrits))]);
   }
   const incomplete = ms.find(manque);
   carte.querySelector('.etat').textContent = places > 0
@@ -1191,7 +1209,71 @@ function creerCarte(ms) {
     bouton.onclick = () => b.lancer(bouton);
     carte.querySelector('.actions').appendChild(bouton);
   }
+  // Sous les noms : ajouter ou modifier son commentaire (mission où l'on est inscrit·e, pas encore commencée).
+  if (moi().benevole && !confirmeCarte(ms) && ms.some((x) => x.modifiable && estInscrit(x, nom()))) {
+    const lien = document.createElement('button');
+    lien.type = 'button';
+    lien.className = 'lien-commentaire';
+    lien.textContent = monCommentaire(ms, nom()) ? '✎ Modifier mon commentaire' : '✎ Ajouter un commentaire';
+    lien.setAttribute('aria-expanded', commentaireOuvert === m.cle);
+    lien.onclick = () => ouvrirCommentaire(commentaireOuvert === m.cle ? null : ms);
+    carte.querySelector('.etat').after(lien);
+  }
+  if (commentaireOuvert === m.cle) { carte.classList.add('avec-commentaire'); carte.appendChild(formulaireCommentaire(ms)); }
   return carte;
+}
+
+// ----- Commentaire sur son inscription (« j’arrive vers 14h ») -----
+// Écrit dans la case du classeur après le nom, entre parenthèses ; visible de tous à côté du nom.
+const MAX_COMMENTAIRE = 60; // comme dans Code.ts
+let commentaireOuvert = ''; // clé de la carte dont le champ est ouvert
+let commentaireBrouillon = ''; // ce qui est tapé (gardé si la liste se redessine)
+
+function ouvrirCommentaire(ms) {
+  commentaireOuvert = ms ? ms[0].cle : '';
+  commentaireBrouillon = ms ? monCommentaire(ms, nom()) : '';
+  rendre();
+  const champ = document.querySelector('.commentaire-champ');
+  if (champ) { champ.focus(); champ.select(); }
+}
+
+function formulaireCommentaire(ms) {
+  const f = document.createElement('form');
+  f.className = 'commentaire-form';
+  f.innerHTML = '<label class="commentaire-label">Votre commentaire, visible à côté de votre nom</label>' +
+    '<input class="commentaire-champ" type="text" autocomplete="off" enterkeyhint="done">' +
+    '<div class="commentaire-boutons"><button type="submit" class="action">Enregistrer</button>' +
+    '<button type="button" class="action secondaire">Annuler</button></div>';
+  const champ = f.querySelector('input');
+  const id = 'commentaire-' + ms[0].cle.replace(/[^\w]/g, '-');
+  champ.id = id;
+  f.querySelector('label').htmlFor = id;
+  champ.maxLength = MAX_COMMENTAIRE;
+  champ.placeholder = 'Ex. J’arrive vers 14h';
+  champ.value = commentaireBrouillon;
+  champ.oninput = () => { commentaireBrouillon = champ.value; };
+  f.querySelector('.secondaire').onclick = () => ouvrirCommentaire(null);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const bouton = f.querySelector('[type=submit]');
+    const cles = ms.filter((m) => m.modifiable && estInscrit(m, nom())).map((m) => m.cle);
+    boutonEnAttente(bouton, 'Enregistrement…'); afficherMessage('');
+    try {
+      const majs = await appeler('commenterInscription', nom(), champ.value, ...cles);
+      missions = missions.map((x) => majs.find((m) => m.cle === x.cle) || x);
+      commentaireOuvert = ''; commentaireBrouillon = '';
+      const c = { cles: majs.map((m) => m.cle), texte: 'Enregistré ✓' };
+      confirmation = c;
+      setTimeout(() => { if (confirmation === c) { confirmation = null; rendreFiltres(); rendre(); } }, 2000);
+    } catch (err) {
+      boutonPret(bouton);
+      afficherMessage(err.message || 'Une erreur est survenue.', true);
+      return;
+    }
+    rendreFiltres(); rendre();
+    sauverInstantane();
+  };
+  return f;
 }
 
 /** Boutons d'une carte. Sur une soirée, « Je m’inscris » vaut pour les deux heures. */
@@ -1378,7 +1460,7 @@ function rendrePersonnesMission() {
   premiere.textContent = designables.length ? 'Choisir une personne…' : 'Chargement de la liste…';
   choix.appendChild(premiere);
   for (const p of designables) {
-    if (ms.every((m) => m.inscrits.indexOf(p.nom) !== -1)) continue; // déjà sur toute la mission
+    if (ms.every((m) => estInscrit(m, p.nom))) continue; // déjà sur toute la mission
     const o = document.createElement('option');
     o.value = p.id;
     o.textContent = p.nom + (p.role ? ' (' + p.role + ')' : '');
@@ -2370,7 +2452,7 @@ let rafraichissementEnCours = false;
 async function rafraichir() {
   if (document.hidden || rafraichissementEnCours || $('page-missions').hidden || !nom()) return;
   if (Date.now() - dernierChargement < DELAI_RAFRAICHISSEMENT) return;
-  if (periEnvois > 0 || confirmation) return; // une action est en cours : on attendra le prochain passage
+  if (periEnvois > 0 || confirmation || commentaireOuvert) return; // une action est en cours : on attendra le prochain passage
   rafraichissementEnCours = true;
   try {
     const frais = await appeler('chargerTout', nom());

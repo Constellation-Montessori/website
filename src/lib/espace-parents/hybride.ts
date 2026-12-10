@@ -38,7 +38,7 @@ export interface DependancesHybride {
 }
 
 export const LECTURES = new Set(['chargerTout', 'getPeri', 'getPointage', 'getSemainePeri']);
-export const ECRITURES = new Set(['inscrire', 'desinscrire', 'changerPresence', 'copierSemaine', 'enregistrerPointages']);
+export const ECRITURES = new Set(['inscrire', 'desinscrire', 'commenterInscription', 'changerPresence', 'copierSemaine', 'enregistrerPointages']);
 export const CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']);
 
 const OCCUPE = 'Beaucoup de monde en même temps, réessayez dans un instant.';
@@ -97,6 +97,7 @@ const libelle = (fonction: string, op: Pick<Operation, 'mutations'>): string => 
   const mission = c && c.type === 'case' ? ` à « ${c.controle.mission ?? ''} » du ${c.controle.date ?? ''} à ${c.controle.debut ?? ''}` : '';
   if (fonction === 'inscrire') return `votre inscription${mission}`;
   if (fonction === 'desinscrire') return `votre désinscription${mission}`;
+  if (fonction === 'commenterInscription') return `votre commentaire${mission}`;
   if (fonction === 'enregistrerPointages') return 'un pointage du périscolaire';
   return 'un changement d’inscription au périscolaire';
 };
