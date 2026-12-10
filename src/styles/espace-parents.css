@@ -118,10 +118,8 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .carte-bas { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 8px; }
 .action.large { width: 100%; padding: 12px 14px; border-radius: 12px; text-align: center; }
 .action.renfort { background: transparent; border: 1.5px dashed var(--encre); color: var(--encre); }
-.zone-inscrit { padding: 10px 12px; border-radius: 12px; background: var(--vert-pale); display: flex; flex-direction: column; gap: 8px; }
-.zone-inscrit-texte { font-weight: 700; color: #2f5a3a; }
-.zone-inscrit-boutons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.zone-inscrit-boutons .action { width: 100%; background: #fff; min-height: 44px; padding: 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lien-mot { margin: 0 2px 0 4px; padding: 6px 4px; border: none; background: none; font-family: inherit; font-size: .85rem;
+            color: var(--gris); text-decoration: underline; cursor: pointer; vertical-align: baseline; }
 .une-heure { font-size: .9rem; color: var(--gris); }
 .une-heure .lien-creneau { min-height: 40px; padding: 8px 6px; }
 .lien-creneau.admin { align-self: flex-start; }

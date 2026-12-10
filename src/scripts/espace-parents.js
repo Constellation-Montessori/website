@@ -891,7 +891,7 @@ function rendreMes() {
     li.querySelector('.mes-mois').textContent = moisCourt(m.date);
     li.querySelector('.mes-titre').textContent = emoji(m.type) + ' ' + m.intitule;
     const commentaire = monCommentaire(ms, n);
-    li.querySelector('.mes-heure').textContent = horaireCarte(ms) + (m.lieu ? ' · ' + m.lieu : '') + (commentaire ? ' · « ' + commentaire + ' »' : '');
+    li.querySelector('.mes-heure').textContent = horaireCarte(ms) + (m.lieu ? ' · ' + m.lieu : '') + (commentaire ? ' · «\u00a0' + commentaire + '\u00a0»' : '');
     const retirables = ms.filter((x) => x.modifiable);
     if (retirables.length) {
       const retirer = document.createElement('button');
@@ -1161,8 +1161,8 @@ function rendreSemaine() {
  * Carte d'une mission (ou des deux heures d'une soirée) : utilisée par les deux vues. De haut en bas :
  *  - émoticône et intitulé, l'état à droite (« il manque 1 » / « complet ✓ ») ; horaire · lieu ; remarques ;
  *  - les inscrits, un par ligne avec leur commentaire (soirée : une ligne par heure, l'heure à gauche) ;
- *  - le bas selon la situation : un seul bouton orange qui vise l'heure qui manque, ou « ✓ Vous êtes
- *    inscrit·e » avec Commentaire / Me retirer, ou « + Venir en renfort » quand c'est complet.
+ *  - sur sa propre ligne, un petit « ✎ » pour son commentaire (se retirer : dans « Mes prochaines missions ») ;
+ *  - le bas : un seul bouton orange qui vise l'heure qui manque, ou « + Venir en renfort » quand c'est complet.
  */
 function creerCarte(ms) {
   const m = ms[0];
@@ -1194,11 +1194,23 @@ function creerCarte(ms) {
 
   // Les inscrits : « Vous » en gras, le commentaire en italique. Soirée : une ligne par heure.
   const qui = el('div', 'inscrits');
+  // Sur sa propre ligne (une seule fois par carte), juste après « Vous » : un petit lien ✎ pour son commentaire.
+  const peutCommenter = benevole && !confirme && ms.some((x) => x.modifiable && estInscrit(x, n));
+  let lienPose = false;
   const personne = (c) => {
     const { nom: nomCase, commentaire } = lireCase(c);
-    const span = el('span', 'inscrit' + (n && memeNomPage(c, n) ? ' moi' : ''));
-    span.appendChild(el('span', 'inscrit-nom', n && memeNomPage(c, n) ? 'Vous' : nomCase));
-    if (commentaire) span.appendChild(el('span', 'commentaire', ' « ' + commentaire + ' »'));
+    const moiMeme = !!n && memeNomPage(c, n);
+    const span = el('span', 'inscrit' + (moiMeme ? ' moi' : ''));
+    span.appendChild(el('span', 'inscrit-nom', moiMeme ? 'Vous' : nomCase));
+    if (moiMeme && peutCommenter && !lienPose) {
+      lienPose = true;
+      const ouvert = commentaireOuvert === m.cle;
+      const lien = bouton(commentaire ? '✎' : '✎ ajouter un mot', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
+        (commentaire ? 'Modifier mon commentaire, ' : 'Ajouter un commentaire, ') + quand);
+      lien.setAttribute('aria-expanded', ouvert);
+      span.appendChild(lien);
+    }
+    if (commentaire) span.appendChild(el('span', 'commentaire', ' «\u00a0' + commentaire + '\u00a0»'));
     return span;
   };
   if (soiree) {
@@ -1227,21 +1239,7 @@ function creerCarte(ms) {
   if (confirme) {
     bas.appendChild(el('div', 'action large confirme', confirmation.texte));
   } else if (benevole && miennes.length) {
-    const zone = el('div', 'zone-inscrit');
-    zone.appendChild(el('div', 'zone-inscrit-texte', '✓ Vous êtes inscrit·e' + (uneSeuleHeure(ms, miennes) ? ' à ' + heuresDe(miennes) : '')));
-    const retirables = miennes.filter((x) => x.modifiable);
-    if (retirables.length) {
-      const boutons = el('div', 'zone-inscrit-boutons');
-      const ouvert = commentaireOuvert === m.cle;
-      const bc = bouton('💬 ' + (monCommentaire(ms, n) ? 'Modifier' : 'Commentaire'), 'action secondaire', () => ouvrirCommentaire(ouvert ? null : ms),
-        (monCommentaire(ms, n) ? 'Modifier mon commentaire, ' : 'Ajouter un commentaire, ') + quand);
-      bc.setAttribute('aria-expanded', ouvert);
-      boutons.appendChild(bc);
-      boutons.appendChild(bouton('Me retirer', 'action secondaire', (b) => agir('desinscrire', retirables, b), 'Me retirer de ' + quand));
-      zone.appendChild(boutons);
-    }
-    bas.appendChild(zone);
-    // Soirée : l'autre heure manque de monde ? Le seul bouton orange de la carte la propose.
+    // Déjà inscrit·e (se retirer : dans « Mes prochaines missions ») ; soirée : l'autre heure manque de monde ?
     if (manquantes.length) bas.appendChild(bouton('Je m’inscris aussi à ' + heuresDe(manquantes), 'action large', (b) => agir('inscrire', manquantes, b)));
   } else if (benevole && manquantes.length) {
     // Un seul bouton orange : il vise les heures qui manquent de monde (les deux, si les deux manquent).
@@ -1269,8 +1267,6 @@ function creerCarte(ms) {
   return carte;
 }
 
-/** Soirée où l'on ne fait qu'une des deux heures : on précise laquelle. */
-const uneSeuleHeure = (ms, miennes) => ms.length > 1 && miennes.length < ms.length;
 
 /** « Thomas PETIT (j'arrive vers 19h) » est bien Thomas PETIT (comme estInscrit, case par case). */
 const memeNomPage = (c, n) => c === n || c.indexOf(n + ' ') === 0;
