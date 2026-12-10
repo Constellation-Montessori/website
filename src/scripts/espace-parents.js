@@ -1199,12 +1199,13 @@ function creerCarte(ms) {
   // commentaire en italique ; « ✎ laisser un commentaire » en bout de sa ligne).
   const peutCommenter = benevole && !confirme && ms.some((x) => x.modifiable && estInscrit(x, n));
   let lienPose = false;
-  const personne = (c) => {
+  const personne = (c, montrerCommentaire, lien) => {
     const { nom: nomCase, commentaire } = lireCase(c);
     const moiMeme = !!n && memeNomPage(c, n);
     const span = el('span', 'inscrit' + (moiMeme ? ' moi' : ''));
     span.appendChild(el('span', 'inscrit-nom', moiMeme ? 'Vous' : nomCase));
-    if (commentaire) span.appendChild(el('span', 'commentaire', ' « ' + commentaire + ' »'));
+    if (lien) span.appendChild(lien);
+    if (commentaire && montrerCommentaire) span.appendChild(el('span', 'commentaire', ' «\u00a0' + commentaire + '\u00a0»'));
     return span;
   };
   const pastilles = (pris, attendus) => {
@@ -1225,24 +1226,35 @@ function creerCarte(ms) {
   const detaillee = soiree && (!memesInscrits || modeUneHeure);
   const lignes = detaillee ? ms.map((x) => ({ x, inscrits: x.inscrits, attendus: x.necessaires }))
     : [{ x: m, inscrits: m.inscrits, attendus: m.necessaires }];
+  const dejaCommente = new Set();
   for (const { x, inscrits, attendus } of lignes) {
     const ligne = el('div', 'inscrits-ligne');
     if (detaillee) ligne.appendChild(el('span', 'inscrits-heure', heureCourte(x.debut)));
     ligne.appendChild(pastilles(inscrits.length, attendus));
-    const noms = el('span', 'inscrits-noms');
-    // « Vous » d'abord ; le lien du commentaire en bout de ligne, pour ne pas couper la liste des noms.
+    // « Vous » d'abord. Un commentaire n'est montré qu'une fois par carte (sur la première heure où la personne
+    // apparaît). Dès qu'une ligne a un commentaire, une personne par ligne, le commentaire sous son nom ;
+    // sinon les noms à la suite, et le lien ✎ en bout de ligne.
     const tries = inscrits.slice().sort((p, q) => (n && memeNomPage(q, n) ? 1 : 0) - (n && memeNomPage(p, n) ? 1 : 0));
-    tries.forEach((c, i) => { if (i) noms.appendChild(document.createTextNode(', ')); noms.appendChild(personne(c)); });
+    const avecCom = tries.map((c) => { const { nom: nc, commentaire } = lireCase(c); return !!commentaire && !dejaCommente.has(sansAccents(nc.trim())); });
+    const enListe = avecCom.some(Boolean);
+    const noms = el('span', 'inscrits-noms' + (enListe ? ' en-liste' : ''));
+    if (enListe) ligne.classList.add('en-liste');
+    let lien = null;
     const monCom = tries.find((c) => n && memeNomPage(c, n));
     if (monCom && peutCommenter && !lienPose) {
       lienPose = true;
       const aUnCommentaire = !!lireCase(monCom).commentaire;
       const ouvert = commentaireOuvert === m.cle;
-      const lien = bouton(aUnCommentaire ? '✎' : '✎ commentaire', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
+      lien = bouton(aUnCommentaire ? '✎' : '✎ commentaire', 'lien-mot', () => ouvrirCommentaire(ouvert ? null : ms),
         (aUnCommentaire ? 'Modifier mon commentaire, ' : 'Laisser un commentaire, ') + quand);
       lien.setAttribute('aria-expanded', ouvert);
-      noms.appendChild(lien);
     }
+    tries.forEach((c, i) => {
+      if (i && !enListe) noms.appendChild(document.createTextNode(', '));
+      noms.appendChild(personne(c, avecCom[i], enListe && c === monCom ? lien : null));
+      if (avecCom[i]) dejaCommente.add(sansAccents(lireCase(c).nom.trim()));
+    });
+    if (lien && !enListe) noms.appendChild(lien);
     if (!inscrits.length) noms.appendChild(el('span', 'personne', 'personne'));
     ligne.appendChild(noms);
     // « Une heure seulement » dépliée : chaque heure qui manque de monde a son propre petit bouton.

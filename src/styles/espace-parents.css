@@ -116,6 +116,11 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .pastille-place { width: 11px; height: 11px; border-radius: 50%; border: 1.5px dashed #c98a45; }
 .pastille-place.prise { border: none; background: var(--type, var(--encre)); }
 .inscrits-noms { flex: 1; min-width: 0; }
+/* Dès qu'il y a un commentaire : une personne par ligne, le commentaire sous le nom. */
+.inscrits-ligne.en-liste { align-items: flex-start; padding: 2px 0; }
+.inscrits-ligne.en-liste .inscrits-heure, .inscrits-ligne.en-liste .pastilles { margin-top: 4px; }
+.inscrits-noms.en-liste { display: flex; flex-direction: column; gap: 6px; }
+.inscrits-noms.en-liste .commentaire { display: block; font-size: .88rem; line-height: 1.3; }
 .inscrit.moi .inscrit-nom { font-weight: 800; }
 .inscrit .commentaire { font-style: italic; color: var(--gris); }
 .inscrits .personne { color: var(--gris); font-style: italic; }
