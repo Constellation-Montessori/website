@@ -1287,7 +1287,11 @@ function creerCarte(ms) {
     // Complet partout, mais il reste une case : renfort, sans faire concurrence à un bouton orange.
     bas.appendChild(bouton('+ Venir en renfort', 'action renfort', (b) => agir('inscrire', ouvertes, b), 'Venir en renfort, ' + quand));
   }
-  if (bas.childNodes.length) carte.appendChild(bas);
+  // Une seule ligne de places, sans commentaire ni « Une heure seulement ? » : le bouton se met au bout de cette
+  // ligne (pas de blanc sous les pastilles). Sinon il garde sa ligne, en bas à droite.
+  const ligneSeule = qui.children.length === 1 && !qui.firstChild.classList.contains('en-liste') && !bas.querySelector('.lien-discret');
+  if (bas.childNodes.length && ligneSeule) { bas.classList.add('en-ligne'); qui.firstChild.classList.add('avec-bouton'); qui.firstChild.appendChild(bas); }
+  else if (bas.childNodes.length) carte.appendChild(bas);
   if (commentaireOuvert === m.cle) carte.appendChild(formulaireCommentaire(ms));
   return carte;
 }
