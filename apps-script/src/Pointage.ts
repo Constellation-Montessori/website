@@ -33,7 +33,7 @@ interface Reglage { parametre: string; valeur: string | number | boolean; remarq
 
 const PARAMETRES_POINTAGE: Reglage[] = [
   { parametre: 'admins', valeur: '', remarque: 'Numéros (ou e-mails) des administrateurs, séparés par des virgules : corrigent les pointages des jours passés' },
-  { parametre: 'referents', valeur: '', remarque: 'Numéros (ou e-mails) des référents, séparés par des virgules : créent, modifient et annulent les missions dans l’appli' },
+  { parametre: 'referents', valeur: '', remarque: 'Numéros (ou e-mails) des référents, séparés par des virgules : gèrent les missions dans l’appli (créer, modifier, annuler, y mettre ou retirer quelqu’un)' },
   { parametre: 'tarif_matin', valeur: 3, remarque: 'Périscolaire : prix d’un matin (€)' },
   { parametre: 'tarif_soir_court', valeur: 6, remarque: 'Périscolaire : prix d’un soir quand le parent arrive au plus tard à heure_bascule_soir (€)' },
   { parametre: 'tarif_soir_long', valeur: 9, remarque: 'Périscolaire : prix d’un soir quand le parent arrive après heure_bascule_soir (€)' },

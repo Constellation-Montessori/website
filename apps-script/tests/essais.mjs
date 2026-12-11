@@ -726,19 +726,23 @@ essai('gestion des missions : un admin crée une mission ; refus pour les autres
   // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
   assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
 });
-essai('référents : créent, modifient et annulent les missions ; désigner reste aux administrateurs', () => {
+essai('référents : gèrent les missions comme un admin (créer, modifier, désigner, retirer, annuler)', () => {
   const t = nouveau('09:00');
   assert.deepEqual([t.tout('marc').personne.referent, t.tout('marc').personne.admin, t.tout('lise').personne.referent], [true, false, false]);
   const m = gerer(t, 'marc', 'creerMission', MENAGE).find((x) => x.intitule === 'Grand ménage');
   assert.ok(m);
   const apres = gerer(t, 'marc', 'modifierMission', [m.cle], { ...MENAGE, lieu: 'Grenier' }).find((x) => x.intitule === 'Grand ménage');
   assert.equal(apres.lieu, 'Grenier');
-  assert.throws(() => gerer(t, 'marc', 'designerPersonne', 'P001', apres.cle), /Seuls les administrateurs/);
-  assert.ok(!gerer(t, 'marc', 'annulerMission', apres.cle).some((x) => x.intitule === 'Grand ménage'));
+  const avecLise = gerer(t, 'marc', 'designerPersonne', 'P001', apres.cle).find((x) => x.intitule === 'Grand ménage');
+  assert.deepEqual([...avecLise.inscrits], ['Lise MAROT']);
+  const sansLise = gerer(t, 'marc', 'retirerPersonne', 'Lise MAROT', avecLise.cle).find((x) => x.intitule === 'Grand ménage');
+  assert.deepEqual([...sansLise.inscrits], []);
+  assert.ok(!gerer(t, 'marc', 'annulerMission', sansLise.cle).some((x) => x.intitule === 'Grand ménage'));
   assert.ok(t.b.ss.getSheetByName('journal').objets().some((l) => l.parent === 'Marc DURAND' && l.mission === 'Grand ménage' && /annul/.test(l.action)));
   assert.throws(() => gerer(t, 'lise', 'annulerMission', m.cle), /administrateurs et les référents/);
   assert.throws(() => gerer(t, 'lise', 'creerMission', { ...MENAGE, intitule: 'Autre' }), /administrateurs et les référents/);
-  assert.deepEqual([...t.tout('marc').designables], []);
+  assert.ok(t.tout('marc').designables.length > 0);
+  assert.deepEqual([...t.tout('lise').designables], []);
 });
 essai('gestion des missions : heures facultatives (« horaires à définir »), sauf pour le périscolaire', () => {
   const t = nouveau('09:00');

@@ -1,7 +1,7 @@
 /**
- * Gestion des missions depuis l'appli : créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier et
- * l'annuler, pour les administrateurs (ligne « admins » de parametres) et les référents (ligne « referents ») ; y mettre
- * ou retirer quelqu'un, pour les administrateurs seulement.
+ * Gestion des missions depuis l'appli, pour les administrateurs (ligne « admins » de parametres) et les référents
+ * (ligne « referents ») : créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier, l'annuler,
+ * y mettre ou en retirer quelqu'un.
  * Le classeur reste la source de vérité : tout ce qui est fait ici peut aussi être fait à la main dans l'onglet missions.
  *
  * Et chaque nuit (surNuitPeri) : les missions liées à l'école ouverte (périscolaire, surveillance du midi : voir
@@ -43,16 +43,10 @@ function lieeAEcoleOuverte_(type: string): boolean {
 /** Une répétition ne va pas plus loin qu'un an : au-delà, c'est sûrement une faute de frappe. */
 const REPETITION_MAX_JOURS = 366;
 
-function adminConnecte_(jeton: string, nom: string): Personne {
-  const moi = personneConnectee_(jeton, nom);
-  if (!moi.admin) throw new Error('Seuls les administrateurs peuvent mettre ou retirer quelqu’un d’une mission.');
-  return moi;
-}
-
-/** Créer, modifier ou annuler une mission : administrateurs et référents. */
+/** Gérer les missions (créer, modifier, annuler, y mettre ou retirer quelqu'un) : administrateurs et référents. */
 function gestionnaireConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
-  if (!moi.admin && !moi.referent) throw new Error('Seuls les administrateurs et les référents peuvent créer, modifier ou annuler une mission.');
+  if (!moi.admin && !moi.referent) throw new Error('Seuls les administrateurs et les référents peuvent gérer les missions.');
   return moi;
 }
 
@@ -150,7 +144,7 @@ function annulerMission(jeton: string, nomChoisi: string, ...cles: string[]): Mi
   });
 }
 
-/** Quelqu'un que l'administrateur peut mettre sur une mission : parent actif, salarié ou stagiaire actif. */
+/** Quelqu'un que l'administrateur ou le référent peut mettre sur une mission : parent actif, salarié ou stagiaire actif. */
 interface Designable { id: string; nom: string; role: string } // role : '', 'salarié' ou 'stagiaire'
 
 /** Tous les parents actifs, puis les salariés et stagiaires actifs (sans le numéro ni l'e-mail), par ordre alphabétique. */
@@ -167,7 +161,7 @@ function personnesDesignables_(): Designable[] {
  * Renvoie les missions à venir.
  */
 function designerPersonne(jeton: string, nomChoisi: string, personneId: string, ...cles: string[]): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const id = normaliserId_(String(personneId || ''));
   const personne = personnesDesignables_().find((p) => p.id === id);
   if (!personne) throw new Error('Cette personne n’est pas (ou plus) active dans le classeur.');
@@ -184,9 +178,9 @@ function designerPersonne(jeton: string, nomChoisi: string, personneId: string, 
   return missionsAVenir_();
 }
 
-/** Un administrateur retire une personne d'une mission (nomInscrit : le texte de sa case, tel que la page l'affiche). */
+/** Un administrateur ou un référent retire une personne d'une mission (nomInscrit : le texte de sa case, tel que la page l'affiche). */
 function retirerPersonne(jeton: string, nomChoisi: string, nomInscrit: string, ...cles: string[]): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const nom = String(nomInscrit || '').trim();
   if (!nom) throw new Error('Personne à retirer manquante.');
   modifierMissions_(cles, moi.nom, (cases) => {

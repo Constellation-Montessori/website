@@ -14,7 +14,7 @@ const CLE_CONNECTE = 'petons.connecte';
 const ERREUR_CONNEXION = 'CONNEXION_REQUISE'; // même valeur que dans Connexion.ts (Apps Script) et le relais
 const API = '/api/espace-parents';
 let missions = [];
-let designables = []; // administrateurs : personnes qu'on peut désigner sur une mission { id, nom, role }
+let designables = []; // administrateurs et référents : personnes qu'on peut désigner sur une mission { id, nom, role }
 /** Liens de l'Accueil (Slack, documents de l'association…) : envoyés par le serveur du site après connexion. */
 let liens = [];
 const CLE_TYPES_EXCLUS = 'petons.typesExclus';
@@ -59,7 +59,7 @@ function ongletsPeri() {
 }
 // Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
 const aMissions = () => moi().benevole || moi().admin || moi().referent;
-/** Créer, modifier et annuler les missions : administrateurs et référents. Mettre ou retirer quelqu'un : administrateurs. */
+/** Gérer les missions (créer, modifier, annuler, y mettre ou retirer quelqu'un) : administrateurs et référents. */
 const gereMissions = () => moi().admin || moi().referent;
 const aPeri = () => ongletsPeri().length > 0;
 
@@ -1338,8 +1338,8 @@ function ouvrirMission(ms) {
  */
 function rendrePersonnesMission() {
   const ms = missionEditee;
-  $('m-personnes').hidden = !ms || !moi().admin;
-  if (!ms || !moi().admin) return;
+  $('m-personnes').hidden = !ms;
+  if (!ms) return;
   const soiree = ms.length > 1;
   const heures = (m) => heureCourte(m.debut) + '–' + heureCourte(m.fin);
   const liste = $('m-liste-personnes');
