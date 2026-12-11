@@ -535,6 +535,7 @@ const TYPES = {
   'Ménage':                 { emoji: '🧹', couleur: '#17803f' }, // vert
   'Entretien':              { emoji: '🔧', couleur: '#c2410c' }, // orange brique
   'Tâches administratives': { emoji: '📋', couleur: '#7c3aed' }, // violet
+  'Communication':          { emoji: '📢', couleur: '#4338ca' }, // indigo
   'Sortie scolaire':        { emoji: '🚌', couleur: '#0e7c86' }, // turquoise
   'Événement / fête':       { emoji: '🎉', couleur: '#c0266d' }, // rose framboise
 };
