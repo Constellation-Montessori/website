@@ -77,6 +77,7 @@ function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
     creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs et référents (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
+    demanderCercle, // toujours appelée sur Apps Script (courriel), jamais sur la copie du site (Gouvernance.ts)
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
   };
@@ -129,12 +130,12 @@ function verifierCleSite_(cle: string): boolean {
 
 /**
  * Tout ce qu'il faut pour afficher la page, en UN seul appel (chaque appel au serveur coûte cher) :
- * le parent lié au numéro, les missions, le périscolaire,
+ * le parent lié au numéro, les missions, le périscolaire, les cercles,
  * et un jeton renouvelé (on reste connecté tant qu'on revient régulièrement).
  */
 function chargerTout(jeton: string, nom: string): {
   jeton: string; personne: Personne; missions: MissionVue[]; peri: PeriVue | null; pointage: VuePointage | null;
-  designables: Designable[];
+  designables: Designable[]; gouvernance: PoleVue[] | null;
 } {
   const { telephone, moi } = identifier_(jeton, nom);
   return {
@@ -147,6 +148,8 @@ function chargerTout(jeton: string, nom: string): {
     pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,
     // Administrateurs : les personnes qu'on peut désigner sur une mission (noms seulement).
     designables: moi.admin || moi.referent ? personnesDesignables_() : [],
+    // Cercles et pôles : pour tous (null si les onglets manquent ou sont illisibles).
+    gouvernance: gouvernanceOuRien_(moi.id),
   };
 }
 

@@ -66,18 +66,20 @@ src/Synchro.ts      # copie du classeur sur le site (modèle hybride) : exporter
                     # du site recopiées, une fois, dans l'ordre : DERNIERE_OP), signalerModification_ / pousserEtat_ (URL_SYNCHRO_SITE,
                     # CLE_SYNCHRO_SITE), synchroniserSite (éditeur). PROTOCOLE_SYNCHRO = PROTOCOLE de src/lib/espace-parents/moteur.ts
 src/Slack.ts        # alertes Slack du périscolaire (webhook SLACK_WEBHOOK_PERI), déclencheur surQuartDHeurePeri, essayerSlack
+src/Gouvernance.ts  # cercles par pôle (vueGouvernance_ → chargerTout.gouvernance), demanderCercle (ligne + MailApp au coordinateur,
+                    # toujours sur Apps Script : TOUJOURS_APPS_SCRIPT du relais), poserGouvernance (éditeur), carte du 27/10/2026
 tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
 src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
                     # La page est sur le site de l'école, à la racine du dépôt : src/pages/espace-parents.astro,
                     # src/scripts/espace-parents.js, src/styles/espace-parents.css, relais src/lib/espace-parents/relais.ts
-appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.external_request, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
+appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + script.scriptapp + script.external_request + script.send_mail, webapp USER_DEPLOYING / ANYONE_ANONYMOUS
 .clasp.json.example # scriptId + rootDir: dist + deploymentId (.clasp.json est ignoré par git)
 ```
 
 **Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `synchroniserSite`, `creerMissionsRecurrentes` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `synchroniserSite`, `creerMissionsRecurrentes`, `poserGouvernance` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -100,6 +102,10 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` |
 | `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑ · `statut` (vide = salarié, « stagiaire » : pointe le soir, pas d'office le matin, ne compte pas dans `adultes_min_soir`, pas de missions, section `stagiaire` de `peri_synthese`). Requises : `id`, `prenom`, `nom`, `telephone`, `actif` (`installerPointage` ajoute les colonnes manquantes à un ancien onglet). Se connectent par SMS ; un numéro égale une personne (parent prioritaire) |
 | `peri_pointages` | `horodatage` (heure de saisie sur le téléphone) · `date` · `creneau` (matin/soir) · `type` (enfant/adulte) · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par`. **Ajout seul, la ligne la plus récente gagne.** |
+| `poles` | `code` · `nom` · `mission` · `fonction` (au CA) · `coordinateur` · `adjoint` (ids parents) |
+| `cercles` | `code` · `pole` (code) · `nom` · `mission` · `responsabilites` (une par ligne de cellule) · `limites` · `slack` (https seulement) |
+| `cercle_membres` | `cercle` (code) · `parent` (id, ou texte libre affiché tel quel) · `role` (`referent` / `membre` / texte libre) |
+| `demandes_cercles` | `horodatage` · `cercle` · `parent` (« P001 Nom ») · `statut` (`en_attente`, puis changé à la main). Ajouté par `demanderCercle` |
 | `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures` · `creneaux_offerts`. Recalculée chaque nuit par `recalculerSynthesePeri` : sections enfant (forfaits, montant, anomalies), salarie et benevole (heures). Pour le suivi : les heures des bénévoles viennent des missions |
 
 ### Migration (en cours au 2026-11-27)
@@ -126,7 +132,8 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
   - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; le relais du site le garde dans un **cookie HttpOnly de 60 jours posé par le serveur** (Safari sur iPhone efface au bout de 7 jours le `localStorage` et les cookies posés en JavaScript), et le renouvelle à chaque `chargerTout`. La page ne voit jamais le jeton ;
   - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` vérifie le jeton et retrouve le parent actif du numéro (le `nom` envoyé par la page est ignoré). Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
 - **Un numéro égale un parent.** `verifierClasseur` signale les numéros en double.
-- **Droits** : `benevole` (missions) = `benevole_valide` coché, ou salarié actif (une mission « Périscolaire » lui est refusée s'il est déjà au planning `peri_encadrement` sur ce créneau : `auPlanningPeri_`) ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `salarie` = actif dans `salaries` ; `encadrant` = `encadrant_peri` coché, salarié ou admin ; `admin` = numéro ou e-mail dans la ligne `admins` ; `referent` = numéro ou e-mail dans la ligne `referents` (gère les missions comme un admin : créer, modifier, annuler, y mettre ou retirer quelqu'un ; rien d'autre). `chargerTout` renvoie `jeton` renouvelé, une seule personne `{ id, nom, benevole, parent, salarie, encadrant, admin, referent }` et, pour un encadrant, le pointage du jour. Les cartes de l'Accueil et les onglets du Périscolaire n'apparaissent que selon ces rôles : Missions (bénévole, salarié, admin ou référent), Périscolaire → Inscription (parent), Pointage (encadrant), Semaine (salarié ou admin).
+- **Droits** : `benevole` (missions) = `benevole_valide` coché, ou salarié actif (une mission « Périscolaire » lui est refusée s'il est déjà au planning `peri_encadrement` sur ce créneau : `auPlanningPeri_`) ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `salarie` = actif dans `salaries` ; `encadrant` = `encadrant_peri` coché, salarié ou admin ; `admin` = numéro ou e-mail dans la ligne `admins` ; `referent` = numéro ou e-mail dans la ligne `referents` (gère les missions comme un admin : créer, modifier, annuler, y mettre ou retirer quelqu'un ; rien d'autre). `chargerTout` renvoie `jeton` renouvelé, une seule personne `{ id, nom, benevole, parent, salarie, encadrant, admin, referent }` et, pour un encadrant, le pointage du jour. Les cartes de l'Accueil et les onglets du Périscolaire n'apparaissent que selon ces rôles : Missions (bénévole, salarié, admin ou référent), Périscolaire → Inscription (parent), Pointage (encadrant), Semaine (salarié ou admin). Gouvernance : pour tous, dès que `chargerTout` renvoie `gouvernance` (pôles et cercles, sans id ni e-mail ; `null` si les onglets manquent ou sont illisibles).
+- **Gouvernance** (`src/Gouvernance.ts`) : `poles`, `cercles`, `cercle_membres` en cache 10 min (onglets facultatifs, lus vides avant `poserGouvernance`) ; `demandes_cercles` lu en direct. Les 4 onglets sont dans `COLONNES_SYNCHRO`. `demanderCercle` : sous verrou, refus si déjà membre ou déjà `en_attente`, ligne ajoutée, puis courriel au coordinateur (replyTo = e-mail du parent). Sans coordinateur/e-mail ou si l'envoi échoue : `{ courriel: false }`, la page affiche « Enregistrée ✓ » et invite à prévenir le pôle. Mode dev : courriel dans le journal. MailApp n'est pas simulé par le moteur : le relais envoie toujours `demanderCercle` à Apps Script, puis force la recopie.
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
@@ -180,6 +187,7 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 
 ### Prochaines étapes possibles
 
+0. Gouvernance : déployer (accepter l'autorisation d'envoi de courriels en lançant une fonction dans l'éditeur avec le compte de l'école), `poserGouvernance`, puis remplir coordinateurs, membres et liens Slack.
 0. Mettre en service le périscolaire (PR #1 et #2, envoyées sur `@HEAD` seulement, pas encore déployées) : `installerPointage`, remplir `salaries` et `admins`, éventuellement `SLACK_WEBHOOK_PERI`, tester avec un déploiement d'essai et le site en local, puis déployer.
 1. Bascule en prod : suivre pas à pas [docs/mise-en-prod.md](docs/mise-en-prod.md) (migration, `installerPointage` à relancer après la migration finale, déploiement depuis l'éditeur avec le compte de l'école), puis supprimer `SHEET_ID`, `ANCIEN_CLASSEUR_ID`, `CODE_ECOLE`, `src/Migration.ts` et ce guide.
 2. Mettre l'URL `/exec` dans les variables Vercel du site (`ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE` = `CLE_SITE`), et `https://www.ecolemontessorinantes.com/espace-parents` dans le QR code.

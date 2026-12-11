@@ -17,6 +17,9 @@ let missions = [];
 let designables = []; // administrateurs et référents : personnes qu'on peut désigner sur une mission { id, nom, role }
 /** Liens de l'Accueil (Slack, documents de l'association…) : envoyés par le serveur du site après connexion. */
 let liens = [];
+/** Gouvernance : les pôles et leurs cercles (Gouvernance.ts d'Apps Script) ; null tant que le classeur n'en a pas. */
+let gouvernance = null;
+let gouvEnvois = 0; // demandes pour rejoindre un cercle en cours d'envoi
 const CLE_TYPES_EXCLUS = 'petons.typesExclus';
 const CLE_MANQUANTES = 'petons.manquantes';
 
@@ -63,7 +66,10 @@ const aMissions = () => moi().benevole || moi().admin || moi().referent;
 const gereMissions = () => moi().admin || moi().referent;
 const aPeri = () => ongletsPeri().length > 0;
 
-/** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'liens', sous: 'pointage' | '2'… }. */
+// Gouvernance : pour toute personne connectée, dès que le classeur a ses cercles (gouvernance reçue du serveur).
+const aGouvernance = () => !!(gouvernance && gouvernance.length);
+
+/** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'gouvernance' | 'liens', sous: 'pointage' | '2'… }. */
 function routeDeLAdresse() {
   const [rubrique, sous] = decodeURIComponent(location.hash.replace(/^#/, '')).split('/');
   const liensMatch = /^liens-(\d+)$/.exec(rubrique || '');
@@ -95,8 +101,9 @@ function afficherRoute() {
   let { rubrique, sous } = routeDeLAdresse();
   const lienChoisi = rubrique === 'liens' ? liens[Number(sous)] : null;
   if ((rubrique === 'missions' && !aMissions()) || (rubrique === 'periscolaire' && !aPeri()) ||
+      (rubrique === 'gouvernance' && !aGouvernance()) ||
       (rubrique === 'liens' && !(lienChoisi && lienChoisi.liens.length > 1)) ||
-      ['accueil', 'missions', 'periscolaire', 'liens'].indexOf(rubrique) === -1) {
+      ['accueil', 'missions', 'periscolaire', 'gouvernance', 'liens'].indexOf(rubrique) === -1) {
     rubrique = 'accueil';
   }
   const onglets = ongletsPeri();
@@ -105,6 +112,7 @@ function afficherRoute() {
   $('vue-accueil').hidden = rubrique !== 'accueil';
   $('vue-missions').hidden = rubrique !== 'missions';
   $('vue-liens').hidden = rubrique !== 'liens';
+  $('vue-gouvernance').hidden = rubrique !== 'gouvernance';
   $('vue-peri').hidden = onglet !== 'inscription';
   $('vue-pointage').hidden = onglet !== 'pointage' && onglet !== 'semaine';
 
@@ -112,8 +120,9 @@ function afficherRoute() {
   $('sur-titre').hidden = rubrique === 'accueil';
   $('titre-page').textContent = rubrique === 'missions' ? 'Missions'
     : rubrique === 'periscolaire' ? 'Périscolaire'
+    : rubrique === 'gouvernance' ? 'Gouvernance'
     : lienChoisi ? lienChoisi.titre : 'Espace parents';
-  rendreNavBas(rubrique === 'liens' ? 'accueil' : rubrique);
+  rendreNavBas(rubrique === 'liens' || rubrique === 'gouvernance' ? 'accueil' : rubrique);
 
   // Onglets du Périscolaire : seulement s'il y en a plusieurs.
   $('peri-onglets').hidden = rubrique !== 'periscolaire' || onglets.length < 2;
@@ -127,6 +136,7 @@ function afficherRoute() {
 
   if (rubrique === 'accueil') rendreAccueil();
   if (rubrique === 'liens') rendreLiens(lienChoisi);
+  if (rubrique === 'gouvernance') rendreGouvernance();
   if (onglet === 'pointage' || onglet === 'semaine') {
     const semaine = onglet === 'semaine';
     if (semaine && !psVue) chargerSemainePeri(psLundi);
@@ -210,6 +220,7 @@ function routeDeDepart() {
 const CARTES = {
   missions: { emoji: '🙋', titre: 'Missions', desc: 'Permanences, ménage, entretien : voir ce qui manque et s’inscrire.' },
   periscolaire: { emoji: '🧒', titre: 'Périscolaire' },
+  gouvernance: { emoji: '🌳', titre: 'Gouvernance', desc: 'Les cercles de l’association : qui fait quoi, et comment en rejoindre un.' },
 };
 /** Ce que la carte Périscolaire propose, selon les onglets de la personne. */
 function descriptionPeri() {
@@ -265,6 +276,9 @@ function rendreAccueil() {
   }
   if (aPeri()) {
     zone.appendChild(creerCarteAccueil(CARTES.periscolaire.emoji, CARTES.periscolaire.titre, descriptionPeri(), () => allerA('periscolaire')));
+  }
+  if (aGouvernance()) {
+    zone.appendChild(creerCarteAccueil(CARTES.gouvernance.emoji, CARTES.gouvernance.titre, CARTES.gouvernance.desc, () => allerA('gouvernance')));
   }
   // Liens (Slack, Documents…) : ils viennent du serveur du site, jamais du HTML public.
   // Une seule adresse : la carte l'ouvre directement. Plusieurs : la carte ouvre la liste. Aucune : « Bientôt disponible ».
@@ -602,7 +616,7 @@ async function appelerServeur(fonction, ...args) {
 }
 
 // ----- Activité avec le serveur -----
-const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire'];
+const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire', 'demanderCercle'];
 const enCours = [];          // un élément par appel en cours : 'ecriture' ou 'lecture'
 let activiteSuivi = null, activiteFin = null;
 function debutActivite(fonction) {
@@ -677,7 +691,7 @@ function appeler(fonction, ...args) {
 function seDeconnecter(erreur, prevenirServeur = true) {
   effacer(CLE_CONNECTE); effacer(CLE_NOM); effacer(CLE_INSTANTANE);
   if (prevenirServeur) appelerServeur('seDeconnecter').catch(() => {});
-  personne = null; missions = []; designables = []; peri = null; periEnfant = ''; liens = [];
+  personne = null; missions = []; designables = []; peri = null; periEnfant = ''; liens = []; gouvernance = null;
   premierChargement = true;
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   pointage = null; ptChoix = null; // la file d'envoi du pointage, elle, reste : rien n'est perdu
@@ -1583,6 +1597,145 @@ function afficherPage(periConnu) {
   window.scrollTo(0, 0);
 }
 
+// ----- Gouvernance : les cercles de l'association, par pôle -----
+
+/** Petit élément avec une classe et un texte (le texte vient du classeur : jamais d'innerHTML). */
+function element(balise, classe, texte) {
+  const el = document.createElement(balise);
+  if (classe) el.className = classe;
+  if (texte !== undefined) el.textContent = texte;
+  return el;
+}
+
+/** Remplace la carte des cercles seulement si elle a changé : les cercles dépliés restent ouverts. */
+function majGouvernance(nouvelle) {
+  const valeur = Array.isArray(nouvelle) ? nouvelle : null;
+  if (JSON.stringify(valeur) === JSON.stringify(gouvernance)) return;
+  const avant = aGouvernance();
+  gouvernance = valeur;
+  if (!personne) return;
+  // La carte de l'Accueil apparaît ou disparaît ; une rubrique devenue vide ramène à l'Accueil.
+  if (avant !== aGouvernance()) afficherRoute();
+  else if (!$('vue-gouvernance').hidden) rendreGouvernance();
+}
+
+function rendreGouvernance() {
+  const zone = $('gouvernance');
+  const ouverts = new Set([...zone.querySelectorAll('details.cercle[open]')].map((d) => d.dataset.code));
+  zone.innerHTML = '';
+  if (!aGouvernance()) {
+    zone.appendChild(element('p', 'vide', 'La carte des cercles n’est pas encore disponible.'));
+    return;
+  }
+  for (const pole of gouvernance) {
+    const bloc = element('section', 'pole');
+    bloc.appendChild(element('h2', '', pole.nom));
+    if (pole.mission) bloc.appendChild(element('p', 'pole-mission', pole.mission));
+    if (pole.fonction || pole.coordinateur) {
+      const coordination = element('p', 'coordination');
+      coordination.appendChild(element('strong', '', 'Coordination : '));
+      coordination.appendChild(document.createTextNode([pole.fonction, pole.coordinateur || 'à désigner'].filter(Boolean).join(' · ')));
+      if (pole.adjoint) coordination.appendChild(document.createTextNode(' (adjoint·e : ' + pole.adjoint + ')'));
+      bloc.appendChild(coordination);
+    }
+    for (const c of pole.cercles) bloc.appendChild(carteCercle(c, ouverts.has(c.code)));
+    zone.appendChild(bloc);
+  }
+}
+
+/** Icône de personne et le nombre, lu « 0 membre », « 1 membre », « 3 membres ». */
+function pastilleMembres(n) {
+  const s = element('span', 'nb-membres');
+  s.setAttribute('role', 'img');
+  s.setAttribute('aria-label', n + ' membre' + (n > 1 ? 's' : ''));
+  s.innerHTML = '<svg class="icone-personne" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+    '<path fill="currentColor" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/></svg>';
+  s.appendChild(document.createTextNode(String(n)));
+  return s;
+}
+
+/** Un cercle, replié : nom, raison d'être, nombre de membres. Ouvert : responsabilités, membres, boutons. */
+function carteCercle(c, ouvert) {
+  const carte = element('details', 'cercle');
+  carte.dataset.code = c.code;
+  if (ouvert) carte.open = true;
+  const resume = element('summary');
+  const tete = element('span', 'tete-cercle');
+  tete.appendChild(element('span', 'titre', c.nom));
+  tete.appendChild(pastilleMembres(c.membres.length));
+  resume.appendChild(tete);
+  if (c.mission) resume.appendChild(element('span', 'detail', c.mission));
+  carte.appendChild(resume);
+
+  const corps = element('div', 'cercle-corps');
+  if (c.responsabilites.length || c.limites) {
+    const plus = element('details', 'plus');
+    plus.appendChild(element('summary', '', c.limites ? 'Responsabilités et limites' : 'Responsabilités'));
+    if (c.responsabilites.length) {
+      const ul = element('ul');
+      for (const r of c.responsabilites) ul.appendChild(element('li', '', r));
+      plus.appendChild(ul);
+    }
+    if (c.limites) plus.appendChild(element('p', '', 'Limites : ' + c.limites));
+    corps.appendChild(plus);
+  }
+  if (!c.membres.some((m) => m.referent)) corps.appendChild(element('p', 'noms', 'Référent·e : pas encore désigné·e'));
+  if (c.membres.length) {
+    const ul = element('ul', 'membres');
+    ul.setAttribute('aria-label', 'Membres du cercle');
+    for (const m of c.membres) ul.appendChild(element('li', m.referent ? 'referent' : '', m.role ? m.nom + ' · ' + m.role : m.nom));
+    corps.appendChild(ul);
+  }
+
+  const boutons = element('div', 'boutons-cercle');
+  if (c.membre) {
+    boutons.appendChild(element('span', 'fait-partie', 'Vous en faites partie ✓'));
+  } else {
+    const bouton = element('button', 'action', c.demande ? 'Demande envoyée' : 'Demander à rejoindre');
+    bouton.type = 'button';
+    bouton.disabled = c.demande;
+    bouton.onclick = () => demanderCercle(c, bouton);
+    boutons.appendChild(bouton);
+  }
+  if (c.slack) {
+    const lien = element('a', 'action secondaire', '💬 Canal Slack');
+    lien.href = c.slack;
+    lien.target = '_blank';
+    lien.rel = 'noopener';
+    lien.appendChild(element('span', 'sr-only', ' (nouvel onglet)'));
+    boutons.appendChild(lien);
+  }
+  corps.appendChild(boutons);
+  carte.appendChild(corps);
+  return carte;
+}
+
+/**
+ * La demande part au classeur (Apps Script prévient le coordinateur du pôle par courriel).
+ * Le bouton dit « Envoyée ✓ » (« Enregistrée ✓ » si personne n'a pu être prévenu), puis « Demande envoyée ».
+ */
+async function demanderCercle(cercle, bouton) {
+  boutonEnAttente(bouton, 'Envoi…');
+  afficherMessage('');
+  gouvEnvois++;
+  try {
+    const res = await appeler('demanderCercle', nom(), cercle.code);
+    cercle.demande = true;
+    sauverInstantane();
+    boutonPret(bouton, res && res.courriel ? 'Envoyée ✓' : 'Enregistrée ✓');
+    bouton.disabled = true;
+    bouton.classList.add('confirme');
+    if (!res || !res.courriel) {
+      afficherMessage('Votre demande est enregistrée, mais le coordinateur du pôle n’a pas pu être prévenu par courriel. Prévenez-le sur Slack ou à l’école.', true);
+    }
+    setTimeout(() => { bouton.classList.remove('confirme'); bouton.textContent = 'Demande envoyée'; }, 2000);
+  } catch (e) {
+    boutonPret(bouton, 'Demander à rejoindre');
+    if (!e.connexion) afficherMessage(e.message || 'Une erreur est survenue.', true);
+  }
+  gouvEnvois--;
+}
+
 // ----- Instantané : les dernières données reçues, gardées sur l'appareil -----
 // À l'ouverture, on les affiche tout de suite, puis on les remplace par les données fraîches.
 const CLE_INSTANTANE = 'petons.instantane';
@@ -1591,7 +1744,7 @@ function sauverInstantane() {
   if (!nom()) return;
   // Le pointage n'est gardé que s'il s'agit du créneau en cours (pas d'un jour passé consulté par un administrateur).
   const pt = pointage && !ptChoix ? pointage : null;
-  try { localStorage.setItem(CLE_INSTANTANE, JSON.stringify({ personne, missions, peri, pointage: pt, liens })); } catch (e) {}
+  try { localStorage.setItem(CLE_INSTANTANE, JSON.stringify({ personne, missions, peri, pointage: pt, liens, gouvernance })); } catch (e) {}
 }
 function lireInstantane() {
   try { return JSON.parse(localStorage.getItem(CLE_INSTANTANE) || 'null'); } catch (e) { return null; }
@@ -1638,6 +1791,7 @@ async function demarrer() {
     personne = inst.personne;
     missions = inst.missions;
     liens = Array.isArray(inst.liens) ? inst.liens : [];
+    gouvernance = Array.isArray(inst.gouvernance) ? inst.gouvernance : null;
     // Pointage gardé d'un autre jour : on ne le montre pas (il sera rechargé).
     pointage = inst.pointage && inst.pointage.date === aujourdhuiClient() ? appliquerFileSurVue(inst.pointage) : null;
     rendreFiltres();
@@ -2470,6 +2624,7 @@ function garderConnexion(frais) {
   ecrire(CLE_CONNECTE, '1');
   if (Array.isArray(frais.liens)) liens = frais.liens;
   if (Array.isArray(frais.designables)) designables = frais.designables;
+  if ('gouvernance' in frais) majGouvernance(frais.gouvernance);
   // Action enregistrée sur le site mais refusée ensuite par le classeur (case prise à la main entre-temps…) :
   // affiché après le rendu de la page, qui efface les messages.
   if (Array.isArray(frais.messages) && frais.messages.length) {
@@ -2488,7 +2643,7 @@ let rafraichissementEnCours = false;
 async function rafraichir() {
   if (document.hidden || rafraichissementEnCours || $('page-missions').hidden || !nom()) return;
   if (Date.now() - dernierChargement < DELAI_RAFRAICHISSEMENT) return;
-  if (periEnvois > 0 || confirmation) return; // une action est en cours : on attendra le prochain passage
+  if (periEnvois > 0 || gouvEnvois > 0 || confirmation) return; // une action est en cours : on attendra le prochain passage
   rafraichissementEnCours = true;
   try {
     const frais = await appeler('chargerTout', nom());

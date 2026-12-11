@@ -2,10 +2,10 @@
 
 La page https://www.ecolemontessorinantes.com/espace-parents est réservée aux familles et à l'équipe du périscolaire. On s'y connecte avec son numéro de mobile et un code reçu par SMS. Elle donne accès à :
 
-- l'**Accueil** : une carte par rubrique, selon les droits de chacun : **Missions** (permanences, ménage…), **Périscolaire**, puis les liens de l'école (**Slack**, **Documents** de l'association) ;
+- l'**Accueil** : une carte par rubrique, selon les droits de chacun : **Missions** (permanences, ménage…), **Périscolaire**, **Gouvernance** (les cercles de l'association, et « Demander à rejoindre », qui passe toujours par Apps Script pour envoyer un courriel au coordinateur), puis les liens de l'école (**Slack**, **Documents** de l'association) ;
 - dans **Périscolaire**, des onglets : **Inscription** (parents), **Pointage** (encadrants), **Semaine** (salariés et administrateurs). Un seul onglet permis : pas de barre d'onglets.
 
-Dans une rubrique, une barre « ‹ Accueil » ramène à l'Accueil, comme le bouton Retour du téléphone. Chaque rubrique a sa propre adresse : `#missions`, `#periscolaire`, `#periscolaire/pointage`, `#periscolaire/semaine`, `#liens-1` (2e rubrique de liens). Un lien ou un QR code peut donc ouvrir directement une rubrique. Pendant un créneau du périscolaire, un encadrant arrive directement sur le Pointage.
+Dans une rubrique, une barre « ‹ Accueil » ramène à l'Accueil, comme le bouton Retour du téléphone. Chaque rubrique a sa propre adresse : `#missions`, `#periscolaire`, `#periscolaire/pointage`, `#periscolaire/semaine`, `#gouvernance`, `#liens-1` (2e rubrique de liens). Un lien ou un QR code peut donc ouvrir directement une rubrique. Pendant un créneau du périscolaire, un encadrant arrive directement sur le Pointage.
 
 Les données restent dans le **Google Sheets** de l'association. C'est l'appli Google Apps Script (dossier `apps-script/` de ce dépôt) qui le lit et l'écrit, et c'est elle qui porte toutes les règles (midi, places, pointage…). Pour répondre vite, le site garde une **copie** du classeur dans Redis et y fait tourner ce même code (voir « Modèle hybride » plus bas).
 

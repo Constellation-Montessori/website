@@ -30,10 +30,15 @@ const ONGLETS = {
   pointages: 'peri_pointages',
   synthese: 'peri_synthese',
   recurrentes: 'missions_recurrentes',
+  poles: 'poles',
+  cercles: 'cercles',
+  membres: 'cercle_membres',
+  demandes: 'demandes_cercles',
 } as const;
 
-/** Onglets créés par installerPointage et creerMissionsRecurrentes : avant, ils manquent, et c'est normal (lus vides). */
-const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.synthese, ONGLETS.recurrentes];
+/** Onglets créés par installerPointage, creerMissionsRecurrentes et poserGouvernance : avant, ils manquent, et c'est normal (lus vides). */
+const ONGLETS_FACULTATIFS: string[] = [ONGLETS.salaries, ONGLETS.pointages, ONGLETS.synthese, ONGLETS.recurrentes,
+  ONGLETS.poles, ONGLETS.cercles, ONGLETS.membres, ONGLETS.demandes];
 
 /** Colonnes de chaque onglet, dans l'ordre de création. L'appli s'arrête si l'une manque. */
 const COLONNES: Record<string, string[]> = {
@@ -55,6 +60,10 @@ const COLONNES: Record<string, string[]> = {
   peri_pointages: ['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par'],
   peri_synthese: ['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
     'montant_eur', 'hors_inscription', 'anomalies', 'heures', 'creneaux_offerts'],
+  poles: ['code', 'nom', 'mission', 'fonction', 'coordinateur', 'adjoint'],
+  cercles: ['code', 'pole', 'nom', 'mission', 'responsabilites', 'limites', 'slack'],
+  cercle_membres: ['cercle', 'parent', 'role'],
+  demandes_cercles: ['horodatage', 'cercle', 'parent', 'statut'],
 };
 
 /**
@@ -64,6 +73,10 @@ const COLONNES: Record<string, string[]> = {
 const COLONNES_REQUISES: Record<string, string[]> = {
   parents: ['id', 'nom', 'telephone', 'actif', 'benevole_valide'],
   salaries: ['id', 'prenom', 'nom', 'telephone', 'actif'],
+  poles: ['code', 'nom'],
+  cercles: ['code', 'pole', 'nom'],
+  cercle_membres: ['cercle', 'parent'],
+  demandes_cercles: ['cercle', 'parent', 'statut'],
 };
 const colonnesRequises_ = (onglet: string) => COLONNES_REQUISES[onglet] || COLONNES[onglet] || [];
 
@@ -171,13 +184,22 @@ function ajouterLignes_(onglet: string, objets: Record<string, unknown>[]): void
   sh.getRange(derniere + 1, 1, lignes.length, entetes.length).setValues(lignes);
 }
 
+/** Crée un onglet (ou renomme le premier onglet du fichier) avec ses en-têtes en gras et figés. */
+function nouvelOnglet_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet, nom: string, existant?: GoogleAppsScript.Spreadsheet.Sheet): GoogleAppsScript.Spreadsheet.Sheet {
+  const sh = existant ? existant.setName(nom) : ss.insertSheet(nom);
+  const entetes = COLONNES[nom];
+  sh.getRange(1, 1, 1, entetes.length).setValues([entetes]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  return sh;
+}
+
 // ---------------------------------------------------------------------------
 // Cache et verrou
 // ---------------------------------------------------------------------------
 
 /** Les entrées du cache : les onglets remplis à la main. Les missions et les inscriptions sont toujours lues en direct. */
 const ONGLETS_EN_CACHE = [ONGLETS.parents, ONGLETS.enfants, ONGLETS.creneaux, ONGLETS.fermetures, ONGLETS.salaries, ONGLETS.parametres,
-  ONGLETS.encadrement];
+  ONGLETS.encadrement, ONGLETS.poles, ONGLETS.cercles, ONGLETS.membres];
 
 /**
  * Garde le résultat de lire() en mémoire Google pendant « secondes ».

@@ -392,6 +392,38 @@ describe('relais', () => {
     expect(corps.resultat.jeton).toBeUndefined();
   });
 
+  test('demanderCercle part toujours à Apps Script (courriel), puis la copie se remet à jour', async () => {
+    const t = await preparer();
+    const fonctions: string[] = [];
+    const travaux: Promise<unknown>[] = [];
+    const relayer = (fonction: string, args: unknown[]) => traiterEspaceParents(
+      new Request('https://www.ecolemontessorinantes.com/api/espace-parents', {
+        method: 'POST',
+        headers: { origin: 'https://www.ecolemontessorinantes.com', cookie: `petons_jeton=${t.jetons.thomas}` },
+        body: JSON.stringify({ fonction, args }),
+      }),
+      {
+        urlScript: 'https://script.google.com/macros/s/TEST/exec', cle: banc.CLE_BANC,
+        fetch: async (_url, options) => {
+          const corps = JSON.parse(String(options?.body));
+          fonctions.push(corps.fonction);
+          return Response.json(t.b.poster(corps));
+        },
+        journal: () => undefined, liens: [],
+        hybride: { magasin: t.magasin, moteur: t.deps.moteur, secretJeton: t.deps.secretJeton, attendre: (p) => { travaux.push(p); } },
+      },
+    );
+    const reponse = await (await relayer('demanderCercle', ['', 'temps_accueil'])).json();
+    expect(reponse).toEqual({ ok: true, resultat: { courriel: true } });
+    expect(t.b.courriels).toHaveLength(1);
+    await Promise.all(travaux);
+    expect(fonctions).toEqual(['demanderCercle', 'exporterEtat']);
+    // La copie connaît la demande : chargerTout (sur le site, sans Apps Script) montre « Demande envoyée ».
+    const tout = await (await relayer('chargerTout', [''])).json() as { resultat: { gouvernance: { cercles: { code: string; demande: boolean }[] }[] } };
+    expect(fonctions).toHaveLength(2);
+    expect(tout.resultat.gouvernance[0].cercles.find((c) => c.code === 'temps_accueil')?.demande).toBe(true);
+  });
+
   test('empreinte : la clé des messages ne contient pas le numéro', () => {
     expect(empreinte('+33600000001')).not.toContain('600000001');
   });

@@ -236,6 +236,29 @@ export function donneesEssai() {
     peri_pointages: [['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par']],
     peri_synthese: [['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
       'montant_eur', 'hors_inscription', 'anomalies', 'heures']],
+
+    // Gouvernance : 2 pôles (Opérations sans coordinateur), 3 cercles, des membres, une demande en attente de Marc.
+    poles: [
+      ['code', 'nom', 'mission', 'fonction', 'coordinateur', 'adjoint'],
+      ['pedagogie', 'Pédagogie & Vie de l’école', 'Le projet éducatif.', 'Secrétaire', 'P004', ''],
+      ['operations', 'Opérations', 'Le fonctionnement de l’école.', 'Trésorier', '', ''],
+    ],
+    cercles: [
+      ['code', 'pole', 'nom', 'mission', 'responsabilites', 'limites', 'slack'],
+      ['evenements', 'pedagogie', 'Événements', 'Créer du lien.', '● Organiser les fêtes\nGérer la logistique', 'Recettes au trésorier.', 'https://slack.test/evenements'],
+      ['temps_accueil', 'pedagogie', 'Temps d’accueil', 'Les plannings.', '', '', 'pas-un-lien'],
+      ['finances', 'operations', 'Finances', 'La trésorerie.', '', '', ''],
+    ],
+    cercle_membres: [
+      ['cercle', 'parent', 'role'],
+      ['evenements', 'P001', 'membre'],
+      ['evenements', 'P003', 'referent'],
+      ['finances', 'l’équipe éducative', ''],
+    ],
+    demandes_cercles: [
+      ['horodatage', 'cercle', 'parent', 'statut'],
+      [new VraieDate('2026-11-20T10:00:00Z'), 'finances', 'P002 Marc DURAND', 'en_attente'],
+    ],
   };
 }
 
@@ -251,6 +274,7 @@ export function creerServeur() {
   const cache = new Map();
   const slack = [];   // messages Slack « envoyés » (faux webhook)
   const sms = [];     // SMS « envoyés » (fausse API Brevo)
+  const courriels = []; // courriels « envoyés » (faux MailApp : demandes pour rejoindre un cercle)
   const octets = (x) => (typeof x === 'string' ? Buffer.from(x, 'utf8') : Buffer.from(x.map ? x.map((b) => b & 255) : x));
   const versSignes = (buf) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
   const ctx = {
@@ -273,6 +297,7 @@ export function creerServeur() {
       createTextOutput: (texte) => { const sortie = { getContent: () => texte, setMimeType: () => sortie }; return sortie; },
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    MailApp: { sendEmail: (m) => { courriels.push(m); } },
     Session: { getActiveUser: () => ({ getEmail: () => 'proprio@test.fr' }), getEffectiveUser: () => ({ getEmail: () => 'proprio@test.fr' }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const t = new Proxy({}, { get: () => () => t }); return t; },
       getService: () => ({ getUrl: () => service.url }) },
@@ -302,7 +327,7 @@ export function creerServeur() {
     vm.runInContext(fs.readFileSync(path.join(DIST, f), 'utf8'), ctx, { filename: f });
   }
   return {
-    ss, ctx, cache, slack, sms, proprietes, service,
+    ss, ctx, cache, slack, sms, courriels, proprietes, service,
     /** Jeton de connexion d'une personne du banc (« lise », « antoine »…) ou d'un numéro. */
     jeton: (qui) => ctx.signerJeton_(TELEPHONES[qui] || qui),
     appeler: (fonction, args) => {
