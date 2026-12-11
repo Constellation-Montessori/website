@@ -45,3 +45,10 @@ export const candidatures: ConfigCandidatures = { liste: 8, modeleNotification: 
 
 export const candidaturesConfigurees = ({ liste, modeleNotification }: ConfigCandidatures): boolean =>
   [liste, modeleNotification].every((numero) => Number.isInteger(numero) && numero > 0);
+
+/**
+ * Modèles des courriels de l'Espace parents (envoyés par le relais, src/lib/espace-parents/relais.ts).
+ * À part de `brevo` : 0 ici ne coupe pas les formulaires, seulement ce courriel.
+ * demandeCercle : au coordinateur du pôle quand un parent demande à rejoindre un cercle.
+ */
+export const modelesEspaceParents = { demandeCercle: 0 };

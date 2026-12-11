@@ -101,6 +101,8 @@ function creerClasseurProd(): string {
   // pointage du périscolaire : salaries, peri_pointages, peri_synthese et leurs réglages (avant les formules)
   creerOngletsPointage_(ss);
   poserFormules_();
+  // gouvernance : poles, cercles, cercle_membres, demandes_cercles, avec la carte du 27/10/2026
+  poserGouvernance_();
   const journal = nouvelOnglet_(ss, ONGLETS.journal);
   journal.protect().setDescription('Écrit uniquement par l’appli').setWarningOnly(true);
 
@@ -363,15 +365,6 @@ function ecrireLignes_(sh: GoogleAppsScript.Spreadsheet.Sheet, onglet: string, o
   const entetes = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(cleColonne_);
   positions_(entetes, onglet, COLONNES[onglet]);
   sh.getRange(2, 1, objets.length, entetes.length).setValues(objets.map((o) => entetes.map((c) => (o[c] === undefined ? '' : o[c]))));
-}
-
-/** Crée un onglet (ou renomme le premier onglet du fichier) avec ses en-têtes en gras et figés. */
-function nouvelOnglet_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet, nom: string, existant?: GoogleAppsScript.Spreadsheet.Sheet): GoogleAppsScript.Spreadsheet.Sheet {
-  const sh = existant ? existant.setName(nom) : ss.insertSheet(nom);
-  const entetes = COLONNES[nom];
-  sh.getRange(1, 1, 1, entetes.length).setValues([entetes]).setFontWeight('bold');
-  sh.setFrozenRows(1);
-  return sh;
 }
 
 /** Lettre de colonne (A, B…) d'après l'ordre de création des colonnes. */

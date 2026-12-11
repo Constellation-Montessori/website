@@ -1,4 +1,5 @@
 // Liens de l'Accueil de l'Espace parents (Slack, documents de l'association…).
+// La carte « Gouvernance » n'est pas ici : c'est une rubrique de la page (cercles lus dans le classeur, Gouvernance.ts).
 //
 // Ils ne sont envoyés qu'aux personnes connectées : seul le relais (relais.ts, fonction serveur Vercel) importe
 // ce fichier. Ne jamais l'importer depuis une page ou un composant, sinon les liens deviendraient publics
@@ -37,15 +38,6 @@ export const rubriques: ReadonlyArray<Rubrique> = [
         titre: "Ouvrir Slack",
         url: "https://ecolelespetons.slack.com",
       },
-    ],
-  },
-  {
-    emoji: "🌳",
-    titre: "Gouvernance",
-    description: "Le fonctionnement de l’association et la carte des cercles.",
-    liens: [
-      // À COMPLÉTER : adresse de la page ou du document.
-      { titre: "Gouvernance et carte des cercles", url: "" },
     ],
   },
   {

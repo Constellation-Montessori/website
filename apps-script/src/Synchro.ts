@@ -30,6 +30,10 @@ const COLONNES_SYNCHRO: Record<string, string[] | null> = {
   peri_encadrement: null,
   parametres: null,
   peri_pointages: null,
+  poles: null,
+  cercles: null,
+  cercle_membres: null,
+  demandes_cercles: null,
 };
 
 /** Onglets où l'appli ne fait qu'ajouter des lignes : seules les lignes récentes partent (renumérotées). */

@@ -392,6 +392,62 @@ describe('relais', () => {
     expect(corps.resultat.jeton).toBeUndefined();
   });
 
+  test('demanderCercle se fait sur la copie, le relais envoie le courriel (Brevo), puis la demande part au classeur', async () => {
+    const t = await preparer();
+    const fonctions: string[] = [];
+    const brevo: { url: string; corps: Record<string, unknown> }[] = [];
+    const travaux: Promise<unknown>[] = [];
+    let reponseBrevo = 201;
+    const relayer = (fonction: string, args: unknown[], qui: keyof typeof t.jetons = 'thomas', modele = 7) => traiterEspaceParents(
+      new Request('https://www.ecolemontessorinantes.com/api/espace-parents', {
+        method: 'POST',
+        headers: { origin: 'https://www.ecolemontessorinantes.com', cookie: `petons_jeton=${t.jetons[qui]}` },
+        body: JSON.stringify({ fonction, args }),
+      }),
+      {
+        urlScript: 'https://script.google.com/macros/s/TEST/exec', cle: banc.CLE_BANC,
+        fetch: async (url, options) => {
+          const corps = JSON.parse(String(options?.body));
+          if (url.startsWith('https://api.brevo.com/')) {
+            brevo.push({ url, corps });
+            return new Response('{}', { status: reponseBrevo });
+          }
+          fonctions.push(corps.fonction);
+          return Response.json(t.b.poster(corps));
+        },
+        journal: () => undefined, liens: [],
+        courriels: { cleApi: 'cle-brevo', demandeCercle: modele },
+        hybride: { magasin: t.magasin, moteur: t.deps.moteur, secretJeton: t.deps.secretJeton, attendre: (p) => { travaux.push(p); } },
+      },
+    );
+    const reponse = await relayer('demanderCercle', ['', 'temps_accueil']);
+    expect(reponse.headers.get('server-timing')).toMatch(/^hybride;/);
+    expect(await reponse.json()).toEqual({ ok: true, resultat: { courriel: true } });
+    expect(brevo).toHaveLength(1);
+    expect(brevo[0].url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(brevo[0].corps).toMatchObject({
+      templateId: 7,
+      to: [{ email: 'claire@test.fr', name: 'Claire BUREAU' }],
+      params: { parent: 'Thomas PETIT', cercle: 'Temps d’accueil', cercle_code: 'temps_accueil' },
+      replyTo: { email: 'thomas@test.fr', name: 'Thomas PETIT' },
+    });
+    // La demande est recopiée dans le classeur par appliquerOperations, sans appel direct à demanderCercle.
+    await Promise.all(travaux);
+    expect(fonctions).toEqual(['appliquerOperations']);
+    const demandes = t.b.ss.getSheetByName('demandes_cercles').objets() as { cercle: string; statut: string }[];
+    expect(demandes.at(-1)).toMatchObject({ cercle: 'temps_accueil', statut: 'en_attente' });
+    // La copie connaît la demande : chargerTout montre « Demande envoyée ».
+    const tout = await (await relayer('chargerTout', [''])).json() as { resultat: { gouvernance: { cercles: { code: string; demande: boolean }[] }[] } };
+    expect(tout.resultat.gouvernance[0].cercles.find((c) => c.code === 'temps_accueil')?.demande).toBe(true);
+    // Brevo refuse : la demande est gardée, la page invite à prévenir le pôle.
+    reponseBrevo = 400;
+    expect(await (await relayer('demanderCercle', ['', 'temps_accueil'], 'claire')).json()).toEqual({ ok: true, resultat: { courriel: false } });
+    // Modèle pas encore créé (0) : rien n'est envoyé à Brevo.
+    reponseBrevo = 201;
+    expect(await (await relayer('demanderCercle', ['', 'temps_accueil'], 'lise', 0)).json()).toEqual({ ok: true, resultat: { courriel: false } });
+    expect(brevo).toHaveLength(2);
+  });
+
   test('empreinte : la clé des messages ne contient pas le numéro', () => {
     expect(empreinte('+33600000001')).not.toContain('600000001');
   });

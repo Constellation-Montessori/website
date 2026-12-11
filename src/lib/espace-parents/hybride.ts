@@ -38,7 +38,9 @@ export interface DependancesHybride {
 }
 
 export const LECTURES = new Set(['chargerTout', 'getPeri', 'getPointage', 'getSemainePeri']);
-export const ECRITURES = new Set(['inscrire', 'desinscrire', 'commenterInscription', 'changerPresence', 'copierSemaine', 'enregistrerPointages']);
+export const ECRITURES = new Set([
+  'inscrire', 'desinscrire', 'commenterInscription', 'changerPresence', 'copierSemaine', 'enregistrerPointages', 'demanderCercle',
+]);
 export const CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']);
 
 const OCCUPE = 'Beaucoup de monde en même temps, réessayez dans un instant.';
@@ -99,11 +101,12 @@ const libelle = (fonction: string, op: Pick<Operation, 'mutations'>): string => 
   if (fonction === 'desinscrire') return `votre désinscription${mission}`;
   if (fonction === 'commenterInscription') return `votre commentaire${mission}`;
   if (fonction === 'enregistrerPointages') return 'un pointage du périscolaire';
+  if (fonction === 'demanderCercle') return 'votre demande pour rejoindre un cercle';
   return 'un changement d’inscription au périscolaire';
 };
 
 const messageRefus = (op: Operation, raison: string) =>
-  `Désolé : ${op.libelle} (${formaterDate(new Date(op.faitLe), 'dd/MM à HH:mm')}) n’a pas pu être enregistré${op.fonction === 'desinscrire' ? 'e' : ''} `
+  `Désolé : ${op.libelle} (${formaterDate(new Date(op.faitLe), 'dd/MM à HH:mm')}) n’a pas pu être enregistré${op.fonction === 'desinscrire' || op.fonction === 'demanderCercle' ? 'e' : ''} `
   + `dans le classeur. ${raison} Vérifiez et recommencez si besoin.`;
 
 /** Réponse depuis la copie, ou null pour laisser Apps Script répondre. */
@@ -156,8 +159,9 @@ export const traiterHybride = async (deps: DependancesHybride, fonction: string,
       deps.attendre(envoyerFile(deps));
       return { ok: false, erreur: FILE_BLOQUEE };
     }
+    // dev : demanderCercle marque alors son courriel « dev » (le relais ne l'envoie pas), comme Apps Script.
     const { reponse, changements, mutations, telephone } = deps.moteur.executer(lu.etat, fonction, args, {
-      secretJeton: deps.secretJeton, avecTelephone: true,
+      secretJeton: deps.secretJeton, avecTelephone: true, dev: modeDev(deps, lu.etat.meta),
     });
     if (reponse.ok && mutations.length) {
       enCours = true; // à partir d'ici, ne plus laisser Apps Script écrire une seconde fois
