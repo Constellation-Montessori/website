@@ -43,7 +43,7 @@ const AVEC_CONNEXION = new Set([
   'designerPersonne', 'retirerPersonne',
 ]);
 /**
- * Gestion des missions par les administrateurs : toujours faite par Apps Script (jamais sur la copie), qui ajoute
+ * Gestion des missions par les administrateurs et les référents : toujours faite par Apps Script (jamais sur la copie), qui ajoute
  * ou supprime des lignes. La copie se remet ensuite à jour, comme après une modification à la main.
  */
 const GESTION_MISSIONS = new Set(['creerMission', 'modifierMission', 'annulerMission', 'designerPersonne', 'retirerPersonne']);

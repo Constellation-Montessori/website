@@ -1,6 +1,7 @@
 /**
- * Gestion des missions depuis l'appli, réservée aux administrateurs (ligne « admins » de parametres) :
- * créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier, l'annuler.
+ * Gestion des missions depuis l'appli, pour les administrateurs (ligne « admins » de parametres) et les référents
+ * (ligne « referents ») : créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier, l'annuler,
+ * y mettre ou en retirer quelqu'un.
  * Le classeur reste la source de vérité : tout ce qui est fait ici peut aussi être fait à la main dans l'onglet missions.
  *
  * Et chaque nuit (surNuitPeri) : les missions liées à l'école ouverte (périscolaire, surveillance du midi : voir
@@ -42,9 +43,10 @@ function lieeAEcoleOuverte_(type: string): boolean {
 /** Une répétition ne va pas plus loin qu'un an : au-delà, c'est sûrement une faute de frappe. */
 const REPETITION_MAX_JOURS = 366;
 
-function adminConnecte_(jeton: string, nom: string): Personne {
+/** Gérer les missions (créer, modifier, annuler, y mettre ou retirer quelqu'un) : administrateurs et référents. */
+function gestionnaireConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
-  if (!moi.admin) throw new Error('Seuls les administrateurs peuvent créer, modifier ou annuler une mission.');
+  if (!moi.admin && !moi.referent) throw new Error('Seuls les administrateurs et les référents peuvent gérer les missions.');
   return moi;
 }
 
@@ -58,7 +60,7 @@ function adminConnecte_(jeton: string, nom: string): Personne {
  * Renvoie les missions à venir.
  */
 function creerMission(jeton: string, nomChoisi: string, saisie: SaisieMission): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const m = validerMission_(saisie || {});
   const jusquAu = dateIso_(String((saisie && saisie.repeterJusquAu) || ''));
   if (saisie && saisie.repeterJusquAu && !jusquAu) throw new Error('La date de fin de la répétition est illisible.');
@@ -98,7 +100,7 @@ function creerMission(jeton: string, nomChoisi: string, saisie: SaisieMission): 
  * Les personnes inscrites restent inscrites : la page rappelle de les prévenir si la date ou l'heure change.
  */
 function modifierMission(jeton: string, nomChoisi: string, cles: string[], changements: SaisieMission): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const c = changements || {};
   const soiree = cles.length > 1;
   if (soiree && (c.type !== undefined || c.intitule !== undefined || c.date !== undefined || c.debut !== undefined || c.fin !== undefined)) {
@@ -131,7 +133,7 @@ function modifierMission(jeton: string, nomChoisi: string, cles: string[], chang
 
 /** Annule une mission (supprime ses lignes). Les personnes inscrites sont notées dans le journal. */
 function annulerMission(jeton: string, nomChoisi: string, ...cles: string[]): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   return ecrireMissions_(cles, (missions, sh) => {
     const inscrits = [...new Set(missions.flatMap((x) => x.mission.inscrits))];
     journaliser_(moi.nom, inscrits.length ? `annulation (inscrits : ${inscrits.join(', ')})` : 'annulation',
@@ -142,7 +144,7 @@ function annulerMission(jeton: string, nomChoisi: string, ...cles: string[]): Mi
   });
 }
 
-/** Quelqu'un que l'administrateur peut mettre sur une mission : parent actif, salarié ou stagiaire actif. */
+/** Quelqu'un que l'administrateur ou le référent peut mettre sur une mission : parent actif, salarié ou stagiaire actif. */
 interface Designable { id: string; nom: string; role: string } // role : '', 'salarié' ou 'stagiaire'
 
 /** Tous les parents actifs, puis les salariés et stagiaires actifs (sans le numéro ni l'e-mail), par ordre alphabétique. */
@@ -159,7 +161,7 @@ function personnesDesignables_(): Designable[] {
  * Renvoie les missions à venir.
  */
 function designerPersonne(jeton: string, nomChoisi: string, personneId: string, ...cles: string[]): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const id = normaliserId_(String(personneId || ''));
   const personne = personnesDesignables_().find((p) => p.id === id);
   if (!personne) throw new Error('Cette personne n’est pas (ou plus) active dans le classeur.');
@@ -176,9 +178,9 @@ function designerPersonne(jeton: string, nomChoisi: string, personneId: string, 
   return missionsAVenir_();
 }
 
-/** Un administrateur retire une personne d'une mission (nomInscrit : le texte de sa case, tel que la page l'affiche). */
+/** Un administrateur ou un référent retire une personne d'une mission (nomInscrit : le texte de sa case, tel que la page l'affiche). */
 function retirerPersonne(jeton: string, nomChoisi: string, nomInscrit: string, ...cles: string[]): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const nom = String(nomInscrit || '').trim();
   if (!nom) throw new Error('Personne à retirer manquante.');
   modifierMissions_(cles, moi.nom, (cases) => {
@@ -257,15 +259,18 @@ function validerMission_(s: SaisieMission, avant?: MissionVue): MissionValide {
   };
   if (!m.type) throw new Error('Choisissez un type de mission.');
   if (!m.date) throw new Error('La date est illisible.');
-  if (!m.debut || !m.fin) throw new Error('Les heures sont illisibles (par exemple 12:00 et 13:30).');
-  if (m.fin <= m.debut) throw new Error('L’heure de fin doit être après l’heure de début.');
+  // Heures facultatives (« horaires à définir ») ; une heure de fin seule n'a pas de sens. Le périscolaire a ses créneaux.
+  if ((texte(s.debut, 10) && !m.debut) || (texte(s.fin, 10) && !m.fin)) throw new Error('Les heures sont illisibles (par exemple 12:00 et 13:30).');
+  if (m.fin && !m.debut) throw new Error('Indiquez aussi l’heure de début (ou laissez les deux heures vides).');
+  if (m.debut && m.fin && m.fin <= m.debut) throw new Error('L’heure de fin doit être après l’heure de début.');
+  if (clePersonne_(m.type) === 'periscolaire' && (!m.debut || !m.fin)) throw new Error('Indiquez l’heure de début et l’heure de fin du périscolaire.');
   const cases = colonnesMissions_(feuille_(ONGLETS.missions).getRange(1, 1, 1, feuille_(ONGLETS.missions).getLastColumn()).getDisplayValues()[0]).cases.length;
   if (!(Number.isInteger(m.necessaires) && m.necessaires >= 1 && m.necessaires <= cases)) {
     throw new Error(`Le nombre de personnes va de 1 à ${cases}.`);
   }
   const maintenant = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
   const inchangee = avant && avant.date === m.date && avant.debut === m.debut;
-  if (!inchangee && `${m.date} ${m.debut}` <= maintenant) throw new Error('Cette date et cette heure sont déjà passées.');
+  if (!inchangee && `${m.date} ${m.debut || '23:59'}` <= maintenant) throw new Error('Cette date et cette heure sont déjà passées.');
   if (m.date > ajouterJours_(aujourdhui_(), REPETITION_MAX_JOURS)) throw new Error('La date est à plus d’un an : vérifiez l’année.');
   // École fermée : ni périscolaire ni surveillance du midi. Le ménage, l'entretien… peuvent se faire pendant les vacances.
   const fermeture = lieeAEcoleOuverte_(m.type) ? fermeLe_(m.date, lireFermetures_()) : undefined;
@@ -293,7 +298,7 @@ function verifierPasDeDoublon_(missions: MissionValide[], sauf: number[]): void 
   for (const l of lireLignes_(ONGLETS.missions)) {
     if (sauf.indexOf(Number(l._ligne)) !== -1) continue;
     if (voulues.indexOf(cle(dateIso_(l.date), l.type, heure_(l.debut), l.mission)) !== -1) {
-      throw new Error(`Cette mission existe déjà le ${dateIso_(l.date)} à ${heure_(l.debut)}.`);
+      throw new Error(`Cette mission existe déjà le ${dateIso_(l.date)}${heure_(l.debut) ? ` à ${heure_(l.debut)}` : ''}.`);
     }
   }
 }

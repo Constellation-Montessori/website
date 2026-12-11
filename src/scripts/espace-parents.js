@@ -14,7 +14,7 @@ const CLE_CONNECTE = 'petons.connecte';
 const ERREUR_CONNEXION = 'CONNEXION_REQUISE'; // même valeur que dans Connexion.ts (Apps Script) et le relais
 const API = '/api/espace-parents';
 let missions = [];
-let designables = []; // administrateurs : personnes qu'on peut désigner sur une mission { id, nom, role }
+let designables = []; // administrateurs et référents : personnes qu'on peut désigner sur une mission { id, nom, role }
 /** Liens de l'Accueil (Slack, documents de l'association…) : envoyés par le serveur du site après connexion. */
 let liens = [];
 const CLE_TYPES_EXCLUS = 'petons.typesExclus';
@@ -58,7 +58,9 @@ function ongletsPeri() {
   return res;
 }
 // Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
-const aMissions = () => moi().benevole || moi().admin;
+const aMissions = () => moi().benevole || moi().admin || moi().referent;
+/** Gérer les missions (créer, modifier, annuler, y mettre ou retirer quelqu'un) : administrateurs et référents. */
+const gereMissions = () => moi().admin || moi().referent;
 const aPeri = () => ongletsPeri().length > 0;
 
 /** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'liens', sous: 'pointage' | '2'… }. */
@@ -790,7 +792,8 @@ function formatJour(iso) {
   const [a, m, j] = iso.split('-').map(Number);
   return new Date(a, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
-const horaire = (m) => m.debut ? m.debut + (m.fin ? ' – ' + m.fin : '') : 'Horaire libre';
+/** « 18:30 – 20:00 », « à partir de 14:00 », ou « Horaires à définir » quand l'admin a laissé les heures vides. */
+const horaire = (m) => m.debut ? (m.fin ? m.debut + ' – ' + m.fin : 'à partir de ' + m.debut) : 'Horaires à définir';
 
 const typeAffiche = (t) => !typesExclus.has(t);
 
@@ -995,7 +998,7 @@ function choisirVue(vue) {
 
 function rendre() {
   rendreMes();
-  $('nouvelle-mission').hidden = !moi().admin;
+  $('nouvelle-mission').hidden = !gereMissions();
   const enSemaine = vueMissions === 'semaine';
   $('liste').hidden = enSemaine;
   $('calendrier').hidden = !enSemaine;
@@ -1182,7 +1185,7 @@ function creerCarte(ms) {
   // Pendant la confirmation, le bouton désactivé évite un second toucher.
   const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : moi().benevole ? boutonsCarte(ms) : [];
   // Administrateurs : modifier ou annuler la mission (pas une fois commencée : elle se corrige dans le classeur).
-  if (moi().admin && ms.every((m) => m.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
+  if (gereMissions() && ms.every((m) => m.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
   for (const b of boutons) {
     const bouton = document.createElement('button');
     bouton.className = b.classe || 'action';
@@ -1459,6 +1462,7 @@ function majChampsMission(typeChange) {
     if (!$('m-intitule').value) $('m-intitule').value = 'Permanence du soir';
   }
   $('m-aide-peri').hidden = !(creation && estPeri($('m-type').value) && $('m-debut').value === '16:15' && $('m-fin').value === '18:15');
+  $('m-aide-heures').hidden = estPeri($('m-type').value);
   $('m-jusqu-au').hidden = !$('m-repeter').checked;
   if ($('m-repeter').checked) $('m-fin-repetition').min = ajouterJoursClient($('m-date').value || aujourdhuiClient(), 7);
 }
@@ -1477,8 +1481,11 @@ async function enregistrerMission(e) {
   if (e) e.preventDefault();
   const s = saisieMission();
   const soiree = missionEditee && missionEditee.length > 1;
-  if (!soiree && (!s.date || !s.debut || !s.fin)) { erreurMission('Indiquez la date, l’heure de début et l’heure de fin.'); return; }
-  if (!soiree && s.fin <= s.debut) { erreurMission('L’heure de fin doit être après l’heure de début.'); return; }
+  // Heures facultatives (« Horaires à définir ») ; le périscolaire garde ses heures.
+  if (!soiree && !s.date) { erreurMission('Indiquez la date.'); return; }
+  if (!soiree && estPeri(s.type) && (!s.debut || !s.fin)) { erreurMission('Indiquez l’heure de début et l’heure de fin du périscolaire.'); return; }
+  if (!soiree && s.fin && !s.debut) { erreurMission('Indiquez aussi l’heure de début (ou laissez les deux heures vides).'); return; }
+  if (!soiree && s.debut && s.fin && s.fin <= s.debut) { erreurMission('L’heure de fin doit être après l’heure de début.'); return; }
   if (!missionEditee && $('m-repeter').checked && !s.repeterJusquAu) { erreurMission('Choisissez jusqu’à quand la mission se répète.'); return; }
   erreurMission('');
   const bouton = $('m-enregistrer');

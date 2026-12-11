@@ -37,7 +37,8 @@ interface Personne {
   salarie: boolean; // salarié du périscolaire (onglet salaries)
   stagiaire: boolean; // stagiaire du périscolaire (onglet salaries, statut « stagiaire »)
   encadrant: boolean; // pointage du périscolaire
-  admin: boolean; // corrige les pointages des jours passés
+  admin: boolean; // corrige les pointages des jours passés ; gère les missions (créer, modifier, annuler, désigner)
+  referent: boolean; // gère les missions comme un admin (ligne « referents » de parametres), sans le reste
 }
 
 // ---------------------------------------------------------------------------
@@ -74,7 +75,7 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
-    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs seulement (GestionMissions.ts)
+    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs et référents (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
@@ -139,13 +140,13 @@ function chargerTout(jeton: string, nom: string): {
   return {
     jeton: signerJeton_(telephone),
     personne: moi,
-    // Missions : pour les bénévoles, les salariés et les administrateurs (qui les gèrent). Périscolaire : pour les parents.
-    missions: moi.benevole || moi.admin ? missionsAVenir_() : [],
+    // Missions : pour les bénévoles, les salariés, les administrateurs et les référents (qui les gèrent). Périscolaire : pour les parents.
+    missions: moi.benevole || moi.admin || moi.referent ? missionsAVenir_() : [],
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
     // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
     pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,
     // Administrateurs : les personnes qu'on peut désigner sur une mission (noms seulement).
-    designables: moi.admin ? personnesDesignables_() : [],
+    designables: moi.admin || moi.referent ? personnesDesignables_() : [],
   };
 }
 
