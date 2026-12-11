@@ -229,6 +229,7 @@ export function donneesEssai() {
       ['semaines_periscolaire', 36, ''],
       ['url_recensement_periscolaire', '', ''],
       ['admins', 'claire@test.fr, direction@test.fr', ''],
+      ['referents', '06 00 00 00 02', ''], // Marc : crée et modifie les missions
       ['tarif_matin', 3, ''], ['tarif_soir_court', 6, ''], ['tarif_soir_long', 9, ''],
       ['heure_bascule_soir', '17:15', ''], ['adultes_min_soir', 2, ''], ['recalculer_synthese_peri', false, ''],
     ],

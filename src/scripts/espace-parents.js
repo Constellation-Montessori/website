@@ -58,7 +58,9 @@ function ongletsPeri() {
   return res;
 }
 // Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
-const aMissions = () => moi().benevole || moi().admin;
+const aMissions = () => moi().benevole || moi().admin || moi().referent;
+/** Créer et modifier les missions : administrateurs et référents. Annuler, mettre ou retirer quelqu'un : administrateurs. */
+const gereMissions = () => moi().admin || moi().referent;
 const aPeri = () => ongletsPeri().length > 0;
 
 /** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'liens', sous: 'pointage' | '2'… }. */
@@ -996,7 +998,7 @@ function choisirVue(vue) {
 
 function rendre() {
   rendreMes();
-  $('nouvelle-mission').hidden = !moi().admin;
+  $('nouvelle-mission').hidden = !gereMissions();
   const enSemaine = vueMissions === 'semaine';
   $('liste').hidden = enSemaine;
   $('calendrier').hidden = !enSemaine;
@@ -1183,7 +1185,7 @@ function creerCarte(ms) {
   // Pendant la confirmation, le bouton désactivé évite un second toucher.
   const boutons = confirmeCarte(ms) ? [{ texte: confirmation.texte, classe: 'action confirme' }] : moi().benevole ? boutonsCarte(ms) : [];
   // Administrateurs : modifier ou annuler la mission (pas une fois commencée : elle se corrige dans le classeur).
-  if (moi().admin && ms.every((m) => m.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
+  if (gereMissions() && ms.every((m) => m.modifiable)) boutons.push({ texte: 'Modifier', classe: 'lien-creneau', lancer: () => ouvrirMission(ms) });
   for (const b of boutons) {
     const bouton = document.createElement('button');
     bouton.className = b.classe || 'action';
@@ -1318,7 +1320,7 @@ function ouvrirMission(ms) {
   $('m-repeter').checked = false;
   $('m-fin-repetition').value = '';
   rendrePersonnesMission();
-  $('m-annuler-mission').hidden = !m;
+  $('m-annuler-mission').hidden = !m || !moi().admin;
   $('m-annuler-mission').textContent = 'Annuler la mission';
   $('m-enregistrer').textContent = m ? 'Enregistrer' : 'Créer la mission';
   $('m-enregistrer').disabled = false;
@@ -1336,8 +1338,8 @@ function ouvrirMission(ms) {
  */
 function rendrePersonnesMission() {
   const ms = missionEditee;
-  $('m-personnes').hidden = !ms;
-  if (!ms) return;
+  $('m-personnes').hidden = !ms || !moi().admin;
+  if (!ms || !moi().admin) return;
   const soiree = ms.length > 1;
   const heures = (m) => heureCourte(m.debut) + '–' + heureCourte(m.fin);
   const liste = $('m-liste-personnes');

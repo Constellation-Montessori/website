@@ -131,7 +131,8 @@ interface Identite {
  *  - stagiaire : actif dans salaries avec le statut « stagiaire » : encadrant (le soir), pas de missions ;
  *  - encadrant (pointage du périscolaire) : case « encadrant_peri » cochée, salarié ou stagiaire actif (onglet salaries),
  *    ou bénévole inscrit aujourd'hui à une mission « Périscolaire » (onglet missions) ;
- *  - admin (corrige les pointages des jours passés) : numéro ou e-mail listé dans la ligne « admins » de parametres.
+ *  - admin (corrige les pointages des jours passés, gère les missions) : numéro ou e-mail listé dans la ligne « admins » de parametres ;
+ *  - referent (crée et modifie les missions) : numéro ou e-mail listé dans la ligne « referents » de parametres.
  * Un numéro égale une personne (le nom envoyé par la page est ignoré).
  */
 function identifier_(jeton: string, _nom: string): Identite {
@@ -140,9 +141,10 @@ function identifier_(jeton: string, _nom: string): Identite {
   const s = p ? null : salarieDuTelephone_(telephone);
   if (!p && !s) throw new Error(ERREUR_CONNEXION); // numéro retiré ou désactivé depuis
   const admin = estAdminPeri_(telephone, p ? p.email : '');
+  const referent = estReferent_(telephone, p ? p.email : '');
   if (s) {
     return { telephone, moi: { id: s.id, nom: s.nom, benevole: !s.stagiaire, parent: false, salarie: !s.stagiaire, stagiaire: s.stagiaire,
-      encadrant: true, admin } };
+      encadrant: true, admin, referent } };
   }
   const parent = p as Parent;
   const enfants = lireEnfants_().filter((e) => e.actif);
@@ -157,6 +159,7 @@ function identifier_(jeton: string, _nom: string): Identite {
       stagiaire: false,
       encadrant: parent.encadrant || admin || benevolePeriLe_(parent.id, aujourdhui_()),
       admin,
+      referent,
     },
   };
 }

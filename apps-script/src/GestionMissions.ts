@@ -1,6 +1,7 @@
 /**
- * Gestion des missions depuis l'appli, réservée aux administrateurs (ligne « admins » de parametres) :
- * créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier, l'annuler.
+ * Gestion des missions depuis l'appli : créer une mission (une fois, ou chaque semaine jusqu'à une date) et la modifier,
+ * pour les administrateurs (ligne « admins » de parametres) et les référents (ligne « referents ») ; l'annuler et y mettre
+ * ou retirer quelqu'un, pour les administrateurs seulement.
  * Le classeur reste la source de vérité : tout ce qui est fait ici peut aussi être fait à la main dans l'onglet missions.
  *
  * Et chaque nuit (surNuitPeri) : les missions liées à l'école ouverte (périscolaire, surveillance du midi : voir
@@ -44,7 +45,14 @@ const REPETITION_MAX_JOURS = 366;
 
 function adminConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
-  if (!moi.admin) throw new Error('Seuls les administrateurs peuvent créer, modifier ou annuler une mission.');
+  if (!moi.admin) throw new Error('Seuls les administrateurs peuvent annuler une mission ou y mettre quelqu’un.');
+  return moi;
+}
+
+/** Créer ou modifier une mission : administrateurs et référents. */
+function gestionnaireConnecte_(jeton: string, nom: string): Personne {
+  const moi = personneConnectee_(jeton, nom);
+  if (!moi.admin && !moi.referent) throw new Error('Seuls les administrateurs et les référents peuvent créer ou modifier une mission.');
   return moi;
 }
 
@@ -58,7 +66,7 @@ function adminConnecte_(jeton: string, nom: string): Personne {
  * Renvoie les missions à venir.
  */
 function creerMission(jeton: string, nomChoisi: string, saisie: SaisieMission): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const m = validerMission_(saisie || {});
   const jusquAu = dateIso_(String((saisie && saisie.repeterJusquAu) || ''));
   if (saisie && saisie.repeterJusquAu && !jusquAu) throw new Error('La date de fin de la répétition est illisible.');
@@ -98,7 +106,7 @@ function creerMission(jeton: string, nomChoisi: string, saisie: SaisieMission): 
  * Les personnes inscrites restent inscrites : la page rappelle de les prévenir si la date ou l'heure change.
  */
 function modifierMission(jeton: string, nomChoisi: string, cles: string[], changements: SaisieMission): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   const c = changements || {};
   const soiree = cles.length > 1;
   if (soiree && (c.type !== undefined || c.intitule !== undefined || c.date !== undefined || c.debut !== undefined || c.fin !== undefined)) {

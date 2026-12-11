@@ -27,7 +27,7 @@ const s = (o) => ({ saisi_le: maintenant(), date: JOUR_ESSAI, statut: 'present',
 essai('connexion : un salarié se connecte, est encadrant, voit les missions mais pas les inscriptions des enfants', () => {
   const t = nouveau();
   const r = t.tout('antoine');
-  assert.deepEqual({ ...r.personne }, { id: 'S001', nom: 'Antoine LEROY', benevole: true, parent: false, salarie: true, stagiaire: false, encadrant: true, admin: false });
+  assert.deepEqual({ ...r.personne }, { id: 'S001', nom: 'Antoine LEROY', benevole: true, parent: false, salarie: true, stagiaire: false, encadrant: true, admin: false, referent: false });
   assert.deepEqual([...r.missions], [...t.tout('lise').missions]);
   assert.equal(r.peri, null);
   assert.equal(r.pointage.creneau, 'soir');
@@ -726,6 +726,18 @@ essai('gestion des missions : un admin crée une mission ; refus pour les autres
   // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
   assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
 });
+essai('référents : créent et modifient les missions ; annuler et désigner restent aux administrateurs', () => {
+  const t = nouveau('09:00');
+  assert.deepEqual([t.tout('marc').personne.referent, t.tout('marc').personne.admin, t.tout('lise').personne.referent], [true, false, false]);
+  const m = gerer(t, 'marc', 'creerMission', MENAGE).find((x) => x.intitule === 'Grand ménage');
+  assert.ok(m);
+  const apres = gerer(t, 'marc', 'modifierMission', [m.cle], { ...MENAGE, lieu: 'Grenier' }).find((x) => x.intitule === 'Grand ménage');
+  assert.equal(apres.lieu, 'Grenier');
+  assert.throws(() => gerer(t, 'marc', 'annulerMission', apres.cle), /Seuls les administrateurs peuvent annuler/);
+  assert.throws(() => gerer(t, 'marc', 'designerPersonne', 'P001', apres.cle), /Seuls les administrateurs/);
+  assert.throws(() => gerer(t, 'lise', 'creerMission', { ...MENAGE, intitule: 'Autre' }), /administrateurs et les référents/);
+  assert.deepEqual([...t.tout('marc').designables], []);
+});
 essai('gestion des missions : heures facultatives (« horaires à définir »), sauf pour le périscolaire', () => {
   const t = nouveau('09:00');
   const cree = (o) => gerer(t, 'claire', 'creerMission', { ...MENAGE, ...o }).find((m) => m.intitule === o.intitule);
@@ -1008,7 +1020,7 @@ essai('salariés et missions : remplacer un parent le soir, sauf si on y travail
 essai('stagiaires : pointent le soir, pas le matin, pas de missions, à part dans le minimum d’adultes et la synthèse', () => {
   const t = nouveau('16:20');
   const r = t.tout('ines');
-  assert.deepEqual({ ...r.personne }, { id: 'S004', nom: 'Inès STAGE', benevole: false, parent: false, salarie: false, stagiaire: true, encadrant: true, admin: false });
+  assert.deepEqual({ ...r.personne }, { id: 'S004', nom: 'Inès STAGE', benevole: false, parent: false, salarie: false, stagiaire: true, encadrant: true, admin: false, referent: false });
   assert.deepEqual([...r.missions], []);
   const m = t.tout('lise').missions[0];
   assert.throws(() => t.b.appeler('inscrire', [t.b.jeton('ines'), '', m.cle]), /réservées aux bénévoles/);

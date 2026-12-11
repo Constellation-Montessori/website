@@ -33,6 +33,7 @@ interface Reglage { parametre: string; valeur: string | number | boolean; remarq
 
 const PARAMETRES_POINTAGE: Reglage[] = [
   { parametre: 'admins', valeur: '', remarque: 'Numéros (ou e-mails) des administrateurs, séparés par des virgules : corrigent les pointages des jours passés' },
+  { parametre: 'referents', valeur: '', remarque: 'Numéros (ou e-mails) des référents, séparés par des virgules : créent et modifient les missions dans l’appli' },
   { parametre: 'tarif_matin', valeur: 3, remarque: 'Périscolaire : prix d’un matin (€)' },
   { parametre: 'tarif_soir_court', valeur: 6, remarque: 'Périscolaire : prix d’un soir quand le parent arrive au plus tard à heure_bascule_soir (€)' },
   { parametre: 'tarif_soir_long', valeur: 9, remarque: 'Périscolaire : prix d’un soir quand le parent arrive après heure_bascule_soir (€)' },
@@ -171,7 +172,14 @@ function encadrantConnecte_(jeton: string, nom: string): Personne {
 }
 /** Est-ce un administrateur ? La ligne « admins » de parametres liste des numéros ou des e-mails. */
 function estAdminPeri_(telephone: string, email: string): boolean {
-  const liste = String(parametre_('admins', '')).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+  return estDansLaLigne_('admins', telephone, email);
+}
+/** Est-ce un référent (crée et modifie les missions) ? Ligne « referents » de parametres, comme « admins ». */
+function estReferent_(telephone: string, email: string): boolean {
+  return estDansLaLigne_('referents', telephone, email);
+}
+function estDansLaLigne_(parametre: string, telephone: string, email: string): boolean {
+  const liste = String(parametre_(parametre, '')).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
   const e = normaliserEmail_(email);
   return liste.some((x) => (x.indexOf('@') !== -1 ? !!e && normaliserEmail_(x) === e : normaliserTelephone_(x) === telephone));
 }

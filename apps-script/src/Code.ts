@@ -37,7 +37,8 @@ interface Personne {
   salarie: boolean; // salarié du périscolaire (onglet salaries)
   stagiaire: boolean; // stagiaire du périscolaire (onglet salaries, statut « stagiaire »)
   encadrant: boolean; // pointage du périscolaire
-  admin: boolean; // corrige les pointages des jours passés
+  admin: boolean; // corrige les pointages des jours passés ; gère les missions (créer, modifier, annuler, désigner)
+  referent: boolean; // crée et modifie les missions (ligne « referents » de parametres)
 }
 
 // ---------------------------------------------------------------------------
@@ -74,7 +75,8 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
-    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs seulement (GestionMissions.ts)
+    creerMission, modifierMission, // administrateurs et référents (GestionMissions.ts)
+    annulerMission, designerPersonne, retirerPersonne, // administrateurs seulement
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
@@ -139,8 +141,8 @@ function chargerTout(jeton: string, nom: string): {
   return {
     jeton: signerJeton_(telephone),
     personne: moi,
-    // Missions : pour les bénévoles, les salariés et les administrateurs (qui les gèrent). Périscolaire : pour les parents.
-    missions: moi.benevole || moi.admin ? missionsAVenir_() : [],
+    // Missions : pour les bénévoles, les salariés, les administrateurs et les référents (qui les gèrent). Périscolaire : pour les parents.
+    missions: moi.benevole || moi.admin || moi.referent ? missionsAVenir_() : [],
     peri: moi.parent ? vuePeri_(moi.id, '') : null,
     // Pointage du jour : pour les encadrants (salariés, parents encadrant_peri, admins). Jamais pour les autres.
     pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,
