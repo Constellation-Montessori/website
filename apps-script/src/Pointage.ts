@@ -276,13 +276,26 @@ function vuePointage_(moi: Personne, dateDemandee: string, creneauDemande: strin
  *               créneau : salariés du planning peri_encadrement, bénévoles inscrits aux missions « Périscolaire »
  *               de cette date, et le matin les salariés présents d'office ; le besoin (adultes_min_soir le soir).
  */
+/**
+ * Semaine montrée à l'équipe à l'ouverture : la semaine en cours tant qu'il y reste un jour de périscolaire (aujourd'hui
+ * compris, toute la journée : le vendredi soir aussi), sinon la suivante. Pas la règle des parents (semaineParDefaut_),
+ * qui passe à la semaine suivante dès que l'inscription du jour est fermée (midi).
+ */
+function semaineEquipeParDefaut_(lundiCourant: string, creneaux: { jours: number[] }[]): string {
+  const aujourdhui = aujourdhui_();
+  for (let i = 0; i < 7; i++) {
+    const date = ajouterJours_(lundiCourant, i);
+    if (date >= aujourdhui && creneaux.some((c) => c.jours.indexOf((i + 1) % 7) !== -1)) return lundiCourant;
+  }
+  return ajouterJours_(lundiCourant, 7);
+}
 function semainePeri_(lundiDemande: string): SemainePeri {
   const ctx = contextePointage_();
   const creneaux = lireCreneauxPeri_();
   const fermetures = lireFermetures_();
   const presences = lirePresences_();
   const minSoir = tarifsPeri_().adultesMinSoir;
-  const lundi = lundiDe_(dateIso_(lundiDemande) || semaineParDefaut_(lundiDe_(aujourdhui_()), creneaux));
+  const lundi = lundiDe_(dateIso_(lundiDemande) || semaineEquipeParDefaut_(lundiDe_(aujourdhui_()), creneaux));
   const salaries = ctx.encadrants.filter((a) => a.salarie);
   const aujourdhui = aujourdhui_();
   // Semaine à venir : rien n'est encore pointé, inutile de lire l'onglet.
