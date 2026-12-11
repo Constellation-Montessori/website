@@ -125,10 +125,11 @@ label { font-weight: 700; display: block; margin-bottom: 6px; }
 .inscrit .commentaire { font-style: italic; color: var(--gris); }
 .inscrits .personne { color: var(--gris); font-style: italic; }
 .action.mini { flex: none; padding: 6px 12px; min-height: 36px; font-size: .9rem; }
-.carte-bas { display: flex; align-items: center; justify-content: flex-end; gap: 6px 12px; flex-wrap: wrap; margin-top: 6px; }
-/* Bouton en bas à droite ; « Une heure seulement ? » à sa gauche. */
-.carte-bas .lien-discret { order: -1; margin-right: auto; }
-.carte-bas .action { min-height: 44px; padding: 10px 22px; }
+.carte-bas { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 6px; }
+/* Bouton en bas à droite ; « Une heure seulement ? » à sa gauche, sur la même ligne même sur un petit écran
+   (le lien passe sur deux lignes plutôt que de pousser le bouton dessous). */
+.carte-bas .lien-discret { order: -1; margin-right: auto; min-width: 0; text-align: left; line-height: 1.2; }
+.carte-bas .action { min-height: 44px; padding: 10px 22px; flex-shrink: 0; white-space: nowrap; }
 .action.renfort { background: transparent; border: 1.5px dashed var(--encre); color: var(--encre); }
 .lien-discret { min-height: 40px; padding: 6px 4px; border: none; background: none; font-family: inherit;
                 font-size: .9rem; color: var(--gris); text-decoration: underline; cursor: pointer; }

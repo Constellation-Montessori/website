@@ -1279,7 +1279,7 @@ function creerCarte(ms) {
     bas.appendChild(bouton('Je m’inscris', 'action', (b) => agir('inscrire', cible, b),
       'Je m’inscris' + (soiree ? ' de ' + heureCourte(cible[0].debut) + ' à ' + heureCourte(cible[cible.length - 1].fin) : '') + ', ' + quand));
     if (cible.length > 1) {
-      const lien = bouton(modeUneHeure ? 'Annuler' : 'Une heure seulement ?', 'lien-discret', () => { uneHeureOuverte = modeUneHeure ? '' : m.cle; rendre(); });
+      const lien = bouton(modeUneHeure ? 'Annuler' : 'Une heure seulement\u00a0?', 'lien-discret', () => { uneHeureOuverte = modeUneHeure ? '' : m.cle; rendre(); });
       lien.setAttribute('aria-expanded', modeUneHeure);
       bas.appendChild(lien);
     }
