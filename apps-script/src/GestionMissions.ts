@@ -1,6 +1,6 @@
 /**
- * Gestion des missions depuis l'appli : créer une mission (une fois, ou chaque semaine jusqu'à une date) et la modifier,
- * pour les administrateurs (ligne « admins » de parametres) et les référents (ligne « referents ») ; l'annuler et y mettre
+ * Gestion des missions depuis l'appli : créer une mission (une fois, ou chaque semaine jusqu'à une date), la modifier et
+ * l'annuler, pour les administrateurs (ligne « admins » de parametres) et les référents (ligne « referents ») ; y mettre
  * ou retirer quelqu'un, pour les administrateurs seulement.
  * Le classeur reste la source de vérité : tout ce qui est fait ici peut aussi être fait à la main dans l'onglet missions.
  *
@@ -45,14 +45,14 @@ const REPETITION_MAX_JOURS = 366;
 
 function adminConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
-  if (!moi.admin) throw new Error('Seuls les administrateurs peuvent annuler une mission ou y mettre quelqu’un.');
+  if (!moi.admin) throw new Error('Seuls les administrateurs peuvent mettre ou retirer quelqu’un d’une mission.');
   return moi;
 }
 
-/** Créer ou modifier une mission : administrateurs et référents. */
+/** Créer, modifier ou annuler une mission : administrateurs et référents. */
 function gestionnaireConnecte_(jeton: string, nom: string): Personne {
   const moi = personneConnectee_(jeton, nom);
-  if (!moi.admin && !moi.referent) throw new Error('Seuls les administrateurs et les référents peuvent créer ou modifier une mission.');
+  if (!moi.admin && !moi.referent) throw new Error('Seuls les administrateurs et les référents peuvent créer, modifier ou annuler une mission.');
   return moi;
 }
 
@@ -139,7 +139,7 @@ function modifierMission(jeton: string, nomChoisi: string, cles: string[], chang
 
 /** Annule une mission (supprime ses lignes). Les personnes inscrites sont notées dans le journal. */
 function annulerMission(jeton: string, nomChoisi: string, ...cles: string[]): MissionVue[] {
-  const moi = adminConnecte_(jeton, nomChoisi);
+  const moi = gestionnaireConnecte_(jeton, nomChoisi);
   return ecrireMissions_(cles, (missions, sh) => {
     const inscrits = [...new Set(missions.flatMap((x) => x.mission.inscrits))];
     journaliser_(moi.nom, inscrits.length ? `annulation (inscrits : ${inscrits.join(', ')})` : 'annulation',

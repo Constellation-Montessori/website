@@ -59,7 +59,7 @@ function ongletsPeri() {
 }
 // Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
 const aMissions = () => moi().benevole || moi().admin || moi().referent;
-/** Créer et modifier les missions : administrateurs et référents. Annuler, mettre ou retirer quelqu'un : administrateurs. */
+/** Créer, modifier et annuler les missions : administrateurs et référents. Mettre ou retirer quelqu'un : administrateurs. */
 const gereMissions = () => moi().admin || moi().referent;
 const aPeri = () => ongletsPeri().length > 0;
 
@@ -1320,7 +1320,7 @@ function ouvrirMission(ms) {
   $('m-repeter').checked = false;
   $('m-fin-repetition').value = '';
   rendrePersonnesMission();
-  $('m-annuler-mission').hidden = !m || !moi().admin;
+  $('m-annuler-mission').hidden = !m;
   $('m-annuler-mission').textContent = 'Annuler la mission';
   $('m-enregistrer').textContent = m ? 'Enregistrer' : 'Créer la mission';
   $('m-enregistrer').disabled = false;

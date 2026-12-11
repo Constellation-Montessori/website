@@ -38,7 +38,7 @@ interface Personne {
   stagiaire: boolean; // stagiaire du périscolaire (onglet salaries, statut « stagiaire »)
   encadrant: boolean; // pointage du périscolaire
   admin: boolean; // corrige les pointages des jours passés ; gère les missions (créer, modifier, annuler, désigner)
-  referent: boolean; // crée et modifie les missions (ligne « referents » de parametres)
+  referent: boolean; // crée, modifie et annule les missions (ligne « referents » de parametres)
 }
 
 // ---------------------------------------------------------------------------
@@ -75,8 +75,8 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
-    creerMission, modifierMission, // administrateurs et référents (GestionMissions.ts)
-    annulerMission, designerPersonne, retirerPersonne, // administrateurs seulement
+    creerMission, modifierMission, annulerMission, // administrateurs et référents (GestionMissions.ts)
+    designerPersonne, retirerPersonne, // administrateurs seulement
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,

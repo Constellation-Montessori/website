@@ -726,15 +726,17 @@ essai('gestion des missions : un admin crée une mission ; refus pour les autres
   // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
   assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
 });
-essai('référents : créent et modifient les missions ; annuler et désigner restent aux administrateurs', () => {
+essai('référents : créent, modifient et annulent les missions ; désigner reste aux administrateurs', () => {
   const t = nouveau('09:00');
   assert.deepEqual([t.tout('marc').personne.referent, t.tout('marc').personne.admin, t.tout('lise').personne.referent], [true, false, false]);
   const m = gerer(t, 'marc', 'creerMission', MENAGE).find((x) => x.intitule === 'Grand ménage');
   assert.ok(m);
   const apres = gerer(t, 'marc', 'modifierMission', [m.cle], { ...MENAGE, lieu: 'Grenier' }).find((x) => x.intitule === 'Grand ménage');
   assert.equal(apres.lieu, 'Grenier');
-  assert.throws(() => gerer(t, 'marc', 'annulerMission', apres.cle), /Seuls les administrateurs peuvent annuler/);
   assert.throws(() => gerer(t, 'marc', 'designerPersonne', 'P001', apres.cle), /Seuls les administrateurs/);
+  assert.ok(!gerer(t, 'marc', 'annulerMission', apres.cle).some((x) => x.intitule === 'Grand ménage'));
+  assert.ok(t.b.ss.getSheetByName('journal').objets().some((l) => l.parent === 'Marc DURAND' && l.mission === 'Grand ménage' && /annul/.test(l.action)));
+  assert.throws(() => gerer(t, 'lise', 'annulerMission', m.cle), /administrateurs et les référents/);
   assert.throws(() => gerer(t, 'lise', 'creerMission', { ...MENAGE, intitule: 'Autre' }), /administrateurs et les référents/);
   assert.deepEqual([...t.tout('marc').designables], []);
 });

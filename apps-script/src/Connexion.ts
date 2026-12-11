@@ -132,7 +132,7 @@ interface Identite {
  *  - encadrant (pointage du périscolaire) : case « encadrant_peri » cochée, salarié ou stagiaire actif (onglet salaries),
  *    ou bénévole inscrit aujourd'hui à une mission « Périscolaire » (onglet missions) ;
  *  - admin (corrige les pointages des jours passés, gère les missions) : numéro ou e-mail listé dans la ligne « admins » de parametres ;
- *  - referent (crée et modifie les missions) : numéro ou e-mail listé dans la ligne « referents » de parametres.
+ *  - referent (crée, modifie et annule les missions) : numéro ou e-mail listé dans la ligne « referents » de parametres.
  * Un numéro égale une personne (le nom envoyé par la page est ignoré).
  */
 function identifier_(jeton: string, _nom: string): Identite {
