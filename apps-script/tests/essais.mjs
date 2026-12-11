@@ -572,6 +572,12 @@ essai('semaine : effectifs attendus pour salariés et admins, refusée aux bén�
   // Sans planning ni mission (lundi soir) : équipes vides, besoin = adultes_min_soir.
   const lundi = v.jours[0].moments.find((m) => m.moment === 'soir');
   assert.deepEqual(lundi.equipes.map((q) => [q.adultes.length, q.besoin]), [[0, 2], [0, 2]]);
+  // Semaine montrée par défaut : la semaine en cours jusqu'au vendredi soir (pas la règle de midi des parents), puis la suivante.
+  reglerHorloge('2026-12-04T17:00');
+  assert.equal(sem('antoine').lundi, '2026-11-30');
+  reglerHorloge('2026-12-05T09:00');
+  assert.equal(sem('antoine').lundi, '2026-12-07');
+  reglerHorloge(`${JOUR_ESSAI}T16:20`);
   // Un admin aussi, et n'importe quelle semaine.
   assert.equal(sem('claire', '2026-12-09').lundi, '2026-12-07');
 });
