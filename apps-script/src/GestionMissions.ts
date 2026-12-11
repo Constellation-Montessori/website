@@ -257,15 +257,18 @@ function validerMission_(s: SaisieMission, avant?: MissionVue): MissionValide {
   };
   if (!m.type) throw new Error('Choisissez un type de mission.');
   if (!m.date) throw new Error('La date est illisible.');
-  if (!m.debut || !m.fin) throw new Error('Les heures sont illisibles (par exemple 12:00 et 13:30).');
-  if (m.fin <= m.debut) throw new Error('L’heure de fin doit être après l’heure de début.');
+  // Heures facultatives (« horaires à définir ») ; une heure de fin seule n'a pas de sens. Le périscolaire a ses créneaux.
+  if ((texte(s.debut, 10) && !m.debut) || (texte(s.fin, 10) && !m.fin)) throw new Error('Les heures sont illisibles (par exemple 12:00 et 13:30).');
+  if (m.fin && !m.debut) throw new Error('Indiquez aussi l’heure de début (ou laissez les deux heures vides).');
+  if (m.debut && m.fin && m.fin <= m.debut) throw new Error('L’heure de fin doit être après l’heure de début.');
+  if (clePersonne_(m.type) === 'periscolaire' && (!m.debut || !m.fin)) throw new Error('Indiquez l’heure de début et l’heure de fin du périscolaire.');
   const cases = colonnesMissions_(feuille_(ONGLETS.missions).getRange(1, 1, 1, feuille_(ONGLETS.missions).getLastColumn()).getDisplayValues()[0]).cases.length;
   if (!(Number.isInteger(m.necessaires) && m.necessaires >= 1 && m.necessaires <= cases)) {
     throw new Error(`Le nombre de personnes va de 1 à ${cases}.`);
   }
   const maintenant = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
   const inchangee = avant && avant.date === m.date && avant.debut === m.debut;
-  if (!inchangee && `${m.date} ${m.debut}` <= maintenant) throw new Error('Cette date et cette heure sont déjà passées.');
+  if (!inchangee && `${m.date} ${m.debut || '23:59'}` <= maintenant) throw new Error('Cette date et cette heure sont déjà passées.');
   if (m.date > ajouterJours_(aujourdhui_(), REPETITION_MAX_JOURS)) throw new Error('La date est à plus d’un an : vérifiez l’année.');
   // École fermée : ni périscolaire ni surveillance du midi. Le ménage, l'entretien… peuvent se faire pendant les vacances.
   const fermeture = lieeAEcoleOuverte_(m.type) ? fermeLe_(m.date, lireFermetures_()) : undefined;
@@ -293,7 +296,7 @@ function verifierPasDeDoublon_(missions: MissionValide[], sauf: number[]): void 
   for (const l of lireLignes_(ONGLETS.missions)) {
     if (sauf.indexOf(Number(l._ligne)) !== -1) continue;
     if (voulues.indexOf(cle(dateIso_(l.date), l.type, heure_(l.debut), l.mission)) !== -1) {
-      throw new Error(`Cette mission existe déjà le ${dateIso_(l.date)} à ${heure_(l.debut)}.`);
+      throw new Error(`Cette mission existe déjà le ${dateIso_(l.date)}${heure_(l.debut) ? ` à ${heure_(l.debut)}` : ''}.`);
     }
   }
 }

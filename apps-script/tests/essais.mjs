@@ -726,6 +726,26 @@ essai('gestion des missions : un admin crée une mission ; refus pour les autres
   // Le ménage, l'entretien… peuvent se faire un jour de fermeture.
   assert.ok(gerer(t, 'claire', 'creerMission', { ...MENAGE, date: '2026-12-11' }).some((m) => m.date === '2026-12-11'));
 });
+essai('gestion des missions : heures facultatives (« horaires à définir »), sauf pour le périscolaire', () => {
+  const t = nouveau('09:00');
+  const cree = (o) => gerer(t, 'claire', 'creerMission', { ...MENAGE, ...o }).find((m) => m.intitule === o.intitule);
+  const sans = cree({ intitule: 'Rangement', debut: '', fin: '' });
+  assert.deepEqual([sans.debut, sans.fin, sans.modifiable], ['', '', true]);
+  assert.deepEqual([...gerer(t, 'lise', 'inscrire', sans.cle).find((m) => m.intitule === 'Rangement').inscrits], ['Lise MAROT']);
+  const seul = cree({ intitule: 'Taille des haies', debut: '14:00', fin: '' });
+  assert.deepEqual([seul.debut, seul.fin], ['14:00', '']);
+  // Aujourd'hui sans heure : encore possible (jusqu'au soir).
+  assert.ok(cree({ intitule: 'Courses', date: '2026-12-03', debut: '', fin: '' }));
+  const refus = (o, motif) => assert.throws(() => gerer(t, 'claire', 'creerMission', { ...MENAGE, ...o }), motif);
+  refus({ intitule: 'Rangement', debut: '', fin: '' }, /existe déjà le 2026-12-10\./);
+  refus({ intitule: 'Autre', debut: '', fin: '20:00' }, /aussi l’heure de début/);
+  refus({ intitule: 'Autre', debut: 'midi', fin: '' }, /illisibles/);
+  refus({ type: 'Périscolaire', intitule: 'Permanence du soir', date: '2026-12-07', debut: '', fin: '' }, /du périscolaire/);
+  // Modèle répété sans heures : accepté ; ses dates n'ont pas d'heure non plus.
+  midi(t, ['Arrosage', '', 'lundi', '', '', 'Jardin', 1, '', '', '', '']);
+  assert.doesNotMatch(t.b.appeler('creerMissionsRecurrentes', []), /ligne 2/);
+  assert.ok(lignesMissions(t).some((l) => l.type === 'Arrosage' && l.debut === '' && l.fin === ''));
+});
 essai('gestion des missions : une soirée de périscolaire fait deux lignes ; une répétition crée un modèle et ses dates', () => {
   const t = nouveau('09:00');
   // Sans l'onglet missions_recurrentes : refusé, et rien n'est écrit.

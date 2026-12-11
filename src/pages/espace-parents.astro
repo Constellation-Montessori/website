@@ -295,9 +295,10 @@ import jsEspaceParents from '../scripts/espace-parents.js?raw';
       <label>Intitulé<input class="champ" id="m-intitule" type="text" maxlength="120" placeholder="Ex. Ménage de la classe" autocomplete="off"></label>
       <label>Date<input class="champ" id="m-date" type="date" required></label>
       <div class="m-heures">
-        <label>Début<input class="champ" id="m-debut" type="time" step="300" required></label>
-        <label>Fin<input class="champ" id="m-fin" type="time" step="300" required></label>
+        <label>Début<input class="champ" id="m-debut" type="time" step="300"></label>
+        <label>Fin<input class="champ" id="m-fin" type="time" step="300"></label>
       </div>
+      <p class="aide" id="m-aide-heures">Heures pas encore connues ? Laissez-les vides : la mission affichera « Horaires à définir ».</p>
       <p class="aide" id="m-aide-peri" hidden>Une soirée de 16h15 à 18h15 fait deux missions d’une heure : on peut ne venir qu’à l’une.</p>
     </div>
     <label>Lieu<input class="champ" id="m-lieu" type="text" maxlength="120" placeholder="Ex. École" autocomplete="off"></label>

@@ -110,7 +110,10 @@ function lireModelesMissions_(): { modeles: ModeleMission[]; erreurs: string[] }
     const manques: string[] = [];
     if (!m.type) manques.push('type vide');
     if (!m.jours.length || m.jours.indexOf(0) !== -1) manques.push('jours illisibles (écrire par exemple « lundi, mardi »)');
-    if (!m.debut || !m.fin || m.fin <= m.debut) manques.push('horaires illisibles (debut et fin, par exemple 12:00 et 13:30)');
+    // Heures facultatives (« horaires à définir »), sauf pour le périscolaire ; jamais une fin sans début.
+    const sansHeures = !String(l.debut).trim() && !String(l.fin).trim() && clePersonne_(m.type) !== 'periscolaire';
+    const debutSeul = m.debut && !String(l.fin).trim() && clePersonne_(m.type) !== 'periscolaire';
+    if (!sansHeures && !debutSeul && (!m.debut || !m.fin || m.fin <= m.debut)) manques.push('horaires illisibles (debut et fin, par exemple 12:00 et 13:30, ou les deux vides)');
     if ((l.du && !m.du) || (l.au && !m.au) || (m.du && m.au && m.au < m.du)) manques.push('dates du / au illisibles ou inversées');
     if (manques.length) erreurs.push(`missions_recurrentes, ligne ${m.ligne} : ${manques.join(', ')}.`);
     else modeles.push(m);
