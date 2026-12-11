@@ -91,6 +91,14 @@ Créer **quatre modèles d’e-mail transactionnel** (les deux notifications et 
 - **Accusé de réception de contact : inviter à répondre avec un CV.** Les candidats écrivent via le formulaire de contact (sujets « Postuler dans l’équipe » ou « Demander un stage »). Ajouter par exemple : « Pour joindre votre CV, répondez simplement à cet e-mail. » Ça fonctionne parce que la réponse arrive à `contact@ecolemontessorinantes.com`.
 - **Double confirmation.** Le modèle doit contenir un **bouton (ou un lien) dont l’adresse est `{{ params.DOIurl }}`**. Brevo remplace cette adresse par le lien de confirmation propre à chaque personne. Sans elle, personne ne peut confirmer son abonnement.
 
+**Espace parents : demande pour rejoindre un cercle.** Un sixième modèle transactionnel, `docs/modeles-brevo/demande-cercle.html`, prévient le coordinateur d’un pôle quand un parent demande à rejoindre un de ses cercles (rubrique Gouvernance de l’Espace parents). Son objet est dans le modèle : `Espace parents : {{ params.parent }} demande à rejoindre le cercle {{ params.cercle }}`. Le destinataire vient du classeur (jamais d’une saisie), et « Répondre » écrit au parent quand son e-mail est connu.
+
+| Modèle | Destinataire | Informations disponibles |
+| --- | --- | --- |
+| Demande de cercle | le coordinateur du pôle | `coordinateur`, `parent`, `parent_id`, `cercle`, `cercle_code`, `pole`, `email_parent` (vide si le parent n’a pas d’e-mail dans le classeur : le modèle le dit avec `{% if params.email_parent %}`) |
+
+Son numéro va dans `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`), à part des autres : tant qu’il vaut `0`, les formulaires marchent, seul ce courriel ne part pas.
+
 ### 5. Reporter les numéros dans le code
 
 Ouvrir `src/data/brevo.ts` et remplacer les `0` par les numéros relevés. Exemple (numéros inventés) :

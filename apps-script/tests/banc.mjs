@@ -236,6 +236,29 @@ export function donneesEssai() {
     peri_pointages: [['horodatage', 'date', 'creneau', 'type', 'personne_id', 'arrivee', 'depart', 'statut', 'inscrit', 'par']],
     peri_synthese: [['section', 'mois', 'annee_scolaire', 'personne_id', 'nom', 'famille', 'matins', 'soirs_court', 'soirs_long',
       'montant_eur', 'hors_inscription', 'anomalies', 'heures']],
+
+    // Gouvernance : 2 pôles (Opérations sans coordinateur), 3 cercles, des membres, une demande en attente de Marc.
+    poles: [
+      ['code', 'nom', 'mission', 'fonction', 'coordinateur', 'adjoint'],
+      ['pedagogie', 'Pédagogie & Vie de l’école', 'Le projet éducatif.', 'Secrétaire', 'P004', ''],
+      ['operations', 'Opérations', 'Le fonctionnement de l’école.', 'Trésorier', '', ''],
+    ],
+    cercles: [
+      ['code', 'pole', 'nom', 'mission', 'responsabilites', 'limites', 'slack'],
+      ['evenements', 'pedagogie', 'Événements', 'Créer du lien.', '● Organiser les fêtes\nGérer la logistique', 'Recettes au trésorier.', 'https://slack.test/evenements'],
+      ['temps_accueil', 'pedagogie', 'Temps d’accueil', 'Les plannings.', '', '', 'pas-un-lien'],
+      ['finances', 'operations', 'Finances', 'La trésorerie.', '', '', ''],
+    ],
+    cercle_membres: [
+      ['cercle', 'parent', 'role'],
+      ['evenements', 'P001', 'membre'],
+      ['evenements', 'P003', 'referent'],
+      ['finances', 'l’équipe éducative', ''],
+    ],
+    demandes_cercles: [
+      ['horodatage', 'cercle', 'parent', 'statut'],
+      [new VraieDate('2026-11-20T10:00:00Z'), 'finances', 'P002 Marc DURAND', 'en_attente'],
+    ],
   };
 }
 

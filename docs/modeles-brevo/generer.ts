@@ -1,7 +1,8 @@
 // Génère les modèles d’e-mail Brevo (V1) aux couleurs du site : bun docs/modeles-brevo/generer.ts
 // Les fichiers .html produits se collent dans l’éditeur HTML de Brevo (« Coder votre propre modèle »).
 // `logo-email.png` est à téléverser dans Brevo, puis son adresse remplace `logo-email.png` dans chaque modèle.
-// Variables : uniquement celles envoyées par src/lib/formulaires/traitement.ts (voir docs/formulaires-brevo.md).
+// Variables : uniquement celles envoyées par src/lib/formulaires/traitement.ts (voir docs/formulaires-brevo.md),
+// et pour la demande de cercle, celles de demanderCercle (apps-script/src/Gouvernance.ts, voir docs/espace-parents.md).
 
 const couleurs = {
   sable: '#f7f1e6',
@@ -174,6 +175,21 @@ const modeles: ReadonlyArray<Modele> = [
       bouton('{{ params.DOIurl }}', 'Je confirme mon inscription'),
       paragraphe('<span style="font-size:14px;">Si vous n’êtes pas à l’origine de cette demande, ignorez simplement cet e-mail : vous ne serez pas inscrit.</span>'),
       signature,
+    ].join('\n'),
+  },
+  {
+    fichier: 'demande-cercle.html',
+    objet: 'Espace parents : {{ params.parent }} demande à rejoindre le cercle {{ params.cercle }}',
+    apercu: 'Une demande pour rejoindre un cercle de votre pôle.',
+    surtitre: 'Espace parents · Gouvernance',
+    titre: 'Une demande pour rejoindre un cercle',
+    corps: [
+      paragraphe('Bonjour {{ params.coordinateur }},'),
+      paragraphe('<strong style="color:#316573;">{{ params.parent }}</strong> ({{ params.parent_id }}) demande à rejoindre le cercle « {{ params.cercle }} » du pôle {{ params.pole }}.'),
+      paragraphe('{% if params.email_parent %}Pour lui répondre, répondez simplement à ce courriel.{% else %}Son adresse e-mail n’est pas dans le classeur : contactez ce parent sur Slack ou par l’école.{% endif %}'),
+      paragraphe('Pour l’ajouter au cercle, dans le classeur de l’Espace parents :'),
+      paragraphe('1. onglet <strong>cercle_membres</strong> : une ligne avec cercle = {{ params.cercle_code }}, parent = {{ params.parent_id }}, role = membre (ou referent) ;<br>2. onglet <strong>demandes_cercles</strong> : passez le statut de sa demande à « acceptee » (ou « refusee »).'),
+      paragraphe('<span style="font-size:14px;">Courriel envoyé automatiquement par l’Espace parents des Petons dans l’Herbe.</span>'),
     ].join('\n'),
   },
 ];

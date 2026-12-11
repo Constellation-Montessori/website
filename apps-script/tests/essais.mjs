@@ -1184,6 +1184,70 @@ essai('synchro : une modification à la main pousse l’instantané au site', ()
   assert.ok(t.b.slack[0].onglets.missions);
 });
 
+essai('gouvernance : chargerTout envoie les pôles, les cercles, les membres et les demandes de la personne', () => {
+  const t = nouveau();
+  const g = t.tout('lise').gouvernance;
+  assert.deepEqual(g.map((p) => p.nom), ['Pédagogie & Vie de l’école', 'Opérations']);
+  assert.equal(g[0].coordinateur, 'Claire BUREAU');
+  assert.equal(g[1].coordinateur, '');
+  const ev = g[0].cercles[0];
+  assert.deepEqual([...ev.responsabilites], ['Organiser les fêtes', 'Gérer la logistique']);
+  assert.deepEqual(ev.membres.map((m) => [m.nom, m.referent]), [['Thomas PETIT', true], ['Lise MAROT', false]]);
+  assert.equal(ev.membre, true);
+  assert.equal(ev.slack, 'https://slack.test/evenements');
+  assert.equal(g[0].cercles[1].slack, ''); // pas en https:// : pas de lien
+  assert.deepEqual(g[1].cercles[0].membres.map((m) => m.nom), ['l’équipe éducative']);
+  assert.equal(t.tout('marc').gouvernance[1].cercles[0].demande, true);
+  assert.equal(g[1].cercles[0].demande, false);
+  // Sans les onglets : null, et le reste de la page s'affiche.
+  for (const o of ['poles', 'cercles', 'cercle_membres', 'demandes_cercles']) t.b.ss.feuilles.splice(t.b.ss.feuilles.findIndex((x) => x.nom === o), 1);
+  t.b.cache.clear();
+  const r = t.tout('lise');
+  assert.equal(r.gouvernance, null);
+  assert.ok(r.missions.length);
+});
+
+essai('gouvernance : demanderCercle ajoute une ligne en attente et renvoie le courriel au coordinateur ; pas deux fois', () => {
+  const t = nouveau();
+  const { courriel } = t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'Événements']);
+  const demandes = t.b.ss.getSheetByName('demandes_cercles').objets();
+  assert.equal(demandes.length, 2);
+  assert.equal(demandes[1].cercle, 'evenements');
+  assert.equal(demandes[1].parent, 'P002 Marc DURAND');
+  assert.equal(demandes[1].statut, 'en_attente');
+  // Le site envoie ce courriel (modèle Brevo) : Apps Script n'envoie rien.
+  assert.deepEqual(courriel.a, { email: 'claire@test.fr', nom: 'Claire BUREAU' });
+  assert.deepEqual(courriel.repondreA, { email: 'marc@test.fr', nom: 'Marc DURAND' });
+  assert.equal(courriel.params.parent, 'Marc DURAND');
+  assert.equal(courriel.params.parent_id, 'P002');
+  assert.equal(courriel.params.cercle, 'Événements');
+  assert.equal(courriel.params.cercle_code, 'evenements');
+  assert.equal(courriel.params.email_parent, 'marc@test.fr');
+  assert.equal(courriel.dev, false);
+  assert.equal(t.tout('marc').gouvernance[0].cercles[0].demande, true);
+  assert.throws(() => t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'evenements']), /déjà envoyée/);
+  assert.throws(() => t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'evenements']), /déjà partie/);
+  assert.throws(() => t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'inconnu']), /n’existe plus/);
+  // Pôle sans coordinateur : la demande est gardée, sans courriel.
+  assert.deepEqual(t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'finances']), { courriel: null });
+  // Mode dev (clé CLE_SITE_DEV) : le courriel est marqué dev, le site ne l'envoie pas.
+  const dev = t.b.poster({ cle: CLE_BANC_DEV, fonction: 'demanderCercle', args: [t.b.jeton('thomas'), '', 'temps_accueil'] });
+  assert.equal(dev.ok, true);
+  assert.equal(dev.resultat.courriel.dev, true);
+});
+
+essai('gouvernance : verifierClasseur signale le pôle sans coordinateur et le lien Slack invalide', () => {
+  const t = nouveau();
+  const bilan = t.b.appeler('verifierClasseur', []);
+  assert.match(bilan, /poles : Opérations n’a pas de coordinateur/);
+  assert.match(bilan, /cercles : Temps d’accueil, le lien Slack « pas-un-lien »/);
+  // « l’équipe éducative » : texte libre, affiché tel quel, pas une erreur.
+  assert.doesNotMatch(bilan, /cercle_membres/);
+  t.b.ss.getSheetByName('cercle_membres').lignes.push(['evenements', 'P099', 'membre']);
+  t.b.cache.clear();
+  assert.match(t.b.appeler('verifierClasseur', []), /cercle_membres : ligne 5, « P099 » n’est pas un parent actif/);
+});
+
 for (const [nom, f] of essais) {
   try { f(); ok++; console.log(`✓ ${nom}`); }
   catch (e) { console.log(`✗ ${nom}\n  ${e.stack.split('\n').slice(0, 3).join('\n  ')}`); process.exitCode = 1; }

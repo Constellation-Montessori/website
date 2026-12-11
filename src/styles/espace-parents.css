@@ -530,3 +530,36 @@ body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà
   border: 1px solid var(--rouge); background: var(--carte); color: var(--rouge); cursor: pointer; font-family: inherit; }
 .m-designer { display: flex; flex-direction: column; gap: 8px; }
 .m-designer .action { min-height: 44px; }
+
+/* Gouvernance : les cercles, regroupés par pôle */
+#vue-gouvernance .aide a { color: var(--encre); font-weight: 700; }
+.pole { margin: 24px 0 8px; }
+.pole h2 { font-family: Kalam, Nunito, cursive; font-size: 1.4rem; margin: 0 0 4px; }
+.pole-mission { margin: 0 0 6px; color: var(--gris); font-size: .9rem; }
+.coordination { margin: 0 0 10px; font-size: .9rem; }
+/* Replié : nom, raison d'être, nombre de membres. Le reste est dans le cercle ouvert. */
+.cercle { background: var(--carte); border: 1px solid var(--bord); border-left: 6px solid var(--orange);
+          border-radius: 14px; margin-bottom: 8px; }
+.cercle > summary { position: relative; display: block; padding: 10px 12px 10px 28px; cursor: pointer; list-style: none; }
+.cercle > summary::-webkit-details-marker { display: none; }
+.cercle > summary::marker { content: ""; }
+.cercle > summary::before { content: "›"; position: absolute; left: 10px; top: 8px; color: var(--gris);
+                            font-weight: 700; font-size: 1.2rem; line-height: 1; transition: transform .15s; }
+.cercle[open] > summary::before { transform: rotate(90deg); }
+.tete-cercle { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
+.tete-cercle .titre { flex: 1; min-width: 0; }
+.nb-membres { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--gris);
+              font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.icone-personne { width: 1.05rem; height: 1.05rem; flex: none; }
+.cercle > summary .detail { display: block; }
+.cercle-corps { padding: 4px 12px 12px 28px; }
+.cercle p { margin: 4px 0 0; }
+.cercle .plus { margin-top: 6px; font-size: .9rem; color: var(--gris); }
+.cercle .plus summary { cursor: pointer; font-weight: 700; color: var(--encre); padding: 8px 0; }
+.cercle .plus ul { margin: 0 0 4px; padding-left: 18px; }
+.membres { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; }
+.membres li { padding: 4px 10px; border-radius: 999px; background: var(--vert-pale); font-size: .9rem; }
+.membres li.referent { background: var(--encre); color: #fff; }
+.boutons-cercle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+a.action { display: inline-block; text-decoration: none; }
+.fait-partie { font-weight: 700; color: #2f5a3a; }

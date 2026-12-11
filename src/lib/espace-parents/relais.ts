@@ -13,12 +13,14 @@
 //     sinon, ajoute le jeton en premier argument ;
 //  4. appelle Apps Script avec la clé du site (ESPACE_PARENTS_CLE) ;
 //  5. range le jeton reçu (connexion, chargement) dans le cookie et le retire de la réponse ;
-//     ajoute les liens de l'Accueil (liens.ts) à la réponse de chargerTout, donc seulement après un jeton accepté.
+//     ajoute les liens de l'Accueil (liens.ts) à la réponse de chargerTout, donc seulement après un jeton accepté ;
+//  6. demanderCercle : envoie le courriel au coordinateur du pôle (modèle Brevo), et ne renvoie à la page que
+//     { courriel: oui ou non } (jamais l'adresse du coordinateur).
 // Toute la logique est ici, sans Astro ni réseau, pour être testée (tests/espace-parents-relais.test.ts).
 //
 // Modèle hybride (hybride.ts) : si une copie du classeur est dans Redis, l'étape 4 se fait sur cette copie,
 // avec le même code qu'Apps Script, sans appeler Google ; les écritures partent ensuite en arrière-plan.
-import type { Fetch } from '../brevo';
+import { creerClientBrevo, type Fetch } from '../brevo';
 import { ECRITURES, tirerInstantane, traiterHybride, type DependancesHybride } from './hybride';
 import { origineDuSite } from '../origine';
 import type { Rubrique } from './liens';
@@ -40,7 +42,7 @@ const SANS_CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']
 const AVEC_CONNEXION = new Set([
   'chargerTout', 'inscrire', 'desinscrire', 'getPeri', 'changerPresence', 'copierSemaine',
   'getPointage', 'getSemainePeri', 'enregistrerPointages', 'creerMission', 'modifierMission', 'annulerMission',
-  'designerPersonne', 'retirerPersonne',
+  'designerPersonne', 'retirerPersonne', 'demanderCercle',
 ]);
 /**
  * Gestion des missions par les administrateurs et les référents : toujours faite par Apps Script (jamais sur la copie), qui ajoute
@@ -60,6 +62,8 @@ interface Dependances {
   /** Liens de l'Accueil, déjà filtrés (rubriquesAffichees). */
   readonly liens: ReadonlyArray<Rubrique>;
   readonly delaiMs?: number;
+  /** Courriels de l'Espace parents (Brevo) : clé BREVO_API_KEY et numéro du modèle (0 = pas encore créé, rien n'est envoyé). */
+  readonly courriels?: { readonly cleApi: string | undefined; readonly demandeCercle: number };
   /** Modèle hybride (copie du classeur dans Redis) : absent = tout passe par Apps Script. */
   readonly hybride?: Omit<DependancesHybride, 'appeler' | 'journal' | 'cleSite' | 'fetch'>;
 }
@@ -208,5 +212,41 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
     const resultat = fonction === 'chargerTout' ? { ...reste, liens: deps.liens } : true;
     return repondre(200, { ok: true, resultat }, cookieJeton(requete, jeton), chemin);
   }
+  if (fonction === 'demanderCercle') {
+    const courriel = await envoyerCourrielCercle(deps, (reponse.resultat as { courriel?: unknown } | null)?.courriel);
+    return repondre(200, { ok: true, resultat: { courriel } }, undefined, chemin);
+  }
   return repondre(200, { ok: true, resultat: reponse.resultat }, undefined, chemin);
+};
+
+interface CourrielCercle {
+  a: { email: string; nom: string };
+  repondreA: { email: string; nom: string } | null;
+  params: Record<string, string>;
+  dev: boolean;
+}
+
+/**
+ * Courriel au coordinateur du pôle (CourrielCercle de Gouvernance.ts), après l'enregistrement de la demande.
+ * Faux = personne n'est prévenu (pas de coordinateur, modèle pas configuré, Brevo en échec) : la page
+ * invite alors le parent à prévenir le pôle. La demande reste enregistrée dans tous les cas.
+ */
+const envoyerCourrielCercle = async (deps: Dependances, courriel: unknown): Promise<boolean> => {
+  if (!courriel || typeof courriel !== 'object') return false;
+  const c = courriel as CourrielCercle;
+  if (c.dev) return true; // mode dev : rien ne part, comme le SMS
+  const modele = deps.courriels?.demandeCercle ?? 0;
+  if (!deps.courriels?.cleApi || !(modele > 0)) {
+    deps.journal({ fonction: 'demanderCercle', etape: 'courriel-non-configure', statut: null });
+    return false;
+  }
+  try {
+    await creerClientBrevo({ cleApi: deps.courriels.cleApi, fetch: deps.fetch }).envoyerModele({
+      modele, a: c.a, repondreA: c.repondreA ?? undefined, params: c.params,
+    });
+    return true;
+  } catch (e) {
+    deps.journal({ fonction: 'demanderCercle', etape: 'courriel-refuse', statut: (e as { statut?: number | null }).statut ?? null });
+    return false;
+  }
 };
