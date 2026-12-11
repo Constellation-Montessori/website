@@ -63,6 +63,8 @@ export default defineConfig({
       // Clé API Brevo des SMS de connexion envoyés par le site (même compte que la propriété CLE_API_BREVO
       // d'Apps Script). Sans elle, la connexion passe par Apps Script.
       ESPACE_PARENTS_CLE_BREVO_SMS: envField.string({ context: 'server', access: 'secret', optional: true }),
+      // Alertes Slack du modèle hybride (même webhook que SLACK_WEBHOOK_PERI d'Apps Script), en Production seulement.
+      ESPACE_PARENTS_SLACK_WEBHOOK: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Préfixe des clés Redis (« ep » par défaut) : à changer pour partager une base entre deux environnements.
       ESPACE_PARENTS_PREFIXE_REDIS: envField.string({ context: 'server', access: 'secret', optional: true }),
       // Upstash Redis (Marketplace Vercel) : l'intégration pose l'une ou l'autre paire.

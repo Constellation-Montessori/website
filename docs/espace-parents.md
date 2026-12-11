@@ -35,6 +35,7 @@ Page /espace-parents  ──POST /api/espace-parents──▶  relais (fonction 
 | `src/lib/espace-parents/moteur.ts` | Fait tourner le code compilé d'`apps-script/dist` sur un faux classeur rempli depuis la copie |
 | `src/lib/espace-parents/magasin.ts` | La copie : Redis (Upstash) en production, mémoire en essai et en local |
 | `src/lib/espace-parents/configuration.ts` | Variables d'environnement, code d'Apps Script embarqué, magasin |
+| `src/lib/espace-parents/alertes.ts` | Alertes Slack du modèle hybride (file bloquée, clé refusée…) |
 | `src/pages/api/espace-parents/synchro.ts` | Instantané poussé par Apps Script (POST) et tâche planifiée toutes les 15 minutes (GET) |
 
 ## Modèle hybride (copie du classeur dans Redis)
@@ -64,11 +65,13 @@ Vercel (toutes les 15 min) ──▶ GET /api/espace-parents/synchro : renvoie l
 
 ### Clés Redis
 
-Préfixe `ep` (variable `ESPACE_PARENTS_PREFIXE_REDIS` pour partager une base entre deux environnements) : `ep:meta` (instantané en cours), `ep:g<n>:<onglet>` (lignes ; `ep:generation` compte les générations), `ep:version` (change à chaque modification de la copie : chaque instance Vercel garde la dernière copie lue tant qu'il ne bouge pas), `ep:seq` et `ep:file` (opérations à recopier), `ep:faites` (déjà recopiées, en attente d'un instantané qui les contient), `ep:refus:<empreinte>` (messages, 30 jours), `ep:cache:<clé>` (codes de connexion, et `site|pause-instantane`), `ep:verrou:<nom>` (`ecriture`, `envoi`, `instantane`, `connexion:…`). Vider la base n'est pas grave : le site repasse par Apps Script et tire un nouvel instantané. **Seule perte possible : les opérations de la file pas encore recopiées** (regarder `ep:file` avant).
+Préfixe `ep` (variable `ESPACE_PARENTS_PREFIXE_REDIS` pour partager une base entre deux environnements) : `ep:meta` (instantané en cours), `ep:g<n>:<onglet>` (lignes ; `ep:generation` compte les générations), `ep:version` (change à chaque modification de la copie : chaque instance Vercel garde la dernière copie lue tant qu'il ne bouge pas), `ep:seq` et `ep:file` (opérations à recopier), `ep:faites` (déjà recopiées, en attente d'un instantané qui les contient), `ep:refus:<empreinte>` (messages, 30 jours), `ep:cache:<clé>` (codes de connexion, et `site|pause-instantane`), `ep:verrou:<nom>` (`ecriture`, `envoi`, `instantane`, `connexion:…`), `ep:marque:alerte:<étape>` (alertes Slack déjà envoyées). Vider la base n'est pas grave : le site repasse par Apps Script et tire un nouvel instantané. **Seule perte possible : les opérations de la file pas encore recopiées** (regarder `ep:file` avant).
 
 ### Surveiller
 
-Les journaux Vercel de `/api/espace-parents` et `/api/espace-parents/synchro` notent les étapes, préfixées `[espace-parents]` (jamais les numéros ni les jetons). Celles qui demandent d'agir sont écrites en **erreur** (filtre « Error »). En Hobby, Vercel ne garde qu'**une heure** de journaux : `npx vercel logs --since 59m`.
+**Les alertes graves arrivent sur Slack**, dans le canal du périscolaire : le site les poste lui-même avec `ESPACE_PARENTS_SLACK_WEBHOOK` (même adresse que `SLACK_WEBHOOK_PERI` d'Apps Script, en Production seulement). C'est le site qui prévient, pas Apps Script : la file bloquée arrive justement quand Apps Script ne répond plus. Chaque alerte n'est envoyée qu'une fois par période (2 h pour la file bloquée, 12 h pour les autres : marque `ep:marque:alerte:…` dans Redis), puis rappelée si le problème dure. La fin d'un blocage de la file est annoncée (`hybride-file-repartie`). Aucun numéro, nom ni jeton dans les messages.
+
+Les journaux Vercel de `/api/espace-parents` et `/api/espace-parents/synchro` notent toutes les étapes, préfixées `[espace-parents]` (jamais les numéros ni les jetons). Celles qui demandent d'agir sont écrites en **erreur** (filtre « Error ») ; toutes, sauf `synchro-refusee`, partent aussi sur Slack. En Hobby, Vercel ne garde qu'**une heure** de journaux : `npx vercel logs --since 59m`.
 
 | Étape | Signification | Que faire |
 | --- | --- | --- |
@@ -78,7 +81,7 @@ Les journaux Vercel de `/api/espace-parents` et `/api/espace-parents/synchro` no
 | `hybride-apps-script-trop-ancien` | Apps Script ne connaît pas `exporterEtat` ou `appliquerOperations` | Déployer la nouvelle version d'Apps Script |
 | `hybride-secret-jeton-different` | `ESPACE_PARENTS_SECRET_JETON` ≠ `SECRET_JETON` du script : la copie ne sert pas | Recopier `SECRET_JETON` dans Vercel |
 | `hybride-version-differente` | Le site et Apps Script n'ont pas le même code compilé | Déployer le même commit des deux côtés |
-| `synchro-refusee` | `/api/espace-parents/synchro` appelé sans la bonne clé (statut 401) : `fonction` dit `synchro POST` (Apps Script) ou `synchro GET` (tâche planifiée) | POST : `ESPACE_PARENTS_CLE_SYNCHRO` doit valoir `CLE_SYNCHRO_SITE`. GET : vérifier `CRON_SECRET` (16 caractères au moins) |
+| `synchro-refusee` (pas sur Slack : l'adresse est publique, n'importe qui peut l'appeler) | `/api/espace-parents/synchro` appelé sans la bonne clé (statut 401) : `fonction` dit `synchro POST` (Apps Script) ou `synchro GET` (tâche planifiée) | POST : `ESPACE_PARENTS_CLE_SYNCHRO` doit valoir `CLE_SYNCHRO_SITE`. GET : vérifier `CRON_SECRET` (16 caractères au moins) |
 
 La tâche planifiée n'écrit rien quand tout va bien. Pour la vérifier (depuis le dossier relié au projet par `npx vercel link`) :
 
@@ -110,6 +113,7 @@ Pour les documents, préférer un Google Drive en **partage restreint** : un lie
 | `ESPACE_PARENTS_CLE_BREVO_SMS` | Clé API Brevo des SMS (comme `CLE_API_BREVO` du script) | Inutile en mode dev |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) | Posées par l'intégration Upstash du Marketplace (les `KV_…`) ; sans préfixe ajouté | Vides : copie en mémoire |
 | `ESPACE_PARENTS_PREFIXE_REDIS` | Vide (`ep`) | Vide ; un autre préfixe pour partager une base entre deux environnements |
+| `ESPACE_PARENTS_SLACK_WEBHOOK` | La même adresse que `SLACK_WEBHOOK_PERI` du script (alertes graves, voir « Surveiller ») ; **Production seulement**, sinon les essais écriraient dans le canal | Vide (aucune alerte depuis `bun run dev`) |
 | `CRON_SECRET` | Valeur au hasard, **16 caractères au moins** (Vercel l'envoie à la tâche planifiée) | Facultative : pour lancer la synchro à la main (voir « Essayer en local ») |
 
 Les clés sont créées par la fonction `installerSite` dans l'éditeur Apps Script, puis lues dans **Paramètres du projet → Propriétés du script**.
@@ -155,7 +159,7 @@ Les essais automatiques (`bun run test`) compilent `apps-script/` et font tourne
 
 1. pousser le script (`npm run push`, qui écrit aussi `dist/Version.js`) et lancer `installerSite`, puis poser `URL_SYNCHRO_SITE` ;
 2. tester avec un déploiement d'essai, puis mettre à jour le déploiement public de l'école (dans l'éditeur, compte de l'école) ;
-3. poser **toutes** les variables Vercel de Production du tableau ci-dessus : `ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE`, `ESPACE_PARENTS_HYBRIDE=on`, `ESPACE_PARENTS_SECRET_JETON`, `ESPACE_PARENTS_CLE_SYNCHRO`, `ESPACE_PARENTS_CLE_BREVO_SMS`, `CRON_SECRET`, et Upstash (Storage → Upstash Redis, région Europe) ;
+3. poser **toutes** les variables Vercel de Production du tableau ci-dessus : `ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE`, `ESPACE_PARENTS_HYBRIDE=on`, `ESPACE_PARENTS_SECRET_JETON`, `ESPACE_PARENTS_CLE_SYNCHRO`, `ESPACE_PARENTS_CLE_BREVO_SMS`, `ESPACE_PARENTS_SLACK_WEBHOOK`, `CRON_SECRET`, et Upstash (Storage → Upstash Redis, région Europe) ;
 4. mettre ce site en ligne **après** l'ajout des variables (sinon redéployer), puis lancer `synchroniserSite` dans l'éditeur : il doit répondre « Instantané envoyé au site. ». Dans l'onglet Réseau, un rechargement de la page doit montrer `Server-Timing: hybride`, et le filtre « Error » des journaux doit rester vide ;
 5. **vérifier la tâche planifiée** après une demi-heure : `npx vercel schedules executions list espace-parents-synchro` doit montrer des passages `succeeded` toutes les 15 minutes (voir « Surveiller ») ;
 6. faire renvoyer l'ancienne adresse de l'appli (celle déjà diffusée aux familles) vers `/espace-parents`.

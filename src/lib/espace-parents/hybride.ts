@@ -266,6 +266,11 @@ export const envoyerFile = async (deps: DependancesHybride): Promise<void> => {
         if (op) await deps.magasin.ajouterRefus(op.pour, messageRefus(op, x.raison ?? ''));
       }
       await deps.magasin.retirerFile(derniere, new Set(refusees.map((x) => x.seq)));
+      // La file était bloquée (écritures refusées) et vient de repartir : le dire (alerte Slack de fin).
+      const attente = Date.now() - Date.parse(ops[0].faitLe);
+      if (tour === 0 && attente > FILE_BLOQUEE_MS) {
+        deps.journal({ fonction: 'appliquerOperations', etape: 'hybride-file-repartie', statut: Math.round(attente / 60_000) });
+      }
       if (refusees.length) {
         deps.journal({ fonction: 'appliquerOperations', etape: 'hybride-refus', statut: refusees.length });
         await tirerInstantane(deps, { forcer: true });

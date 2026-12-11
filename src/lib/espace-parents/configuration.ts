@@ -2,9 +2,11 @@
 // Importé seulement par les routes /api/espace-parents et /api/espace-parents/synchro. Voir docs/espace-parents.md.
 import { waitUntil } from '@vercel/functions';
 import {
-  ESPACE_PARENTS_CLE, ESPACE_PARENTS_CLE_BREVO_SMS, ESPACE_PARENTS_HYBRIDE, ESPACE_PARENTS_PREFIXE_REDIS, ESPACE_PARENTS_SECRET_JETON, ESPACE_PARENTS_URL_SCRIPT,
+  ESPACE_PARENTS_CLE, ESPACE_PARENTS_CLE_BREVO_SMS, ESPACE_PARENTS_HYBRIDE, ESPACE_PARENTS_PREFIXE_REDIS, ESPACE_PARENTS_SECRET_JETON, ESPACE_PARENTS_SLACK_WEBHOOK,
+  ESPACE_PARENTS_URL_SCRIPT,
   KV_REST_API_TOKEN, KV_REST_API_URL, UPSTASH_REDIS_REST_TOKEN, UPSTASH_REDIS_REST_URL,
 } from 'astro:env/server';
+import { ALERTES_SLACK, creerAlerteur } from './alertes';
 import type { DependancesHybride } from './hybride';
 import { MagasinMemoire, MagasinRedis, type Magasin } from './magasin';
 import { creerMoteur, type Moteur } from './moteur';
@@ -23,9 +25,14 @@ const ALERTES = new Set([
   'hybride-apps-script-trop-ancien', 'hybride-acces-refuse', 'hybride-incomplet', 'synchro-refusee',
 ]);
 
-/** Journaux Vercel : jamais les arguments, les numéros ni les jetons. */
-export const journal = (evenement: { fonction: string; etape: string; statut: number | null }) =>
+/**
+ * Journaux Vercel : jamais les arguments, les numéros ni les jetons. Les étapes graves partent aussi sur Slack
+ * (alertes.ts), après la réponse.
+ */
+export const journal = (evenement: { fonction: string; etape: string; statut: number | null }) => {
   (ALERTES.has(evenement.etape) ? console.error : console.warn)('[espace-parents]', JSON.stringify(evenement));
+  if (ALERTES_SLACK[evenement.etape]) waitUntil(alerter(evenement.etape, evenement.statut).catch(() => undefined));
+};
 
 export const configurationScript = {
   urlScript: ESPACE_PARENTS_URL_SCRIPT,
@@ -48,6 +55,15 @@ const creerMagasin = (): Magasin | null => {
   }
   return null;
 };
+
+// Alertes Slack : seulement sur Vercel (jamais depuis « bun run dev »), si le webhook est posé.
+// Sans Redis, les alertes déjà envoyées sont retenues par l'instance.
+const marquesSansRedis = new MagasinMemoire();
+const alerter = creerAlerteur({
+  webhook: import.meta.env.DEV ? undefined : ESPACE_PARENTS_SLACK_WEBHOOK,
+  fetch: (url, init) => fetch(url, init),
+  magasin: () => creerMagasin() ?? marquesSansRedis,
+});
 
 let moteur: Moteur | null = null;
 let incompletSignale = false;
