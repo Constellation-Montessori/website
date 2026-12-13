@@ -861,6 +861,23 @@ essai('désigner : un admin met une personne (stagiaire, parent…) sur une miss
   for (const id of ['P001', 'P003', 'P002']) gerer(t, 'claire', 'designerPersonne', id, jardin.cle);
   assert.throws(() => gerer(t, 'claire', 'designerPersonne', 'S004', jardin.cle), /plus de case libre/);
 });
+essai('commentaire : un bénévole inscrit ajoute, change ou efface un commentaire après son nom', () => {
+  const t = nouveau('09:00');
+  const soir = t.tout('thomas').missions.filter((m) => m.date === '2026-12-04' && m.type === 'Périscolaire').map((m) => m.cle);
+  // Thomas n'est inscrit qu'à 16h15 : on ne commente que là où l'on est.
+  assert.throws(() => gerer(t, 'thomas', 'commenterInscription', 'J’arrive vers 16h30', ...soir), /Votre nom n’apparaît pas/);
+  const r = gerer(t, 'thomas', 'commenterInscription', '  J’arrive (vers)\n16h30 ', soir[0]);
+  assert.deepEqual([...r[0].inscrits], ['Thomas PETIT (J’arrive vers 16h30)']);
+  assert.equal(t.b.ss.getSheetByName('journal').objets().pop().action, 'commentaire : J’arrive vers 16h30');
+  // Toujours reconnu comme inscrit : un nouveau commentaire remplace l'ancien, et on peut se retirer.
+  assert.deepEqual([...gerer(t, 'thomas', 'commenterInscription', 'Avec Léo', soir[0])[0].inscrits], ['Thomas PETIT (Avec Léo)']);
+  assert.throws(() => gerer(t, 'thomas', 'inscrire', soir[0]), /déjà inscrit/);
+  // Vide : le commentaire est effacé.
+  assert.deepEqual([...gerer(t, 'thomas', 'commenterInscription', ' ', soir[0])[0].inscrits], ['Thomas PETIT']);
+  assert.equal(t.b.ss.getSheetByName('journal').objets().pop().action, 'commentaire effacé');
+  assert.throws(() => gerer(t, 'thomas', 'commenterInscription', 'x'.repeat(61), soir[0]), /trop long/);
+  assert.deepEqual([...gerer(t, 'thomas', 'desinscrire', soir[0])[0].inscrits], []);
+});
 essai('fermeture ajoutée après coup : la nuit retire périscolaire et midi sans inscrit, verifierClasseur signale les autres', () => {
   const t = nouveau('09:00');
   t.b.ss.getSheetByName('missions').lignes.push(['lun. 07/12/2026', 'Surveillance du midi', 'Surveillance du midi', '12:00', '13:30', 'École', 2, '', '', '', '', '']);

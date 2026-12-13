@@ -74,7 +74,7 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
  */
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
-    demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire,
+    demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire, commenterInscription,
     creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs et référents (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
@@ -172,6 +172,26 @@ function desinscrire(jeton: string, nomChoisi: string, ...cles: string[]): Missi
     const index = cases.findIndex((c) => memeNom_(c, nom));
     if (index === -1) throw new Error('Votre nom n’apparaît pas sur cette mission.');
     return { index, valeur: '', action: 'désinscription' };
+  });
+}
+
+/** Longueur maximale d'un commentaire sur une inscription. */
+const MAX_COMMENTAIRE = 60;
+
+/**
+ * Commentaire du bénévole sur son inscription (« j'arrive vers 14h ») : écrit dans sa case, après son nom,
+ * entre parenthèses (« Céline MARTIN (j'arrive vers 14h) »), comme une case annotée à la main. Vide : on l'efface.
+ * cles : les missions où il est inscrit (une, ou les deux heures d'une soirée).
+ */
+function commenterInscription(jeton: string, nomChoisi: string, commentaire: string, ...cles: string[]): MissionVue[] {
+  const nom = benevoleConnecte_(jeton, nomChoisi).nom;
+  // Une seule ligne, sans parenthèses (elles délimitent le commentaire dans la case).
+  const texte = String(commentaire || '').replace(/[()\s]+/g, ' ').trim();
+  if (texte.length > MAX_COMMENTAIRE) throw new Error(`Commentaire trop long (${MAX_COMMENTAIRE} caractères au plus).`);
+  return modifierMissions_(cles, nom, (cases) => {
+    const index = cases.findIndex((c) => memeNom_(c, nom));
+    if (index === -1) throw new Error('Votre nom n’apparaît pas sur cette mission.');
+    return { index, valeur: texte ? `${nom} (${texte})` : nom, action: texte ? `commentaire : ${texte}` : 'commentaire effacé' };
   });
 }
 

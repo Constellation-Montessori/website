@@ -38,7 +38,7 @@ export const DELAI_MAX_MS = 25_000;
 const SANS_CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']);
 /** Fonctions d'Apps Script qui reçoivent (jeton, nom, …) : le relais ajoute le jeton du cookie. */
 const AVEC_CONNEXION = new Set([
-  'chargerTout', 'inscrire', 'desinscrire', 'getPeri', 'changerPresence', 'copierSemaine',
+  'chargerTout', 'inscrire', 'desinscrire', 'commenterInscription', 'getPeri', 'changerPresence', 'copierSemaine',
   'getPointage', 'getSemainePeri', 'enregistrerPointages', 'creerMission', 'modifierMission', 'annulerMission',
   'designerPersonne', 'retirerPersonne',
 ]);
