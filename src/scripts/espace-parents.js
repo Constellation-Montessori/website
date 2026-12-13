@@ -14,7 +14,7 @@ const CLE_CONNECTE = 'petons.connecte';
 const ERREUR_CONNEXION = 'CONNEXION_REQUISE'; // même valeur que dans Connexion.ts (Apps Script) et le relais
 const API = '/api/espace-parents';
 let missions = [];
-let designables = []; // administrateurs : personnes qu'on peut désigner sur une mission { id, nom, role }
+let designables = []; // administrateurs et référents : personnes qu'on peut désigner sur une mission { id, nom, role }
 /** Liens de l'Accueil (Slack, documents de l'association…) : envoyés par le serveur du site après connexion. */
 let liens = [];
 const CLE_TYPES_EXCLUS = 'petons.typesExclus';
@@ -58,7 +58,9 @@ function ongletsPeri() {
   return res;
 }
 // Missions : bénévoles et salariés (s'inscrire), administrateurs (les gérer).
-const aMissions = () => moi().benevole || moi().admin;
+const aMissions = () => moi().benevole || moi().admin || moi().referent;
+/** Gérer les missions (créer, modifier, annuler, y mettre ou retirer quelqu'un) : administrateurs et référents. */
+const gereMissions = () => moi().admin || moi().referent;
 const aPeri = () => ongletsPeri().length > 0;
 
 /** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'liens', sous: 'pointage' | '2'… }. */
@@ -533,6 +535,7 @@ const TYPES = {
   'Ménage':                 { emoji: '🧹', couleur: '#17803f' }, // vert
   'Entretien':              { emoji: '🔧', couleur: '#c2410c' }, // orange brique
   'Tâches administratives': { emoji: '📋', couleur: '#7c3aed' }, // violet
+  'Communication':          { emoji: '📢', couleur: '#4338ca' }, // indigo
   'Sortie scolaire':        { emoji: '🚌', couleur: '#0e7c86' }, // turquoise
   'Événement / fête':       { emoji: '🎉', couleur: '#c0266d' }, // rose framboise
 };
@@ -797,7 +800,8 @@ function formatJour(iso) {
   const [a, m, j] = iso.split('-').map(Number);
   return new Date(a, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
-const horaire = (m) => m.debut ? m.debut + (m.fin ? ' – ' + m.fin : '') : 'Horaire libre';
+/** « 18:30 – 20:00 », « à partir de 14:00 », ou « Horaires à définir » quand l'admin a laissé les heures vides. */
+const horaire = (m) => m.debut ? (m.fin ? m.debut + ' – ' + m.fin : 'à partir de ' + m.debut) : 'Horaires à définir';
 
 const typeAffiche = (t) => !typesExclus.has(t);
 
@@ -1003,7 +1007,7 @@ function choisirVue(vue) {
 
 function rendre() {
   rendreMes();
-  $('nouvelle-mission').hidden = !moi().admin;
+  $('nouvelle-mission').hidden = !gereMissions();
   const enSemaine = vueMissions === 'semaine';
   $('liste').hidden = enSemaine;
   $('calendrier').hidden = !enSemaine;
@@ -1190,8 +1194,8 @@ function creerCarte(ms) {
   haut.appendChild(el('span', 'carte-etat', places > 0 ? 'il manque ' + places : 'complet ✓'));
   carte.appendChild(haut);
   const meta = el('div', 'carte-meta', [horaireCarte(ms), m.lieu].filter(Boolean).join(' · '));
-  // Administrateurs : « modifier » discret au bout de la ligne horaire · lieu (pas une fois la mission commencée).
-  if (moi().admin && ms.every((x) => x.modifiable)) meta.appendChild(bouton('modifier', 'lien-admin', () => ouvrirMission(ms), 'Modifier la mission, ' + quand));
+  // Administrateurs et référents : « modifier » discret au bout de la ligne horaire · lieu (pas une fois la mission commencée).
+  if (gereMissions() && ms.every((x) => x.modifiable)) meta.appendChild(bouton('modifier', 'lien-admin', () => ouvrirMission(ms), 'Modifier la mission, ' + quand));
   carte.appendChild(meta);
   if (m.remarques) { const d = el('div', 'detail'); remplirAvecLiens(d, m.remarques); carte.appendChild(d); }
 
@@ -1560,6 +1564,7 @@ function majChampsMission(typeChange) {
     if (!$('m-intitule').value) $('m-intitule').value = 'Permanence du soir';
   }
   $('m-aide-peri').hidden = !(creation && estPeri($('m-type').value) && $('m-debut').value === '16:15' && $('m-fin').value === '18:15');
+  $('m-aide-heures').hidden = estPeri($('m-type').value);
   $('m-jusqu-au').hidden = !$('m-repeter').checked;
   if ($('m-repeter').checked) $('m-fin-repetition').min = ajouterJoursClient($('m-date').value || aujourdhuiClient(), 7);
 }
@@ -1578,8 +1583,11 @@ async function enregistrerMission(e) {
   if (e) e.preventDefault();
   const s = saisieMission();
   const soiree = missionEditee && missionEditee.length > 1;
-  if (!soiree && (!s.date || !s.debut || !s.fin)) { erreurMission('Indiquez la date, l’heure de début et l’heure de fin.'); return; }
-  if (!soiree && s.fin <= s.debut) { erreurMission('L’heure de fin doit être après l’heure de début.'); return; }
+  // Heures facultatives (« Horaires à définir ») ; le périscolaire garde ses heures.
+  if (!soiree && !s.date) { erreurMission('Indiquez la date.'); return; }
+  if (!soiree && estPeri(s.type) && (!s.debut || !s.fin)) { erreurMission('Indiquez l’heure de début et l’heure de fin du périscolaire.'); return; }
+  if (!soiree && s.fin && !s.debut) { erreurMission('Indiquez aussi l’heure de début (ou laissez les deux heures vides).'); return; }
+  if (!soiree && s.debut && s.fin && s.fin <= s.debut) { erreurMission('L’heure de fin doit être après l’heure de début.'); return; }
   if (!missionEditee && $('m-repeter').checked && !s.repeterJusquAu) { erreurMission('Choisissez jusqu’à quand la mission se répète.'); return; }
   erreurMission('');
   const bouton = $('m-enregistrer');
@@ -2288,9 +2296,13 @@ async function chargerSemainePeri(lundi) {
   }
 }
 /**
- * Une carte par jour, une ligne par créneau (matin, puis chaque heure du soir) : l'heure, le nombre d'enfants, les adultes.
- * Toucher un créneau montre ses enfants, en étiquettes ; en orange : venus sans être inscrits.
+ * La semaine en deux parties :
+ *  1. « À régler » : les créneaux d'aujourd'hui et à venir où il manque un adulte (ou un nom introuvable) ;
+ *  2. une grille : une colonne par jour, une ligne par créneau (matin, puis chaque heure du soir). Chaque case
+ *     donne le nombre d'enfants et d'adultes, en orange s'il manque un adulte. Toucher une case (ou une alerte)
+ *     affiche dessous ses adultes et ses enfants ; en orange : venus sans être inscrits.
  */
+let psChoix = ''; // case affichée en détail : « date|code »
 function rendreSemainePeri(s) {
   const court = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const dernier = s.jours.length ? s.jours[s.jours.length - 1].date : s.lundi;
@@ -2299,39 +2311,145 @@ function rendreSemainePeri(s) {
   box.innerHTML = '';
   const el = (tag, cls, texte) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texte != null) e.textContent = texte; return e; };
   const heure = (h) => heureCourte(h).replace(/^0/, '');
-  if (!s.jours.length) box.appendChild(el('p', 'aide', 'Pas de périscolaire cette semaine.'));
+  const jourCourt = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
+  const jourLong = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (!s.jours.length) { box.appendChild(el('p', 'aide', 'Pas de périscolaire cette semaine.')); return; }
+
+  // Toutes les cases : cases[date|code] = { jour, moment, creneau, equipe, enfants, manque }.
+  const cases = {};
+  const lignes = []; // les créneaux de la semaine, dans l'ordre (matin, soir 1, soir 2…)
   for (const j of s.jours) {
-    const sec = el('section', 'ps-jour' + (j.date === s.aujourdhui ? ' aujourdhui' : j.date < s.aujourdhui ? ' passe' : ''));
-    sec.appendChild(el('h3', '', (j.date === s.aujourdhui ? 'Aujourd’hui, ' : '') +
-      new Date(j.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })));
-    if (j.fermeture) sec.appendChild(el('p', 'ps-ferme', 'Fermé : ' + j.fermeture));
     for (const m of j.moments) {
-      // Une équipe d'adultes par créneau, dans le même ordre.
       m.creneaux.forEach((c, i) => {
+        if (!lignes.some((l) => l.code === c.code)) lignes.push({ code: c.code, moment: m.moment, debut: c.debut });
         const q = m.equipes[i];
         const enfants = m.enfants.filter((e) => e.codes.indexOf(c.code) !== -1);
-        const n = enfants.length;
-        // Sans enfant, rien à déplier : une simple ligne.
-        const bloc = el(n ? 'details' : 'div', 'ps-creneau' + (n ? '' : ' sans-enfant'));
-        const ligne = el(n ? 'summary' : 'div', 'ps-ligne');
-        ligne.appendChild(el('span', 'ps-heure', (m.moment === 'matin' ? '☀️ ' : '🌙 ') + heure(c.debut) + '–' + heure(c.fin)));
-        ligne.appendChild(el('span', 'ps-nb', n ? n + (n > 1 ? ' enfants' : ' enfant') : 'aucun enfant'));
-        ligne.appendChild(adultesSemaine(q, n, el));
-        bloc.appendChild(ligne);
-        if (n) {
-          const ul = el('ul', 'ps-enfants');
-          for (const e of enfants) {
-            const li = el('li', e.inscrit === false ? 'venu' : '', e.prenom + (e.nom ? ' ' + e.nom.charAt(0) + '.' : ''));
-            if (e.inscrit === false) li.appendChild(el('span', 'sr-only', ' (sans inscription)'));
-            ul.appendChild(li);
-          }
-          bloc.appendChild(ul);
-        }
-        sec.appendChild(bloc);
+        const adultes = q.adultes.filter((a) => !a.stagiaire).length; // les stagiaires ne comptent pas dans le besoin
+        cases[j.date + '|' + c.code] = { jour: j, moment: m.moment, creneau: c, equipe: q, enfants, adultes,
+          manque: enfants.length > 0 && adultes < q.besoin };
       });
     }
-    box.appendChild(sec);
   }
+  lignes.sort((x, y) => (x.moment === 'matin' ? 0 : 1) - (y.moment === 'matin' ? 0 : 1) || x.debut.localeCompare(y.debut));
+  const titreCase = (k) => { const c = cases[k]; return jourLong(c.jour.date) + ' · ' + heure(c.creneau.debut) + '–' + heure(c.creneau.fin); };
+
+  // 1. À régler (aujourd'hui et après) : adulte manquant, nom introuvable dans le planning.
+  //    Une alerte par jour, moment (matin / soir) et sujet : les deux heures d'une soirée n'en font qu'une.
+  const alertes = [];
+  const ajouterAlerte = (k, sujet, texte, detail) => {
+    const c = cases[k];
+    const cle = c.jour.date + '|' + c.moment + '|' + sujet;
+    const deja = alertes.find((a) => a.cle === cle);
+    if (deja) { deja.fin = c.creneau.fin; if (deja.details.indexOf(detail) === -1) deja.details.push(detail); return; }
+    alertes.push({ cle, k, debut: c.creneau.debut, fin: c.creneau.fin, texte, details: [detail] });
+  };
+  for (const k of Object.keys(cases).sort()) {
+    const c = cases[k];
+    if (c.jour.date < s.aujourdhui) continue;
+    if (c.jour.date === s.aujourdhui && versMinutes(c.creneau.fin) <= versMinutes(heureParis())) continue; // déjà fini
+    const h = heure(c.creneau.debut) + ' : ';
+    if (c.manque) ajouterAlerte(k, 'manque', 'il manque un adulte', h + c.enfants.length + (c.enfants.length > 1 ? ' enfants, ' : ' enfant, ') +
+      (c.adultes ? c.adultes + ' adulte sur ' + c.equipe.besoin : 'aucun adulte'));
+    if (c.equipe.inconnus.length) ajouterAlerte(k, 'inconnu', 'nom à vérifier', c.equipe.inconnus.join(', ') + ' : introuvable dans l’appli');
+  }
+  alertes.sort((x, y) => x.k.localeCompare(y.k));
+  const aVenir = s.jours.some((j) => j.date > s.aujourdhui) ||
+    Object.keys(cases).some((k) => k.indexOf(s.aujourdhui + '|') === 0 && versMinutes(cases[k].creneau.fin) > versMinutes(heureParis()));
+  if (aVenir) {
+    const bloc = el('section', 'ps-alertes');
+    if (!alertes.length) bloc.appendChild(el('p', 'ps-ok', '✓ Tous les créneaux à venir ont assez d’adultes.'));
+    else {
+      bloc.appendChild(el('h3', '', 'À régler'));
+      for (const a of alertes) {
+        const b = el('button', 'ps-alerte');
+        b.type = 'button';
+        b.appendChild(el('strong', '', jourLong(cases[a.k].jour.date) + ' · ' + heure(a.debut) + '–' + heure(a.fin) + ' : ' + a.texte));
+        for (const d of a.details) b.appendChild(el('span', '', d));
+        b.onclick = () => { psChoix = a.k; dessinerGrille(); $('ps-detail').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+        bloc.appendChild(b);
+      }
+    }
+    box.appendChild(bloc);
+  }
+
+  // 2. La grille, puis le détail de la case choisie.
+  const grille = el('div', 'ps-grille');
+  grille.style.gridTemplateColumns = '3rem repeat(' + s.jours.length + ', minmax(0, 1fr))';
+  const detail = el('section', 'ps-detail');
+  detail.id = 'ps-detail';
+  box.appendChild(grille);
+  const legende = el('p', 'ps-legende');
+  for (const [cls, texte] of [['peu', '1 à 3 enfants'], ['moyen', '4 à 6'], ['beaucoup', '7 et plus'], ['manque', 'manque un adulte']]) {
+    const x = el('span', 'ps-pastille ' + cls);
+    x.setAttribute('aria-hidden', 'true');
+    legende.appendChild(x);
+    legende.appendChild(document.createTextNode(texte + ' '));
+  }
+  box.appendChild(legende);
+  box.appendChild(detail);
+  // Case affichée par défaut : la première alerte, sinon le premier créneau d'aujourd'hui avec des enfants.
+  if (!cases[psChoix]) {
+    const auj = lignes.map((l) => s.aujourdhui + '|' + l.code).find((k) => cases[k] && cases[k].enfants.length);
+    psChoix = alertes.length ? alertes[0].k : auj || '';
+  }
+
+  // Façon agenda : une colonne par jour (en-tête « LUN 30 », aujourd'hui entouré), les heures dans la marge.
+  function dessinerGrille() {
+    grille.innerHTML = '';
+    const marge = el('div', 'ps-marge');
+    marge.appendChild(el('span', 'ps-tete'));
+    for (const l of lignes) marge.appendChild(el('span', 'ps-rang', l.moment === 'matin' ? 'Matin' : heure(l.debut)));
+    grille.appendChild(marge);
+    for (const j of s.jours) {
+      const col = el('div', 'ps-col' + (j.date === s.aujourdhui ? ' aujourdhui' : j.date < s.aujourdhui ? ' passe' : ''));
+      const t = el('span', 'ps-tete');
+      t.appendChild(el('span', 'ps-jour-nom', jourCourt(j.date)));
+      t.appendChild(el('span', 'ps-jour-num', String(Number(j.date.slice(8)))));
+      if (j.date === s.aujourdhui) t.setAttribute('aria-label', 'Aujourd’hui, ' + jourLong(j.date));
+      col.appendChild(t);
+      for (const l of lignes) {
+        const k = j.date + '|' + l.code;
+        const c = cases[k];
+        if (!c) { col.appendChild(el('span', 'ps-case vide', j.fermeture ? 'fermé' : '–')); continue; }
+        const n = c.enfants.length;
+        const niveau = n === 0 ? ' zero' : n <= 3 ? ' peu' : n <= 6 ? ' moyen' : ' beaucoup';
+        const b = el('button', 'ps-case' + (c.manque ? ' manque' : niveau) + (k === psChoix ? ' choisie' : ''));
+        b.type = 'button';
+        b.setAttribute('aria-pressed', k === psChoix);
+        b.setAttribute('aria-label', titreCase(k) + ' : ' + n + ' enfant' + (n > 1 ? 's' : '') +
+          (c.manque ? ', il manque un adulte' : ''));
+        b.appendChild(el('strong', '', String(n)));
+        const na = c.equipe.adultes.length;
+        b.appendChild(el('span', '', c.manque ? '⚠ ' + c.adultes + ' sur ' + c.equipe.besoin
+          : na ? na + (na > 1 ? ' adultes' : ' adulte') : 'personne'));
+        b.onclick = () => { psChoix = k; dessinerGrille(); };
+        col.appendChild(b);
+      }
+      grille.appendChild(col);
+    }
+    dessinerDetail();
+  }
+
+  function dessinerDetail() {
+    detail.innerHTML = '';
+    const c = cases[psChoix];
+    if (!c) { detail.appendChild(el('p', 'aide', 'Touchez une case pour voir les adultes et les enfants.')); return; }
+    const h = el('h3', '', titreCase(psChoix));
+    detail.appendChild(h);
+    detail.appendChild(adultesSemaine(c.equipe, c.enfants.length, el));
+    if (!c.enfants.length) { detail.appendChild(el('p', 'aide', 'Aucun enfant.')); return; }
+    const ul = el('ul', 'ps-enfants');
+    for (const e of c.enfants) {
+      const li = el('li', e.inscrit === false ? 'venu' : '', e.prenom + (e.nom ? ' ' + e.nom.charAt(0) + '.' : ''));
+      if (e.inscrit === false) li.appendChild(el('span', 'sr-only', ' (sans inscription)'));
+      ul.appendChild(li);
+    }
+    detail.appendChild(ul);
+    if (c.enfants.some((e) => e.inscrit === false))
+      detail.appendChild(el('p', 'aide', 'En orange : venus sans inscription.'));
+  }
+
+  dessinerGrille();
 }
 /** « 👤 Pauline D., Alexandra M. », ou « ⚠ 1 adulte sur 2 : Pauline D. » s'il en manque pour les enfants présents. */
 function adultesSemaine(q, nbEnfants, el) {

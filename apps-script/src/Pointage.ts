@@ -33,6 +33,7 @@ interface Reglage { parametre: string; valeur: string | number | boolean; remarq
 
 const PARAMETRES_POINTAGE: Reglage[] = [
   { parametre: 'admins', valeur: '', remarque: 'Numéros (ou e-mails) des administrateurs, séparés par des virgules : corrigent les pointages des jours passés' },
+  { parametre: 'referents', valeur: '', remarque: 'Numéros (ou e-mails) des référents, séparés par des virgules : gèrent les missions dans l’appli (créer, modifier, annuler, y mettre ou retirer quelqu’un)' },
   { parametre: 'tarif_matin', valeur: 3, remarque: 'Périscolaire : prix d’un matin (€)' },
   { parametre: 'tarif_soir_court', valeur: 6, remarque: 'Périscolaire : prix d’un soir quand le parent arrive au plus tard à heure_bascule_soir (€)' },
   { parametre: 'tarif_soir_long', valeur: 9, remarque: 'Périscolaire : prix d’un soir quand le parent arrive après heure_bascule_soir (€)' },
@@ -171,7 +172,14 @@ function encadrantConnecte_(jeton: string, nom: string): Personne {
 }
 /** Est-ce un administrateur ? La ligne « admins » de parametres liste des numéros ou des e-mails. */
 function estAdminPeri_(telephone: string, email: string): boolean {
-  const liste = String(parametre_('admins', '')).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+  return estDansLaLigne_('admins', telephone, email);
+}
+/** Est-ce un référent (crée et modifie les missions) ? Ligne « referents » de parametres, comme « admins ». */
+function estReferent_(telephone: string, email: string): boolean {
+  return estDansLaLigne_('referents', telephone, email);
+}
+function estDansLaLigne_(parametre: string, telephone: string, email: string): boolean {
+  const liste = String(parametre_(parametre, '')).split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
   const e = normaliserEmail_(email);
   return liste.some((x) => (x.indexOf('@') !== -1 ? !!e && normaliserEmail_(x) === e : normaliserTelephone_(x) === telephone));
 }
@@ -268,13 +276,26 @@ function vuePointage_(moi: Personne, dateDemandee: string, creneauDemande: strin
  *               créneau : salariés du planning peri_encadrement, bénévoles inscrits aux missions « Périscolaire »
  *               de cette date, et le matin les salariés présents d'office ; le besoin (adultes_min_soir le soir).
  */
+/**
+ * Semaine montrée à l'équipe à l'ouverture : la semaine en cours tant qu'il y reste un jour de périscolaire (aujourd'hui
+ * compris, toute la journée : le vendredi soir aussi), sinon la suivante. Pas la règle des parents (semaineParDefaut_),
+ * qui passe à la semaine suivante dès que l'inscription du jour est fermée (midi).
+ */
+function semaineEquipeParDefaut_(lundiCourant: string, creneaux: { jours: number[] }[]): string {
+  const aujourdhui = aujourdhui_();
+  for (let i = 0; i < 7; i++) {
+    const date = ajouterJours_(lundiCourant, i);
+    if (date >= aujourdhui && creneaux.some((c) => c.jours.indexOf((i + 1) % 7) !== -1)) return lundiCourant;
+  }
+  return ajouterJours_(lundiCourant, 7);
+}
 function semainePeri_(lundiDemande: string): SemainePeri {
   const ctx = contextePointage_();
   const creneaux = lireCreneauxPeri_();
   const fermetures = lireFermetures_();
   const presences = lirePresences_();
   const minSoir = tarifsPeri_().adultesMinSoir;
-  const lundi = lundiDe_(dateIso_(lundiDemande) || semaineParDefaut_(lundiDe_(aujourdhui_()), creneaux));
+  const lundi = lundiDe_(dateIso_(lundiDemande) || semaineEquipeParDefaut_(lundiDe_(aujourdhui_()), creneaux));
   const salaries = ctx.encadrants.filter((a) => a.salarie);
   const aujourdhui = aujourdhui_();
   // Semaine à venir : rien n'est encore pointé, inutile de lire l'onglet.
