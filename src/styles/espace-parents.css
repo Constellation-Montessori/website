@@ -435,6 +435,7 @@ body.avec-nav.saisie { --nav-bas: 0px; }
 .pt-ligne.present { border-left-color: var(--encre); }
 .pt-ligne.parti { background: var(--vert-pale); border-left-color: #9fb59a; }
 .pt-ligne.anomalie { border-left-color: var(--rouge); }
+.pt-ligne.absent { background: transparent; border-style: dashed; }
 .pt-principal { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 4px 6px 10px;
                 border: none; background: none; color: var(--encre); font-family: inherit; font-size: 1rem; text-align: left; cursor: pointer; }
 .pt-principal:disabled { cursor: default; }
