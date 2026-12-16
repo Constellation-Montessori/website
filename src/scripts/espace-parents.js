@@ -2027,7 +2027,7 @@ function remplirListe(ul, personnes, type, v, moment) {
     if (anomalie) marques.push(['départ non pointé', 'rouge']);
     const heures = principal.querySelector('.pt-heures');
     heures.textContent = !p || p.statut !== 'present'
-      ? (p ? 'absent' : type === 'enfant' ? (v.modifiable ? 'pas encore là · toucher pour pointer' : 'pas pointé') : (v.modifiable ? 'pas arrivé·e · toucher à l’arrivée' : 'pas pointé·e'))
+      ? (p ? (type === 'enfant' && v.modifiable ? 'absent · toucher s’il arrive' : 'absent') : type === 'enfant' ? (v.modifiable ? 'pas encore là · toucher pour pointer' : 'pas pointé') : (v.modifiable ? 'pas arrivé·e · toucher à l’arrivée' : 'pas pointé·e'))
       : heureCourte(p.arrivee) + (p.depart ? ' → ' + heureCourte(p.depart) : type === 'adulte' ? ' · présent·e' : ' · présent');
     // Marques sous le nom, à côté des heures (sur la ligne du nom, elles seraient coupées sur téléphone).
     for (const [t, c] of marques) {
@@ -2050,6 +2050,13 @@ function remplirListe(ul, personnes, type, v, moment) {
       li.appendChild(boutonRapide('Parent arrivé', () => saisir('enfant', pers.id, { depart: heureBornee(p.arrivee) })));
     } else if (direct && present && !p.depart && type === 'adulte') {
       li.appendChild(boutonRapide('Parti·e', () => saisir('adulte', pers.id, { depart: heureBornee(p.arrivee) })));
+    } else if (v.modifiable && !p && type === 'enfant') {
+      // Inscrit mais pas venu : « Absent » en un toucher (0 €, et plus d'alerte « pas pointé »). Toucher la ligne
+      // ensuite le remet présent, s'il arrive finalement.
+      const b = boutonRapide('Absent', () => saisir('enfant', pers.id, { statut: 'absent', arrivee: '', depart: '' }));
+      b.classList.add('secondaire');
+      b.setAttribute('aria-label', n1 + ' n’est pas venu·e : marquer absent');
+      li.appendChild(b);
     }
     if (v.modifiable) {
       const crayon = document.createElement('button');
