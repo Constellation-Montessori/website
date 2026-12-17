@@ -12,6 +12,7 @@
 //   ep:version           compteur changé à chaque modification de la copie (cache de lecture par instance)
 //   ep:refus:<cle>       messages pour une personne (opération refusée par Apps Script), 30 jours
 //   ep:verrou:<nom>      verrous (écriture, envoi, connexion)
+//   ep:marque:<nom>      marques avec durée (alertes Slack déjà envoyées : alertes.ts)
 //   ep:cache:<clé>       cache de la connexion d'Apps Script (codes SMS, nombre d'envois), avec sa durée
 import { Redis } from '@upstash/redis';
 import type { Changement, Etat, LigneStockee, Meta, Mutation, Onglet, SuiviCache } from './moteur';
@@ -64,6 +65,10 @@ export interface Magasin {
   /** Cache de la connexion (codes SMS) : les clés présentes et leur valeur. */
   lireCache(cles: string[]): Promise<Record<string, string>>;
   ecrireCache(suivi: SuiviCache): Promise<void>;
+  /** Pose une marque pour « secondes » si elle n'existe pas déjà : vrai si c'est nous qui l'avons posée (alertes.ts). */
+  marquer(nom: string, secondes: number): Promise<boolean>;
+  /** Retire une marque : vrai si elle existait. */
+  effacerMarque(nom: string): Promise<boolean>;
 }
 
 const DUREE_REFUS_S = 30 * 24 * 3600;
@@ -129,6 +134,17 @@ export class MagasinMemoire implements Magasin {
   async ecrireCache({ poses, retirees }: SuiviCache) {
     for (const [k, { valeur, secondes }] of Object.entries(poses)) this.cache.set(k, { valeur, fin: Date.now() + secondes * 1000 });
     for (const k of retirees) this.cache.delete(k);
+  }
+  marques = new Map<string, number>();
+  async marquer(nom: string, secondes: number) {
+    if ((this.marques.get(nom) ?? 0) > Date.now()) return false;
+    this.marques.set(nom, Date.now() + secondes * 1000);
+    return true;
+  }
+  async effacerMarque(nom: string) {
+    const existait = (this.marques.get(nom) ?? 0) > Date.now();
+    this.marques.delete(nom);
+    return existait;
   }
 }
 
@@ -338,5 +354,13 @@ export class MagasinRedis implements Magasin {
     for (const [k, { valeur, secondes }] of entrees) p.set(this.cle('cache', k), valeur, { ex: Math.max(1, Math.round(secondes)) });
     if (retirees.length) p.del(...retirees.map((k) => this.cle('cache', k)));
     await p.exec();
+  }
+
+  async marquer(nom: string, secondes: number) {
+    return (await this.redis.set(this.cle('marque', nom), '1', { nx: true, ex: Math.max(1, Math.round(secondes)) })) !== null;
+  }
+
+  async effacerMarque(nom: string) {
+    return Number(await this.redis.del(this.cle('marque', nom))) > 0;
   }
 }
