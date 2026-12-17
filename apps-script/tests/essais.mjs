@@ -592,7 +592,8 @@ function avecSlack(heure) {
   return {
     ...t,
     passer: (quand) => { reglerHorloge(quand); b.appeler('surQuartDHeurePeri', []); },
-    corps: () => b.slack.map((m) => m.blocks[0].text.text),
+    // Le message tel qu'affiché : titre, corps, lien, note, une ligne par bloc.
+    corps: () => b.slack.map((m) => m.blocks.map((x) => (x.text || x.elements[0]).text).join('\n')),
     cocher: (quand, ids, date, creneau, present = true) => { reglerHorloge(quand); b.appeler('changerPresence', [b.jeton('lise'), '', ids, date, creneau, present]); },
     regler: (nom, valeur) => { b.ss.getSheetByName('parametres').lignes.find((l) => l[0] === nom)[1] = valeur; b.cache.clear(); },
   };
@@ -609,17 +610,18 @@ essai('Slack : il manque des parents, la veille et le jour même, une fois par j
   b.slack.length = 0;
   t.passer('2026-12-03T18:15'); // retenté
   t.passer('2026-12-03T18:30');
-  assert.deepEqual(t.corps(), ['🚨 *IL MANQUE DES PARENTS* · vendredi 4 décembre\n• *17h15–18h15* · personne n’est inscrit, il en faut 1 · aucun enfant pour l’instant\n' +
-    '👉 <https://www.ecolemontessorinantes.com/espace-parents#missions|*S’inscrire à la mission*>']);
+  assert.deepEqual(t.corps(), ['🚨 Il manque des parents demain soir\n_Vendredi 4 décembre_\n'
+    + '🔴 *17h15–18h15* · il manque *1 parent* · aucun enfant pour l’instant\n'
+    + '👉 <https://www.ecolemontessorinantes.com/espace-parents#missions|*S’inscrire à la mission*>']);
   // Le jour même, toujours personne.
   t.passer('2026-12-04T08:00');
   assert.equal(b.slack.length, 2);
-  assert.match(t.corps()[1], /IL MANQUE DES PARENTS\* · vendredi 4 décembre/);
+  assert.match(t.corps()[1], /^🚨 Il manque des parents ce soir\n_Vendredi 4 décembre_\n/);
   // Vendredi soir : pas d'école le samedi. Dimanche soir : lundi n'a aucune mission, les deux créneaux du soir sont signalés.
   t.passer('2026-12-04T18:00');
   assert.equal(b.slack.length, 2);
   t.passer('2026-12-06T18:00');
-  assert.match(t.corps()[2], /lundi 7 décembre\n• \*16h15–17h15\*.*\n• \*17h15–18h15\*/);
+  assert.match(t.corps()[2], /demain soir\n_Lundi 7 décembre_\n🔴 \*16h15–17h15\*.*\n🔴 \*17h15–18h15\*/);
   assert.doesNotMatch(t.corps()[2], /\*8h15/); // le matin est tenu par les salariés
 });
 essai('Slack : pas d’alerte « il manque des parents » s’il y en a assez, si l’école est fermée ou si la case est vide', () => {
@@ -645,7 +647,7 @@ essai('Slack : un seul parent alors qu’il en faut deux → alerte ; deux → r
   t.b.cache.clear();
   t.passer('2026-12-03T18:00');
   assert.equal(t.b.slack.length, 1);
-  assert.match(t.corps()[0], /\n• \*16h15–17h15\* · 1 personne inscrite, il en faut 2 · 1 enfant pour l’instant\n👉/);
+  assert.match(t.corps()[0], /\n🟠 \*16h15–17h15\* · il manque \*1 parent\* \(1 inscrit sur 2\) · 1 enfant inscrit\n👉/);
   duVendredi[0][besoin + 2] = 'Lise MAROT';
   t.b.cache.clear();
   t.passer('2026-12-04T08:00');
@@ -665,7 +667,7 @@ essai('Slack : inscription d’enfant au dernier moment, une seule fois, fratrie
   b.slack.length = 0;
   t.passer('2026-12-03T10:30'); // retenté après la panne
   t.passer('2026-12-03T10:45');
-  assert.deepEqual(t.corps(), ['🔔 *INSCRIPTION DE DERNIER MOMENT*\n• *Inès M.* · jeudi 3 décembre, 17h15–18h15']);
+  assert.deepEqual(t.corps(), ['🔔 Inscription de dernier moment\n• *Inès M.* · aujourd’hui, 17h15–18h15']);
   assert.doesNotMatch(JSON.stringify(b.slack), /MAROT/); // pas de nom de famille
   // Décoché puis recoché entre deux passages, ou coché puis décoché : rien de neuf.
   t.cocher('2026-12-03T11:00', ['E06'], '2026-12-03', 'soir2', false);
@@ -682,12 +684,12 @@ essai('Slack : inscription d’enfant au dernier moment, une seule fois, fratrie
   // Le jour même pour le matin, frère et sœur : une seule ligne.
   t.cocher('2026-12-04T07:30', ['E01', 'E06'], '2026-12-04', 'matin');
   t.passer('2026-12-04T07:45');
-  assert.equal(t.corps()[1], '🔔 *INSCRIPTION DE DERNIER MOMENT*\n• *Léo M., Inès M.* · vendredi 4 décembre, 8h15–8h45');
+  assert.equal(t.corps()[1], '🔔 Inscription de dernier moment\n• *Léo M., Inès M.* · aujourd’hui, 8h15–8h45');
   // Un créneau du soir sans parent : c'est dit dans la même alerte.
   t.regler('slack_manque_parents_jour', '');
   t.cocher('2026-12-04T11:00', ['E06'], '2026-12-04', 'soir2');
   t.passer('2026-12-04T11:15');
-  assert.match(t.corps()[2], /• \*Inès M\.\* · vendredi 4 décembre, 17h15–18h15\n⚠️ 17h15–18h15 : personne n’est inscrit, il en faut 1$/);
+  assert.match(t.corps()[2], /• \*Inès M\.\* · aujourd’hui, 17h15–18h15\n⚠️ \*17h15–18h15\* · il manque \*1 parent\*\n👉 .*S’inscrire à la mission/);
   // Un matin déjà terminé, coché après coup : pas d'alerte.
   t.cocher('2026-12-07T10:00', ['E06'], '2026-12-07', 'matin');
   t.passer('2026-12-07T10:15');
@@ -899,13 +901,18 @@ essai('Slack : missions à pourvoir des 2 prochains jours, hors périscolaire', 
   t.regler('slack_manque_parents_jour', ''); // le périscolaire a son alerte à lui
   t.passer('2026-12-03T10:00');
   // Vendredi 4 : ménage (2 personnes manquent). Mardi 8 : trop loin. Le périscolaire a son alerte à lui.
-  assert.deepEqual(t.corps(), ['🙋 *MISSIONS À POURVOIR*\n• *vendredi 4 décembre* · 18h30–20h00 · Ménage de la classe (École) · il manque 2 personnes\n'
+  assert.deepEqual(t.corps(), ['🙋 Missions à pourvoir\n*Demain, vendredi 4 décembre*\n'
+    + '• *Ménage de la classe* · 18h30–20h · École · il manque *2 personnes*\n'
     + '👉 <https://www.ecolemontessorinantes.com/espace-parents#missions|*S’inscrire à une mission*>']);
   t.passer('2026-12-03T10:15');
   assert.equal(t.b.slack.length, 1); // une fois par jour
-  // Dimanche 6 : lundi rien, mardi le jardin manque de 2 personnes.
+  // Dimanche 6 : lundi rien, mardi le jardin manque de 2 personnes (horaires pas encore fixés : dit en toutes lettres).
+  const jardinSansHeures = t.b.ss.getSheetByName('missions').lignes.find((l) => l[2] === 'Jardin');
+  const heures = jardinSansHeures.slice(3, 5);
+  jardinSansHeures[3] = ''; jardinSansHeures[4] = '';
   t.passer('2026-12-06T10:00');
-  assert.match(t.corps()[1], /mardi 8 décembre\* · 9h00–11h00 · Jardin \(Jardin\) · il manque 2 personnes/);
+  assert.match(t.corps()[1], /\n\*Mardi 8 décembre\*\n• \*Jardin\* · horaires à définir · Jardin · il manque \*2 personnes\*\n/);
+  [jardinSansHeures[3], jardinSansHeures[4]] = heures;
   // Lundi 7 : mardi encore ; mercredi 9 rien. Tout pourvu : pas de message.
   const jardin = t.b.ss.getSheetByName('missions').lignes.find((l) => l[2] === 'Jardin');
   jardin[8] = 'Lise MAROT'; jardin[9] = 'Thomas PETIT';
@@ -925,10 +932,11 @@ essai('Slack : oublis de pointage à 19 h, rien si tout est complet', () => {
   assert.equal(t.b.slack.length, 0);
   t.passer(`${JOUR_ESSAI}T19:00`);
   t.passer(`${JOUR_ESSAI}T19:15`);
-  assert.deepEqual(t.corps(), ['✏️ *POINTAGE À COMPLÉTER* · jeudi 3 décembre\n• Matin · rien n’a été pointé (2 enfants inscrits)\n' +
-    '• Soir · départs non pointés : Noé P., Lise M.\n• Soir · venu sans inscription : Zoé D.\n' +
-    '• Soir · inscrits mais pas pointés (absents ?) : Jules B., Mia D.\n' +
-    '👉 <https://www.ecolemontessorinantes.com/espace-parents#periscolaire/pointage|*Compléter le pointage*> (jusqu’à minuit)']);
+  assert.deepEqual(t.corps(), ['✏️ Pointage à compléter · jeudi 3 décembre\n• *Matin* · rien n’a été pointé (2 enfants inscrits)\n' +
+    '• *Soir* · départs non pointés : Noé P., Lise M.\n• *Soir* · venu sans inscription : Zoé D.\n' +
+    '• *Soir* · inscrits mais pas pointés (absents ?) : Jules B., Mia D.\n' +
+    '👉 <https://www.ecolemontessorinantes.com/espace-parents#periscolaire/pointage|*Compléter le pointage*>\n' +
+    'Tout encadrant peut le corriger jusqu’à minuit, ensuite seulement les administrateurs.']);
   // Lundi : personne d'inscrit, rien de pointé.
   t.passer('2026-12-07T19:00');
   assert.equal(t.b.slack.length, 1);
@@ -955,7 +963,7 @@ essai('Slack : rien sans webhook ; installerPointage retire les anciens réglage
   reglerHorloge('2026-12-04T08:00');
   b.appeler('essayerSlack', []);
   assert.equal(b.slack.length, 2);
-  assert.ok(b.slack.every((m) => /^Essai : /.test(m.text) && /^🧪 _Essai_/.test(m.blocks[0].text.text)));
+  assert.ok(b.slack.every((m) => /^Essai : /.test(m.text) && /^🧪 Essai · /.test(m.blocks[0].text.text)));
   // L'essai n'empêche pas le vrai envoi.
   b.appeler('surQuartDHeurePeri', []);
   assert.equal(b.slack.length, 3);

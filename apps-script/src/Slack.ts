@@ -27,8 +27,11 @@ const PROPRIETE_WEBHOOK_SLACK = 'SLACK_WEBHOOK_PERI';
 const PROPRIETE_ENVOIS_SLACK = 'SLACK_ENVOIS_PERI';
 const RETARD_MAX_SLACK_MIN = 120;
 
-/** Un message : texte = résumé des notifications, corps = le message affiché. */
-interface MessageSlack { texte: string; corps: string }
+/**
+ * Un message. texte : le résumé des notifications (téléphone). Affiché dans Slack : titre en gros, corps (mrkdwn),
+ * puis le lien vers l'Espace parents et une note en petit.
+ */
+interface MessageSlack { texte: string; titre: string; corps: string; lien?: { ancre: string; libelle: string }; note?: string }
 /** Gardé d'un passage à l'autre : date du dernier envoi de chaque alerte, dernière ligne lue de peri_inscriptions. */
 type EnvoisSlack = Record<string, string | number>;
 type CreneauPeri = ReturnType<typeof lireCreneauxPeri_>[number];
@@ -64,7 +67,7 @@ function essayerSlack(): string {
   verifierLanceDepuisEditeur_();
   if (!webhookSlack_()) throw new Error(`Ajoutez d’abord la propriété du script ${PROPRIETE_WEBHOOK_SLACK} (adresse du webhook Slack).`);
   const date = prochainJourPeri_(aujourdhui_(), momentsPeri_());
-  const essai = (m: MessageSlack) => envoyerSlack_({ texte: `Essai : ${m.texte}`, corps: `🧪 _Essai_\n${m.corps}` });
+  const essai = (m: MessageSlack) => envoyerSlack_({ ...m, texte: `Essai : ${m.texte}`, titre: `🧪 Essai · ${m.titre}` });
   const creneau = creneauxDuJour_(date)[0];
   if (creneau) essai(messageTardif_([{ enfant: 'Prénom N. (exemple)', date, creneau }]));
   const manque = messageManqueParents_(date);
@@ -132,9 +135,9 @@ function alerterInscriptionsTardives_(): void {
 }
 
 /**
- *   🔔 *INSCRIPTION DE DERNIER MOMENT*
- *   • *Inès M.* · jeudi 3 décembre, 17h15–18h15
- *   ⚠️ 17h15–18h15 : 1 personne inscrite, il en faut 2        (seulement s'il en manque)
+ *   🔔 Inscription de dernier moment                       (titre)
+ *   • *Inès M.* · aujourd’hui, 17h15–18h15
+ *   ⚠️ *17h15–18h15* · il manque *1 parent* (1 inscrit sur 2)   (seulement s'il en manque, avec le lien)
  */
 function messageTardif_(tardives: InscriptionTardive[]): MessageSlack {
   const groupes: { date: string; creneau: CreneauPeri; noms: string[] }[] = [];
@@ -144,15 +147,18 @@ function messageTardif_(tardives: InscriptionTardive[]): MessageSlack {
     g.noms.push(t.enfant);
   }
   groupes.sort((a, b) => (a.date + a.creneau.debut).localeCompare(b.date + b.creneau.debut));
-  const quand = (g: { date: string; creneau: CreneauPeri }) => `${jourEnLettres_(g.date)}, ${plageLisible_(g.creneau)}`;
+  const quand = (g: { date: string; creneau: CreneauPeri }) => `${quandJour_(g.date)}, ${plageLisible_(g.creneau)}`;
   const lignes = groupes.map((g) => `• *${g.noms.join(', ')}* · ${quand(g)}`);
+  let manque = false;
   for (const g of groupes) {
-    const manque = manqueParents_(g.date, g.creneau);
-    if (manque) lignes.push(`⚠️ ${plageLisible_(g.creneau)} : ${manque}`);
+    const m = manqueParents_(g.date, g.creneau);
+    if (m) { manque = true; lignes.push(`⚠️ *${plageLisible_(g.creneau)}* · ${texteManque_(m)}`); }
   }
   return {
     texte: `Inscription de dernier moment : ${groupes.map((g) => `${g.noms.join(', ')} (${quand(g)})`).join(' ; ')}`,
-    corps: `🔔 *INSCRIPTION DE DERNIER MOMENT*\n${lignes.join('\n')}`,
+    titre: '🔔 Inscription de dernier moment',
+    corps: lignes.join('\n'),
+    lien: manque ? { ancre: 'missions', libelle: 'S’inscrire à la mission' } : undefined,
   };
 }
 
@@ -161,39 +167,53 @@ function messageTardif_(tardives: InscriptionTardive[]): MessageSlack {
 // ---------------------------------------------------------------------------
 
 /**
- *   🚨 *IL MANQUE DES PARENTS* · vendredi 4 décembre
- *   • *16h15–17h15* · 1 personne inscrite, il en faut 2 · 3 enfants pour l'instant
- *   • *17h15–18h15* · personne n’est inscrit, il en faut 2 · aucun enfant pour l'instant
- *   👉 S'inscrire à la mission
+ *   🚨 Il manque des parents demain soir                   (titre)
+ *   _Vendredi 4 décembre_
+ *   🟠 *16h15–17h15* · il manque *1 parent* (1 inscrit sur 2) · 3 enfants inscrits
+ *   🔴 *17h15–18h15* · il manque *2 parents* · aucun enfant pour l’instant
+ *   👉 S’inscrire à la mission
  * null s'il y a assez de parents sur chaque créneau du soir, ou s'il n'y a pas de périscolaire ce jour-là.
  */
 function messageManqueParents_(date: string): MessageSlack | null {
-  const manques = creneauxDuJour_(date).map((c) => ({ c, texte: manqueParents_(date, c) })).filter((x) => x.texte);
+  const manques = creneauxDuJour_(date).map((c) => ({ c, m: manqueParents_(date, c) }))
+    .filter((x): x is { c: CreneauPeri; m: ManqueParents } => !!x.m);
   if (!manques.length) return null;
   const presences = presencesDuJour_(date);
   const actifs = lireEnfants_().filter((e) => e.actif);
-  const lignes = manques.map(({ c, texte }) => {
+  const lignes = manques.map(({ c, m }) => {
     const n = actifs.filter((e) => presences[`${date}|${c.code}|${e.id}`]).length;
-    return `• *${plageLisible_(c)}* · ${texte} · ${n ? `${n} enfant${n > 1 ? 's' : ''}` : 'aucun enfant'} pour l’instant`;
+    return `${m.inscrits ? '🟠' : '🔴'} *${plageLisible_(c)}* · ${texteManque_(m)} · `
+      + `${n ? `${n} enfant${n > 1 ? 's' : ''} inscrit${n > 1 ? 's' : ''}` : 'aucun enfant pour l’instant'}`;
   });
+  const quand = quandJour_(date);
+  const proche = quand === 'aujourd’hui' || quand === 'demain';
   return {
-    texte: `Il manque des parents ${jourEnLettres_(date)} : ${manques.map(({ c, texte }) => `${plageLisible_(c)} (${texte})`).join(', ')}`,
-    corps: `🚨 *IL MANQUE DES PARENTS* · ${jourEnLettres_(date)}\n${lignes.join('\n')}\n👉 <${URL_ESPACE_PARENTS}#missions|*S’inscrire à la mission*>`,
+    texte: `Il manque des parents ${jourEnLettres_(date)} : ${manques.map(({ c, m }) => `${plageLisible_(c)} (${texteManque_(m).replace(/\*/g, '')})`).join(', ')}`,
+    titre: `🚨 Il manque des parents ${quand === 'aujourd’hui' ? 'ce soir' : quand === 'demain' ? 'demain soir' : jourEnLettres_(date)}`,
+    corps: (proche ? `_${majuscule_(jourEnLettres_(date))}_\n` : '') + lignes.join('\n'),
+    lien: { ancre: 'missions', libelle: 'S’inscrire à la mission' },
   };
 }
 
+interface ManqueParents { inscrits: number; besoin: number }
+
 /**
- * « 1 personne inscrite, il en faut 2 », ou vide s'il y a assez de parents. Compte les noms des missions « Périscolaire »
- * qui recouvrent le créneau ; sans mission (ou sans nombre), il en faut au moins 1.
+ * Combien de parents sont inscrits et combien il en faut, ou null s'il y en a assez. Compte les noms des missions
+ * « Périscolaire » qui recouvrent le créneau ; sans mission (ou sans nombre), il en faut au moins 1.
  * Les salariés du planning ne comptent pas, sauf celui qui s'inscrit à la mission (il remplace un parent). Le matin est tenu par les salariés : jamais d'alerte.
  */
-function manqueParents_(date: string, c: CreneauPeri): string {
-  if (c.debut < HEURE_MIDI) return '';
+function manqueParents_(date: string, c: CreneauPeri): ManqueParents | null {
+  if (c.debut < HEURE_MIDI) return null;
   const missions = missionsPeriDuJour_(date).filter((m) => m.debut < (c.fin || '24:00') && (m.fin || '24:00') > c.debut);
   const inscrits = missions.reduce((n, m) => n + m.noms.length, 0);
   const besoin = Math.max(1, missions.reduce((n, m) => n + m.necessaires, 0));
-  if (inscrits >= besoin) return '';
-  return `${inscrits ? `${inscrits} personne${inscrits > 1 ? 's' : ''} inscrite${inscrits > 1 ? 's' : ''}` : 'personne n’est inscrit'}, il en faut ${besoin}`;
+  return inscrits >= besoin ? null : { inscrits, besoin };
+}
+
+/** « il manque *2 parents* », « il manque *1 parent* (1 inscrit sur 2) ». */
+function texteManque_(m: ManqueParents): string {
+  const n = m.besoin - m.inscrits;
+  return `il manque *${n} parent${n > 1 ? 's' : ''}*${m.inscrits ? ` (${m.inscrits} inscrit${m.inscrits > 1 ? 's' : ''} sur ${m.besoin})` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,9 +224,13 @@ function manqueParents_(date: string, c: CreneauPeri): string {
 const JOURS_MISSIONS_A_POURVOIR = 2;
 
 /**
- *   🙋 *MISSIONS À POURVOIR*
- *   • *vendredi 4 décembre* · 18h30–20h00 · 🧹 Ménage de la classe · il manque 2 personnes
- *   👉 S'inscrire
+ *   🙋 Missions à pourvoir                                 (titre)
+ *   *Demain, vendredi 4 décembre*
+ *   • *Ménage de la classe* · 18h30–20h · École · il manque *2 personnes*
+ *
+ *   *Samedi 5 décembre*
+ *   • *Récupérer du sable* · horaires à définir · il manque *1 personne*
+ *   👉 S’inscrire à une mission
  * Les missions « Périscolaire » ont leur propre alerte (message 2). null s'il ne manque personne.
  */
 function messageMissionsAPourvoir_(aujourdhui: string): MessageSlack | null {
@@ -214,15 +238,23 @@ function messageMissionsAPourvoir_(aujourdhui: string): MessageSlack | null {
   const manques = missionsAVenir_().filter((m) => m.date > aujourdhui && m.date <= fin && !estMissionPeri_(m.type)
     && m.inscrits.length < m.necessaires);
   if (!manques.length) return null;
-  const h = (x: string) => x.replace(/^0/, '').replace(':', 'h');
-  const lignes = manques.map((m) => {
+  const blocs: string[] = [];
+  let date = '';
+  for (const m of manques) {
+    if (m.date !== date) {
+      date = m.date;
+      const quand = quandJour_(date);
+      blocs.push(`${blocs.length ? '\n' : ''}*${quand === 'demain' ? `Demain, ${jourEnLettres_(date)}` : majuscule_(jourEnLettres_(date))}*`);
+    }
     const n = m.necessaires - m.inscrits.length;
-    return `• *${jourEnLettres_(m.date)}* · ${h(m.debut)}–${h(m.fin)} · ${m.intitule}${m.lieu ? ` (${m.lieu})` : ''} · `
-      + `il manque ${n} personne${n > 1 ? 's' : ''}`;
-  });
+    const horaires = m.debut ? (m.fin ? `${heureLisible_(m.debut)}–${heureLisible_(m.fin)}` : `dès ${heureLisible_(m.debut)}`) : 'horaires à définir';
+    blocs.push(`• *${m.intitule}* · ${horaires}${m.lieu ? ` · ${m.lieu}` : ''} · il manque *${n} personne${n > 1 ? 's' : ''}*`);
+  }
   return {
     texte: `Missions à pourvoir : ${manques.map((m) => `${jourEnLettres_(m.date)} ${m.intitule}`).join(', ')}`,
-    corps: `🙋 *MISSIONS À POURVOIR*\n${lignes.join('\n')}\n👉 <${URL_ESPACE_PARENTS}#missions|*S’inscrire à une mission*>`,
+    titre: '🙋 Missions à pourvoir',
+    corps: blocs.join('\n'),
+    lien: { ancre: 'missions', libelle: 'S’inscrire à une mission' },
   };
 }
 
@@ -231,10 +263,11 @@ function messageMissionsAPourvoir_(aujourdhui: string): MessageSlack | null {
 // ---------------------------------------------------------------------------
 
 /**
- *   ✏️ *POINTAGE À COMPLÉTER* · jeudi 3 décembre
- *   • Soir · départ non pointé : Noé P.
- *   • Soir · venu sans inscription : Zoé D.
- *   👉 Compléter le pointage (jusqu'à minuit)
+ *   ✏️ Pointage à compléter · jeudi 3 décembre             (titre)
+ *   • *Soir* · départ non pointé : Noé P.
+ *   • *Soir* · venu sans inscription : Zoé D.
+ *   👉 Compléter le pointage
+ *   (en petit) Tout encadrant peut le corriger jusqu'à minuit…
  * null si tout est complet, ou s'il n'y a pas de périscolaire ce jour-là.
  */
 function messageOublis_(date: string): MessageSlack | null {
@@ -250,10 +283,10 @@ function messageOublis_(date: string): MessageSlack | null {
     const pointes = Object.keys(etat).map((k) => etat[k]).filter((l) => l.creneau === m.moment);
     const presents = pointes.filter((l) => l.statut === 'present');
     const ajouter = (un: string, plusieurs: string, ids: string[]) => {
-      if (ids.length) lignes.push(`• ${moment} · ${ids.length > 1 ? plusieurs : un} : ${ids.map((id) => noms[id] || id).join(', ')}`);
+      if (ids.length) lignes.push(`• *${moment}* · ${ids.length > 1 ? plusieurs : un} : ${ids.map((id) => noms[id] || id).join(', ')}`);
     };
     if (!pointes.length) {
-      if (m.enfants.length) lignes.push(`• ${moment} · rien n’a été pointé (${m.enfants.length} enfant${m.enfants.length > 1 ? 's inscrits' : ' inscrit'})`);
+      if (m.enfants.length) lignes.push(`• *${moment}* · rien n’a été pointé (${m.enfants.length} enfant${m.enfants.length > 1 ? 's inscrits' : ' inscrit'})`);
       continue;
     }
     // Le matin, le départ des enfants n'est pas pointé (c'est l'heure d'entrée en classe).
@@ -267,8 +300,10 @@ function messageOublis_(date: string): MessageSlack | null {
   if (!lignes.length) return null;
   return {
     texte: `Pointage du ${jourEnLettres_(date)} : ${lignes.length} point${lignes.length > 1 ? 's' : ''} à compléter avant minuit`,
-    corps: `✏️ *POINTAGE À COMPLÉTER* · ${jourEnLettres_(date)}\n${lignes.join('\n')}\n`
-      + `👉 <${URL_ESPACE_PARENTS}#periscolaire/pointage|*Compléter le pointage*> (jusqu’à minuit)`,
+    titre: `✏️ Pointage à compléter · ${jourEnLettres_(date)}`,
+    corps: lignes.join('\n'),
+    lien: { ancre: 'periscolaire/pointage', libelle: 'Compléter le pointage' },
+    note: 'Tout encadrant peut le corriger jusqu’à minuit, ensuite seulement les administrateurs.',
   };
 }
 
@@ -290,7 +325,7 @@ function envoyerSlack_(message: MessageSlack): void {
     contentType: 'application/json',
     payload: JSON.stringify({
       text: message.texte,
-      blocks: [{ type: 'section', text: { type: 'mrkdwn', text: message.corps.slice(0, 3000) } }],
+      blocks: blocsSlack_(message),
       unfurl_links: false,
     }),
     muteHttpExceptions: true,
@@ -317,6 +352,19 @@ function noterEnvoiSlack_(cle: string, valeur: string | number): void {
 }
 
 // ---------------------------------------------------------------------------
+/** Titre en gros (bloc header), corps, lien en gras, note en petit (bloc context). */
+function blocsSlack_(m: MessageSlack): object[] {
+  const texte = (t: string) => ({ type: 'mrkdwn', text: t.slice(0, 3000) });
+  const blocs: object[] = [
+    { type: 'header', text: { type: 'plain_text', text: m.titre.slice(0, 150), emoji: true } },
+    { type: 'section', text: texte(m.corps) },
+  ];
+  if (m.lien) blocs.push({ type: 'section', text: texte(`👉 <${URL_ESPACE_PARENTS}#${m.lien.ancre}|*${m.lien.libelle}*>`) });
+  if (m.note) blocs.push({ type: 'context', elements: [texte(m.note)] });
+  return blocs;
+}
+
+// ---------------------------------------------------------------------------
 // Petits utilitaires
 // ---------------------------------------------------------------------------
 
@@ -334,8 +382,22 @@ function jourEnLettres_(date: string): string {
   return `${NOMS_JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${mois[d.getUTCMonth()]}`;
 }
 
-/** « 16h15–17h15 ». */
+/** « 16h15–17h15 », « 10h–13h ». */
 function plageLisible_(c: CreneauPeri): string {
-  const h = (x: string) => x.replace(/^0/, '').replace(':', 'h');
-  return c.fin ? `${h(c.debut)}–${h(c.fin)}` : h(c.debut);
+  return c.fin ? `${heureLisible_(c.debut)}–${heureLisible_(c.fin)}` : heureLisible_(c.debut);
+}
+
+/** « 08:15 » → « 8h15 », « 10:00 » → « 10h ». */
+function heureLisible_(x: string): string {
+  return x.replace(/^0(?=\d)/, '').replace(/:00$/, 'h').replace(':', 'h');
+}
+
+/** « aujourd’hui », « demain », sinon « jeudi 3 décembre ». */
+function quandJour_(date: string): string {
+  const aujourdhui = aujourdhui_();
+  return date === aujourdhui ? 'aujourd’hui' : date === ajouterJours_(aujourdhui, 1) ? 'demain' : jourEnLettres_(date);
+}
+
+function majuscule_(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
