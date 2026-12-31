@@ -85,7 +85,7 @@ ${corps}
       <tr><td style="padding:18px 36px 28px;border-top:1px solid ${couleurs.ligne};">
         <p style="margin:0;font-family:${nunito};font-size:12px;line-height:1.7;color:${couleurs.encre};">
           <span style="color:${couleurs.orange};">&#10023;</span> <strong>Les Petons dans l’Herbe</strong> · École Montessori 3–12 ans<br>
-          6 rue de la Petite Sensive · 44300 Nantes · 06 45 09 53 37<br>
+          6 rue de la Petite Sensive · 44300 Nantes<br>
           <a href="https://ecolemontessorinantes.com/" style="color:${couleurs.titre};font-weight:700;">ecolemontessorinantes.com</a> · <a href="mailto:contact@ecolemontessorinantes.com" style="color:${couleurs.titre};">contact@ecolemontessorinantes.com</a>
         </p>
       </td></tr>

@@ -41,7 +41,7 @@ export interface ConfigCandidatures {
   readonly modeleNotification: number;
 }
 
-export const candidatures: ConfigCandidatures = { liste: 0, modeleNotification: 0 };
+export const candidatures: ConfigCandidatures = { liste: 8, modeleNotification: 7 };
 
 export const candidaturesConfigurees = ({ liste, modeleNotification }: ConfigCandidatures): boolean =>
   [liste, modeleNotification].every((numero) => Number.isInteger(numero) && numero > 0);
