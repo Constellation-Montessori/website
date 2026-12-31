@@ -58,3 +58,49 @@ test('chaque appel est limité dans le temps', async () => {
   await client.demanderConfirmation({ email: 'a@b.fr', listes: [1], modele: 1, redirection: 'https://s.fr/' });
   expect(appels[0]!.init.signal).toBeInstanceOf(AbortSignal);
 });
+
+test('envoyerModele joint un fichier', async () => {
+  const { appels, client } = enregistreur();
+  await client.envoyerModele({ modele: 7, a: { email: 'a@b.fr' }, params: {}, piecesJointes: [{ nom: 'CV-2026-12-31.pdf', contenu: 'JVBERi0=' }] });
+  expect(corps(appels[0]!.init).attachment).toEqual([{ name: 'CV-2026-12-31.pdf', content: 'JVBERi0=' }]);
+});
+
+test('envoyerModele peut allonger son délai', async () => {
+  const fetch: Fetch = (_url, init) =>
+    new Promise((repondre, refuser) => {
+      const fin = setTimeout(() => repondre(new Response(null, { status: 201 })), 60);
+      init.signal?.addEventListener('abort', () => { clearTimeout(fin); refuser(new Error('délai')); });
+    });
+  const client = creerClientBrevo({ cleApi: 'cle-test', fetch, delaiMs: 10 });
+  const envoi = { modele: 7, a: { email: 'a@b.fr' }, params: {} };
+  expect(await client.envoyerModele(envoi).catch((e: unknown) => e)).toMatchObject({ operation: 'email', statut: null });
+  expect(await client.envoyerModele({ ...envoi, delaiMs: 2000 })).toBeUndefined();
+});
+
+test('lireContact encode l’adresse et rend les listes', async () => {
+  const { appels, client } = enregistreur(async () => Response.json({ listIds: [4, 9] }));
+  expect(await client.lireContact('a+b@c.fr')).toEqual({ listes: [4, 9] });
+  expect(appels[0]!.url).toBe('https://api.brevo.com/v3/contacts/a%2Bb%40c.fr');
+  expect(appels[0]!.init.method).toBe('GET');
+  expect(appels[0]!.init.body).toBeUndefined();
+});
+
+test('lireContact rend null pour un inconnu', async () => {
+  const { client } = enregistreur(async () => new Response(null, { status: 404 }));
+  expect(await client.lireContact('a@b.fr')).toBeNull();
+});
+
+test.each([
+  ['une erreur', async () => new Response(null, { status: 500 }), 500],
+  ['une réponse illisible', async () => new Response('pas du json', { status: 200 }), null],
+  ['une réponse sans listes', async () => Response.json({}), null],
+])('lireContact signale %s', async (_cas, reponse, statut) => {
+  const { client } = enregistreur(reponse);
+  expect(await client.lireContact('a@b.fr').catch((e: unknown) => e)).toMatchObject({ operation: 'lecture', statut });
+});
+
+test('enregistrerContact peut refuser de modifier une fiche existante', async () => {
+  const { appels, client } = enregistreur();
+  await client.enregistrerContact({ email: 'a@b.fr', attributs: {}, listes: [4], creerSeulement: true });
+  expect(corps(appels[0]!.init).updateEnabled).toBe(false);
+});

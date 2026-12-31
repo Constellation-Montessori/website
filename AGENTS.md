@@ -14,7 +14,7 @@ Le site est construit avec [Astro](https://astro.build). Le résultat publié re
 | Le menu, les liens du footer, l'adresse, le téléphone, l'email, Instagram, l'encart « Dons & mécénat » | `src/data/site.ts` (une seule fois pour tout le site) |
 | La structure HTML du header ou du footer | `src/components/Header.astro`, `src/components/Footer.astro` |
 | Le script du menu mobile et des sous-menus | `src/components/SiteNavScript.astro` |
-| Les formulaires (contact, inscription, lettre) et leur envoi à Brevo | Textes : la page concernée ; numéros Brevo : `src/data/brevo.ts` ; logique serveur : `src/lib/formulaires/` ; guide : `docs/formulaires-brevo.md` |
+| Les formulaires (contact, inscription, lettre) et leur envoi à Brevo | Textes : la page concernée ; numéros Brevo : `src/data/brevo.ts` ; logique serveur : `src/lib/formulaires/` (candidatures et stages, avec CV : route à part `/api/candidature`) ; guide : `docs/formulaires-brevo.md` |
 | Les styles de l'encart « Dons & mécénat » et des illustrations animées | `src/styles/support-footer.css`, `src/styles/enfants-animes.css` (écrits dans chaque page par `<SupportFooterStyles />` et `<EnfantsAnimesStyles />`) |
 | Ajouter ou remplacer une image, une vidéo, une police | `public/assets/…` (référencée dans les pages par `assets/…`, sans `public/`) |
 | Les versions réduites des images (téléphones) | Rien à faire : produites au build par `src/integrations/images-adaptees.ts` (voir la règle 8) |

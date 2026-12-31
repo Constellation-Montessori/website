@@ -18,6 +18,9 @@ export const SUJETS = {
 } as const;
 export type Sujet = keyof typeof SUJETS;
 
+/** Sujets acceptés par /api/formulaire. Candidatures et stages passent par /api/candidature (candidature.ts). */
+export const SUJETS_CONTACT = (Object.keys(SUJETS) as Sujet[]).filter((sujet) => sujet !== 'candidature' && sujet !== 'stage');
+
 /** Valeurs des boutons radio de inscriptions-petons.astro. */
 export const AGES = ['3–6 ans — Les Chenilles', '6–12 ans — Les Papillons'] as const;
 
@@ -34,26 +37,32 @@ export const DELAI_MINIMAL_MS = 3000;
 const nettoyer = (valeur: unknown): unknown =>
   valeur === undefined || valeur === null ? '' : typeof valeur === 'string' ? valeur.replace(/\r\n?/g, '\n').trim() : valeur;
 
-const facultatif = (max: number) => z.preprocess(nettoyer, z.string().max(max));
-const requis = (max: number) => z.preprocess(nettoyer, z.string().min(1).max(max));
-const email = (max: number) => z.preprocess(nettoyer, z.email().max(max));
-const caseLettre = z.boolean().default(false);
+/** Champ d'une ligne : ni retour à la ligne, ni caractère invisible qui inverse le sens de lecture. */
+const nettoyerLigne = (valeur: unknown): unknown =>
+  typeof valeur === 'string' ? valeur.replace(/[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069]+/gu, ' ').trim() : nettoyer(valeur);
+export const ligneFacultative = (max: number) => z.preprocess(nettoyerLigne, z.string().max(max));
+export const ligneRequise = (max: number) => z.preprocess(nettoyerLigne, z.string().min(1).max(max));
+
+export const facultatif = (max: number) => z.preprocess(nettoyer, z.string().max(max));
+export const requis = (max: number) => z.preprocess(nettoyer, z.string().min(1).max(max));
+export const email = (max: number) => z.preprocess(nettoyer, z.email().max(max));
+export const caseLettre = z.boolean().default(false);
 
 const schemas = {
   contact: z.object({
-    name: requis(LIMITES.contact.name),
+    name: ligneRequise(LIMITES.contact.name),
     email: email(LIMITES.contact.email),
-    phone: facultatif(LIMITES.contact.phone),
-    organisation: facultatif(LIMITES.contact.organisation),
-    subject: z.enum(Object.keys(SUJETS) as [Sujet, ...Sujet[]]),
+    phone: ligneFacultative(LIMITES.contact.phone),
+    organisation: ligneFacultative(LIMITES.contact.organisation),
+    subject: z.enum(SUJETS_CONTACT as [Sujet, ...Sujet[]]),
     message: requis(LIMITES.contact.message),
     newsletter: caseLettre,
   }),
   inscription: z.object({
-    parentName: requis(LIMITES.inscription.parentName),
+    parentName: ligneRequise(LIMITES.inscription.parentName),
     email: email(LIMITES.inscription.email),
-    phone: facultatif(LIMITES.inscription.phone),
-    schoolStart: facultatif(LIMITES.inscription.schoolStart),
+    phone: ligneFacultative(LIMITES.inscription.phone),
+    schoolStart: ligneFacultative(LIMITES.inscription.schoolStart),
     childAge: z.preprocess(nettoyer, z.union([z.enum(AGES), z.literal('')])),
     message: facultatif(LIMITES.inscription.message),
     newsletter: caseLettre,

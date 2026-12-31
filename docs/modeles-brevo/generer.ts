@@ -117,6 +117,33 @@ const modeles: ReadonlyArray<Modele> = [
     ].join('\n'),
   },
   {
+    // Aucune valeur du visiteur dans une balise (href…) : le lien s'affiche en texte, à côté du vrai domaine.
+    fichier: 'notification-candidature.html',
+    objet: 'Nouvelle candidature depuis le site',
+    apercu: 'Une candidature ou une demande de stage est arrivée par le site.',
+    surtitre: 'Candidatures et stages',
+    titre: 'Nouvelle candidature',
+    corps: [
+      paragraphe('<strong>{{ params.fiche }}</strong>'),
+      fiche([
+        ['Demande', '{{ params.type }}'],
+        ['Nom', '{{ params.nom }}'],
+        ['E-mail', '{{ params.email }}'],
+        ['Téléphone', '{{ params.telephone }}'],
+        ['Structure', '{{ params.structure }}'],
+        ['Disponibilités', '{{ params.disponibilites }}'],
+        ['CV joint', '{{ params.cv }}'],
+        ['Site du lien', '{{ params.domaine }}'],
+        ['Lien donné', '{{ params.lien }}'],
+        ['Lettre d’information', '{{ params.lettre }}'],
+      ]),
+      message,
+      paragraphe('<strong>CV envoyé par un inconnu : ouvrez-le dans l’aperçu de Gmail, sans le télécharger.</strong> Ne donnez jamais de mot de passe après avoir suivi un lien du CV ou du message.'),
+      paragraphe('<strong>Avant toute venue à l’école, vérifiez l’identité, les diplômes et l’honorabilité</strong> de la personne. Ces informations viennent du formulaire et ne sont pas vérifiées.'),
+      paragraphe('Pour répondre, utilisez simplement « Répondre » : la réponse part à l’adresse du candidat.'),
+    ].join('\n'),
+  },
+  {
     fichier: 'accuse-contact.html',
     objet: 'Nous avons bien reçu votre message',
     apercu: 'Merci, votre message est bien arrivé aux Petons dans l’Herbe.',
@@ -125,7 +152,7 @@ const modeles: ReadonlyArray<Modele> = [
     corps: [
       paragraphe('Bonjour,'),
       paragraphe('Merci de nous avoir écrit au sujet de : <strong style="color:#316573;">{{ params.sujet }}</strong>. Votre message est bien arrivé et nous vous répondrons rapidement.'),
-      paragraphe('Pour une candidature ou une demande de stage, vous pouvez nous envoyer votre CV en répondant simplement à cet e-mail.'),
+      paragraphe('Pour une candidature ou une demande de stage : si vous n’avez pas joint votre CV, vous pouvez nous l’envoyer en répondant simplement à cet e-mail.'),
       signature,
     ].join('\n'),
   },

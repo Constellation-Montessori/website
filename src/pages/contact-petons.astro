@@ -117,6 +117,17 @@ body .button:not(.secondary){color:#203f4d;}
 
 
 .contact-instagram{display:flex;align-items:center;gap:12px;margin:18px 0 0;font-size:14px;line-height:1.7;}.contact-instagram>.icon{width:23px;height:23px;flex:none;color:#5d9d85;}.contact-instagram a{font-weight:800;text-underline-offset:4px;}@media(max-width:700px){.contact-instagram{align-items:flex-start;font-size:13px;}.contact-instagram>.icon{margin-top:3px;}}
+
+/* Candidatures et remplacements. */
+.rejoindre{scroll-margin-top:30px}.rejoindre ul{margin:0 0 17px;padding:0;list-style:none}.rejoindre li{position:relative;padding-left:21px;font-size:14px;line-height:1.7;margin-bottom:6px}.rejoindre li:before{content:'';position:absolute;left:3px;top:9px;width:7px;height:7px;border-radius:50%;background:#81c94e}
+.project-choice .rejoindre .avant-liste{margin-bottom:9px}.project-choice .rejoindre .sans-promesse{font-size:13px;color:#5b7168}.rejoindre .button{font-size:13px;padding:13px 20px}
+.candidature{display:grid;gap:20px;margin:0 0 21px;min-width:0}.candidature[hidden],.dispos[hidden]{display:none}
+.dispos{border:0;padding:0;margin:0;min-width:0}.dispos legend{font-weight:800;font-size:12px;line-height:1.6;color:var(--heading);margin-bottom:6px;padding:0}.dispos label{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;padding:5px 0;cursor:pointer}.dispos input{width:17px;height:17px;margin:2px 0 0;flex:none;accent-color:#316573}
+.aide-champ{font-size:12px;line-height:1.6;color:#5b7168;margin:7px 0 0}
+.depot{position:relative;display:flex;align-items:center;gap:12px;min-height:58px;padding:11px 14px;border:1.5px dashed #a9bda6;border-radius:6px;background:#fffef9;font-size:14px;line-height:1.5}.depot .icon{width:22px;height:22px;flex:none;color:#67a6a3}.depot span{min-width:0;overflow-wrap:anywhere}.depot b{color:var(--heading);text-decoration:underline;text-underline-offset:3px}
+.field .depot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}.depot:focus-within{border-color:#598e80;box-shadow:0 0 0 3px #e7efde}.depot.choisi{border-style:solid;background:#f0f5e8}.depot:has([aria-invalid="true"]){border-color:#b3261e}
+.retirer-cv{border:0;background:none;padding:8px 0 0;font:800 12px/1.6 Nunito,Arial,sans-serif;color:var(--heading);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media(max-width:700px){.rejoindre .button{white-space:normal}}
 </style><SupportFooterStyles /></head><body><a class="skip" href="#main">Aller au contenu</a><Header />
 <main id="main">
   <section class="hero wrap" aria-labelledby="page-title">
@@ -141,7 +152,13 @@ body .button:not(.secondary){color:#203f4d;}
     <div class="conversation-grid">
       <div class="project-choices">
         <p class="choices-intro">Parents, professionnels, associations ou entreprises : <strong>vous êtes au bon endroit.</strong></p>
-        <article class="project-choice"><span class="choice-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3m1-17a3 3 0 0 1 0 6m2 4a6 6 0 0 1 3 5v2"/></svg></span><div><h3>Rejoindre l’équipe</h3><p>Une candidature spontanée ou une recherche de stage ? Présentez-nous votre parcours, vos envies et vos disponibilités.</p><div class="topic-actions"><a href="#ecrire" class="topic-link" data-topic="candidature">Postuler<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a><a href="#ecrire" class="topic-link" data-topic="stage">Demander un stage<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a></div></div></article>
+        <article class="project-choice"><span class="choice-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3m1-17a3 3 0 0 1 0 6m2 4a6 6 0 0 1 3 5v2"/></svg></span><div class="rejoindre" id="rejoindre"><h3>Vous souhaitez rejoindre l’équipe&nbsp;?</h3>
+          <p>Nous accueillons avec plaisir les candidatures d’éducateurs et éducatrices Montessori diplômés AMI, de professionnels formés à la pédagogie Montessori et de personnes actuellement en formation.</p>
+          <p>Nous constituons également un vivier d’éducateurs remplaçants pouvant intervenir ponctuellement au sein de nos ambiances, notamment en cas d’absence courte ou prolongée d’un éducateur référent.</p>
+          <p class="avant-liste">Selon les besoins de l’école et les disponibilités des personnes, ces remplacements peuvent prendre la forme :</p>
+          <ul><li>d’un remplacement ponctuel d’un ou deux jours ;</li><li>d’un remplacement de plusieurs jours ou semaines ;</li><li>d’une collaboration plus régulière, à temps partiel ou à temps plein.</li></ul>
+          <p class="sans-promesse">Déposer une candidature ne vaut pas promesse d’embauche. Chaque candidature sera étudiée en fonction des besoins de l’école, de la tranche d’âge concernée, de la formation et de l’expérience du candidat.</p>
+          <div class="topic-actions"><a href="#ecrire" class="button" data-topic="candidature">Déposer une candidature spontanée<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a><a href="#ecrire" class="button" data-topic="stage">Demander un stage<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a></div></div></article>
         <article class="project-choice"><span class="choice-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 13 4-4m-6 6-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 2 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(2 1) scale(.9)"/></svg></span><div><h3>Créer des liens</h3><p>Vous portez un projet, une activité ou un savoir-faire à partager ? Parlons de ce que nous pourrions construire ensemble.</p><div class="topic-actions"><a href="#ecrire" class="topic-link" data-topic="partenariat">Proposer un partenariat<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a></div></div></article>
         <article class="project-choice support-choice"><span class="choice-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg></span><div><h3>Soutenir l’association</h3><p>Don, mécénat ou soutien en nature : échangeons sur votre envie d’aider <span class="soft-mark"><strong>Constellation Montessori</strong></span> à faire vivre et grandir l’école.</p><div class="topic-actions"><a href="#ecrire" class="topic-link" data-topic="don">Échanger sur un don<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a><a href="#ecrire" class="topic-link" data-topic="mecenat">Devenir mécène<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a></div></div></article>
         <div class="visit-note"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18m-13 5h2m4 0h2"/></svg><div><h3>Envie de découvrir l’école ?</h3><p>Une visite permet de rencontrer l’équipe et de découvrir les ambiances.</p><div class="topic-actions"><a href="#ecrire" class="topic-link" data-topic="visite">Demander une visite<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a><a class="topic-link" href="actualites-petons" data-local-href="actualites-petons.html">Les portes ouvertes<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a></div></div></div>
@@ -158,12 +175,17 @@ body .button:not(.secondary){color:#203f4d;}
             <div class="field"><label for="contact-structure">Structure <span class="optional">(facultatif)</span></label><input id="contact-structure" name="organisation" type="text" autocomplete="organization" placeholder="Entreprise, association…" maxlength="150"></div>
           </div>
           <div class="field subject-field"><label for="contact-subject">Quel est le sujet de votre message ? <span aria-hidden="true">*</span></label><select id="contact-subject" name="subject" aria-describedby="subject-help" required><option value="" selected disabled>Choisissez un sujet</option><option value="information">Une information sur l’école</option><option value="visite">Organiser une visite</option><option value="vacances">Un stage de vacances pour mon enfant</option><option value="candidature">Postuler dans l’équipe</option><option value="stage">Demander un stage</option><option value="partenariat">Proposer un partenariat</option><option value="don">Soutenir par un don</option><option value="mecenat">Devenir mécène</option><option value="autre">Une autre demande</option></select><p class="subject-help" id="subject-help" aria-live="polite">Choisissez le sujet qui correspond le mieux à votre demande.</p></div>
+          <div class="candidature" id="candidature" hidden>
+            <fieldset class="dispos" id="dispos"><legend>Je suis disponible pour <span class="optional">(facultatif)</span></legend><label><input type="checkbox" name="disponibilites" value="ponctuel"><span>Un remplacement d’un ou deux jours</span></label><label><input type="checkbox" name="disponibilites" value="semaines"><span>Un remplacement de plusieurs jours ou semaines</span></label><label><input type="checkbox" name="disponibilites" value="regulier"><span>Une collaboration régulière, à temps partiel ou à temps plein</span></label></fieldset>
+            <div class="field"><label for="contact-cv">Votre CV <span class="optional">(facultatif)</span></label><div class="depot" id="depot-cv"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M12 18v-6m-3 3 3-3 3 3"/></svg><span id="nom-cv" aria-live="polite"><b>Choisir un fichier PDF</b></span><input id="contact-cv" name="cv" type="file" accept=".pdf,application/pdf" aria-describedby="nom-cv aide-cv"></div><button type="button" class="retirer-cv" id="retirer-cv" hidden>Retirer le fichier</button><p class="aide-champ" id="aide-cv">PDF, 3 Mo maximum, sans mot de passe. N’y indiquez ni numéro de sécurité sociale ni information de santé.</p></div>
+            <div class="field"><label for="contact-lien">Lien vers votre profil ou votre site <span class="optional">(facultatif)</span></label><input id="contact-lien" name="lien" type="text" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" maxlength="300" placeholder="linkedin.com/in/votre-profil" aria-describedby="aide-lien"><p class="aide-champ" id="aide-lien">LinkedIn, site personnel, portfolio…</p></div>
+          </div>
           <div class="field"><label for="contact-message">Votre message <span aria-hidden="true">*</span></label><textarea id="contact-message" name="message" rows="6" maxlength="3000" required placeholder="Parlez-nous de votre projet, de vos questions ou de vos envies…"></textarea></div>
           <label class="newsletter-optin"><input type="checkbox" name="newsletter" value="oui"><span>Je souhaite recevoir la lettre d’information des Petons</span></label>
           <p class="required-note"><span aria-hidden="true">*</span> Champs obligatoires</p>
           <div class="form-action"><button class="button" type="submit">Envoyer mon message <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button><p>Vous recevrez un accusé de réception par e-mail.</p></div>
           <div id="draft-result" class="draft-result" hidden><p role="status" id="draft-status"></p><div class="draft-actions"><a class="text-link" id="draft-email" href="mailto:contact@ecolemontessorinantes.com">Ouvrir ma messagerie <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 9 6a2 2 0 0 0 2 0l9-6"/></svg></a><button id="copy-request" type="button" class="copy-button">Copier le message <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></svg></button></div><details><summary>Voir le message préparé</summary><textarea id="draft-content" readonly aria-label="Message préparé pour l’école" rows="10"></textarea></details></div>
-          <p class="form-privacy">Les Petons dans l’Herbe utilisent ces informations pour répondre à votre demande et, si vous l’avez demandé, vous envoyer la lettre d’information. Elles sont hébergées par Brevo, notre prestataire d’envoi d’e-mails, et conservées 3 ans après notre dernier échange. Pour y accéder, les corriger ou les supprimer : contact@ecolemontessorinantes.com.</p>
+          <p class="form-privacy">Les Petons dans l’Herbe utilisent ces informations pour répondre à votre demande, étudier votre candidature et, si vous l’avez demandé, vous envoyer la lettre d’information. Elles sont hébergées par Brevo, notre prestataire d’envoi d’e-mails, et conservées 3 ans après notre dernier échange. Une candidature et son CV sont gardés 2 ans, pour pouvoir vous proposer un poste ou un remplacement, sauf si vous vous y opposez. Pour y accéder, les corriger ou les supprimer : contact@ecolemontessorinantes.com.</p>
         </form>
       </div>
     </div>
@@ -180,14 +202,45 @@ body .button:not(.secondary){color:#203f4d;}
   information:'Indiquez simplement ce que vous aimeriez savoir sur l’école.',
   visite:'Précisez, si vous le souhaitez, l’âge de votre enfant et vos disponibilités pour une visite.',
   vacances:'Précisez la session souhaitée (22–26 février, 26–30 avril ou 12–16 juillet 2027), l’âge de votre enfant et vos questions sur le stage Histoires & Objets Inventés.',
-  candidature:'Présentez votre parcours, vos formations et le poste recherché. Vous pourrez nous envoyer votre CV en répondant à l’accusé de réception, ou à contact@ecolemontessorinantes.com.',
-  stage:'Indiquez votre formation, les dates et la durée du stage. Vous pourrez nous envoyer votre CV en répondant à l’accusé de réception, ou à contact@ecolemontessorinantes.com.',
+  candidature:'Présentez votre parcours, vos formations, la tranche d’âge souhaitée et vos disponibilités.',
+  stage:'Indiquez votre formation, les dates et la durée du stage.',
   partenariat:'Présentez votre structure et le projet que vous aimeriez proposer à l’école.',
   don:'Précisez le soutien que vous envisagez : ce message vous permet de prendre contact avec l’association.',
   mecenat:'Présentez votre entreprise et la forme de soutien envisagée pour Constellation Montessori.',
   autre:'Décrivez votre demande : nous prendrons connaissance de votre message.'
  };
+ // Candidatures et stages : champs en plus, envoyés à /api/candidature.
+ const blocCandidature=document.querySelector('#candidature'),dispos=document.querySelector('#dispos'),cv=form.elements.cv,lien=form.elements.lien;
+ const depot=document.querySelector('#depot-cv'),nomCv=document.querySelector('#nom-cv'),retirerCv=document.querySelector('#retirer-cv'),inviteCv=nomCv.innerHTML;
+ const bouton=form.querySelector('button[type="submit"]'),fleche=bouton.querySelector('svg').outerHTML;
+ const estCandidature=()=>/^(candidature|stage)$/.test(subject.value);
+ function afficherCv(){
+  const fichier=cv.files[0];
+  depot.classList.toggle('choisi',!!fichier);retirerCv.hidden=!fichier;
+  if(fichier)nomCv.textContent=fichier.name+' ('+(fichier.size<1e6?Math.max(1,Math.round(fichier.size/1e3))+' Ko':(fichier.size/1e6).toFixed(1).replace('.',',')+' Mo')+')';
+  else nomCv.innerHTML=inviteCv;
+ }
+ cv.addEventListener('change',()=>{
+  const fichier=cv.files[0],motif=fichier&&(!/\.pdf$/i.test(fichier.name)?'cv-type':fichier.size>3e6?'cv-taille':'');
+  if(motif)cv.value='';
+  afficherCv();
+  if(motif)refuserFormulaire(form,motif);
+ });
+ retirerCv.addEventListener('click',()=>{cv.value='';afficherCv();cv.focus();});
+ const lireCv=()=>new Promise((ok,echec)=>{
+  const fichier=cv.files[0];
+  if(!fichier)return ok(null);
+  const lecteur=new FileReader();
+  lecteur.onload=()=>ok({nom:fichier.name,contenu:lecteur.result.split(',')[1]||''});
+  lecteur.onerror=()=>echec(lecteur.error);
+  lecteur.readAsDataURL(fichier);
+ });
  function updateSubject(){
+  // Un champ masqué est vidé : un CV choisi puis abandonné ne part jamais avec un autre sujet.
+  blocCandidature.hidden=!estCandidature();dispos.hidden=subject.value!=='candidature';
+  if(!estCandidature()){cv.value='';lien.value='';afficherCv();}
+  if(dispos.hidden)dispos.querySelectorAll('input').forEach(c=>{c.checked=false;});
+  bouton.innerHTML=(subject.value==='candidature'?'Envoyer ma candidature ':subject.value==='stage'?'Envoyer ma demande ':'Envoyer mon message ')+fleche;
   help.textContent=prompts[subject.value]||'Choisissez le sujet qui correspond le mieux à votre demande.';
   document.querySelectorAll('[data-topic]').forEach(a=>{if(a.dataset.topic===subject.value)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')});
   result.hidden=true;
@@ -201,24 +254,39 @@ body .button:not(.secondary){color:#203f4d;}
   document.querySelector('#contact-name').focus({preventScroll:true});
  }));
  const preset=new URLSearchParams(location.search).get('sujet');
- if(preset&&Object.hasOwn(prompts,preset)){subject.value=preset;updateSubject();}
+ if(preset&&Object.hasOwn(prompts,preset)){subject.value=preset;}
+ updateSubject();
+ // Après un retour en arrière, le navigateur restaure les champs plus tard, sans prévenir : on réaligne l'affichage.
+ addEventListener('pageshow',()=>{updateSubject();afficherCv();});
  let preparedMessage='';
  const nameField=document.querySelector('#contact-name'),messageField=document.querySelector('#contact-message');
  [nameField,messageField].forEach(field=>field.addEventListener('input',()=>field.setCustomValidity('')));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
+  if(bouton.disabled)return;
   if(!form.reportValidity())return;
   for(const [field,message] of [[nameField,'Indiquez votre prénom et votre nom.'],[messageField,'Rédigez votre message.']]){
    if(!field.value.trim()){field.setCustomValidity(message);form.reportValidity();return;}
   }
   const values=new FormData(form),value=name=>String(values.get(name)||'').trim(),label=subject.options[subject.selectedIndex].text;
-  preparedMessage=['Bonjour,','',value('message'),'','Bien cordialement,',value('name'),'','—',`Sujet : ${label}`,`Adresse e-mail : ${value('email')}`,value('phone')?`Téléphone : ${value('phone')}`:'',value('organisation')?`Structure : ${value('organisation')}`:''].filter((line,i,all)=>line!==''||all[i-1]!=='').join('\n').trim();
+  const disponibilites=[...dispos.querySelectorAll('input:checked')],avecCv=cv.files.length>0;
+  preparedMessage=['Bonjour,','',value('message'),'','Bien cordialement,',value('name'),'','—',`Sujet : ${label}`,`Adresse e-mail : ${value('email')}`,value('phone')?`Téléphone : ${value('phone')}`:'',value('organisation')?`Structure : ${value('organisation')}`:'',disponibilites.length?`Disponibilités : ${disponibilites.map(c=>c.closest('label').textContent.trim()).join(' ; ')}`:'',value('lien')?`Lien : ${value('lien')}`:''].filter((line,i,all)=>line!==''||all[i-1]!=='').join('\n').trim();
   const url='mailto:contact@ecolemontessorinantes.com?subject='+encodeURIComponent(label+' — Les Petons dans l’Herbe')+'&body='+encodeURIComponent(preparedMessage);
-  const envoye=await envoyerFormulaire(form,'contact',{name:value('name'),email:value('email'),phone:value('phone'),organisation:value('organisation'),subject:subject.value,message:value('message'),newsletter:form.elements.newsletter.checked});
-  if(envoye){afficherEnvoiReussi(form,'Merci, votre message est bien parti. Vous allez recevoir un accusé de réception par e-mail.');return;}
+  const champs={name:value('name'),email:value('email'),phone:value('phone'),organisation:value('organisation'),subject:subject.value,message:value('message'),newsletter:form.elements.newsletter.checked};
+  let envoye=false;
+  if(estCandidature()){
+   bouton.disabled=true; // La lecture du CV prend un instant : pas de second envoi pendant ce temps.
+   let fichier;
+   try{fichier=await lireCv();}catch{bouton.disabled=false;cv.value='';afficherCv();refuserFormulaire(form,'cv-type');return;}
+   envoye=await envoyerFormulaire(form,'candidature',{...champs,disponibilites:disponibilites.map(c=>c.value),lien:value('lien'),cv:fichier},{url:'/api/candidature',delaiMs:60000});
+  }else envoye=await envoyerFormulaire(form,'contact',champs);
+  if(envoye){afficherEnvoiReussi(form,estCandidature()?'Merci, votre candidature est bien partie. Vous allez recevoir un accusé de réception par e-mail.':'Merci, votre message est bien parti. Vous allez recevoir un accusé de réception par e-mail.');return;}
   if(form.dataset.refus)return;
   emailLink.href=url;preview.value=preparedMessage;result.hidden=false;
-  status.textContent='L’envoi n’a pas abouti. Vous pouvez nous écrire directement depuis votre messagerie, ou copier le message ci-dessous.';
+  status.textContent=(form.dataset.echec==='delai'&&estCandidature()
+   ?'Votre candidature est peut-être déjà partie. Si vous ne recevez pas d’accusé de réception d’ici une heure, écrivez-nous depuis votre messagerie.'
+   :'L’envoi n’a pas abouti. Vous pouvez nous écrire directement depuis votre messagerie, ou copier le message ci-dessous.')
+   +(avecCv?' Pensez à joindre votre CV : il ne peut pas être repris automatiquement.':'');
  });
  form.addEventListener('input',()=>{if(!result.hidden)result.hidden=true;});
  copyButton.addEventListener('click',async()=>{

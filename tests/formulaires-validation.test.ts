@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { brevo, estConfiguree, type ConfigBrevo } from '../src/data/brevo';
+import { brevo, candidaturesConfigurees, estConfiguree, type ConfigBrevo } from '../src/data/brevo';
 import { AGES, DELAI_MINIMAL_MS, estSpam, LIMITES, SUJETS, valider } from '../src/lib/formulaires/validation';
 
 const contact = { name: ' Camille Martin ', email: 'camille@exemple.fr', phone: '', organisation: '', subject: 'visite', message: 'Bonjour\r\nUne visite ?', newsletter: false };
@@ -89,4 +89,14 @@ describe('configuration Brevo', () => {
   test('complète quand tous les numéros sont renseignés', () => expect(estConfiguree(complete)).toBe(true));
   test('incomplète tant qu’un numéro vaut 0', () => expect(estConfiguree({ ...complete, listes: { ...complete.listes, lettre: 0 } })).toBe(false));
   test('l’école reçoit les notifications à l’adresse du site', () => expect(brevo.ecole.email).toBe('contact@ecolemontessorinantes.com'));
+});
+
+test('les candidatures sont configurées quand les deux numéros existent', () => {
+  expect(candidaturesConfigurees({ liste: 7, modeleNotification: 6 })).toBe(true);
+  expect(candidaturesConfigurees({ liste: 7, modeleNotification: 0 })).toBe(false);
+  expect(candidaturesConfigurees({ liste: 0, modeleNotification: 6 })).toBe(false);
+});
+
+test.each(['candidature', 'stage'])('/api/formulaire refuse le sujet %s, réservé à /api/candidature', (subject) => {
+  expect(valider('contact', { ...contact, subject })).toBeNull();
 });

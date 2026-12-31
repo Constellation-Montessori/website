@@ -9,9 +9,28 @@ export interface Destinataire {
   readonly nom?: string;
 }
 
+/** Fichier joint : `contenu` est en base64. */
+export interface PieceJointe {
+  readonly nom: string;
+  readonly contenu: string;
+}
+
+interface EnvoiModele {
+  readonly modele: number;
+  readonly a: Destinataire;
+  readonly repondreA?: Destinataire;
+  readonly params: Record<string, string>;
+  readonly piecesJointes?: ReadonlyArray<PieceJointe>;
+  /** Délai propre à cet envoi : un fichier joint est plus long à transmettre. */
+  readonly delaiMs?: number;
+}
+
 export interface ClientBrevo {
-  enregistrerContact(contact: { email: string; attributs: Record<string, string>; listes: number[] }): Promise<void>;
-  envoyerModele(envoi: { modele: number; a: Destinataire; repondreA?: Destinataire; params: Record<string, string> }): Promise<void>;
+  /** Listes d'un contact, ou null s'il est inconnu de Brevo. */
+  lireContact(email: string): Promise<{ listes: number[] } | null>;
+  /** `creerSeulement` : échoue si le contact existe déjà, au lieu de le modifier. */
+  enregistrerContact(contact: { email: string; attributs: Record<string, string>; listes: number[]; creerSeulement?: boolean }): Promise<void>;
+  envoyerModele(envoi: EnvoiModele): Promise<void>;
   demanderConfirmation(demande: { email: string; listes: number[]; modele: number; redirection: string }): Promise<void>;
 }
 
@@ -29,26 +48,47 @@ const versBrevo = ({ email, nom }: Destinataire) => (nom ? { email, name: nom } 
 const sansVides = (attributs: Record<string, string>) => Object.fromEntries(Object.entries(attributs).filter(([, valeur]) => valeur !== ''));
 
 export const creerClientBrevo = ({ cleApi, fetch, delaiMs = 8000 }: { cleApi: string; fetch: Fetch; delaiMs?: number }): ClientBrevo => {
-  const appeler = async (operation: string, chemin: string, corps: unknown): Promise<void> => {
-    let reponse: Response;
+  const requeter = async (operation: string, chemin: string, init: RequestInit, delai = delaiMs): Promise<Response> => {
     try {
-      reponse = await fetch(`${API}${chemin}`, {
-        method: 'POST',
+      return await fetch(`${API}${chemin}`, {
+        ...init,
         headers: { 'api-key': cleApi, 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify(corps),
-        signal: AbortSignal.timeout(delaiMs),
+        signal: AbortSignal.timeout(delai),
       });
     } catch {
       throw new ErreurBrevo(operation, null);
     }
+  };
+  const appeler = async (operation: string, chemin: string, corps: unknown, delai?: number): Promise<void> => {
+    const reponse = await requeter(operation, chemin, { method: 'POST', body: JSON.stringify(corps) }, delai);
     if (!reponse.ok) throw new ErreurBrevo(operation, reponse.status);
   };
 
   return {
-    enregistrerContact: ({ email, attributs, listes }) =>
-      appeler('contact', '/contacts', { email, attributes: sansVides(attributs), listIds: listes, updateEnabled: true }),
-    envoyerModele: ({ modele, a, repondreA, params }) =>
-      appeler('email', '/smtp/email', { templateId: modele, to: [versBrevo(a)], ...(repondreA ? { replyTo: versBrevo(repondreA) } : {}), params }),
+    lireContact: async (email) => {
+      const reponse = await requeter('lecture', `/contacts/${encodeURIComponent(email)}`, { method: 'GET' });
+      if (reponse.status === 404) return null;
+      if (!reponse.ok) throw new ErreurBrevo('lecture', reponse.status);
+      const fiche = (await reponse.json().catch(() => null)) as { listIds?: unknown } | null;
+      // Réponse inattendue : une erreur, jamais « absent de la liste ».
+      if (!Array.isArray(fiche?.listIds)) throw new ErreurBrevo('lecture', null);
+      return { listes: fiche.listIds as number[] };
+    },
+    enregistrerContact: ({ email, attributs, listes, creerSeulement = false }) =>
+      appeler('contact', '/contacts', { email, attributes: sansVides(attributs), listIds: listes, updateEnabled: !creerSeulement }),
+    envoyerModele: ({ modele, a, repondreA, params, piecesJointes, delaiMs: delai }) =>
+      appeler(
+        'email',
+        '/smtp/email',
+        {
+          templateId: modele,
+          to: [versBrevo(a)],
+          ...(repondreA ? { replyTo: versBrevo(repondreA) } : {}),
+          params,
+          ...(piecesJointes?.length ? { attachment: piecesJointes.map(({ nom, contenu }) => ({ name: nom, content: contenu })) } : {}),
+        },
+        delai,
+      ),
     demanderConfirmation: ({ email, listes, modele, redirection }) =>
       appeler('confirmation', '/contacts/doubleOptinConfirmation', { email, includeListIds: listes, templateId: modele, redirectionUrl: redirection }),
   };

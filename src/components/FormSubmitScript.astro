@@ -2,8 +2,10 @@
 // Envoi des formulaires marqués data-brevo vers /api/formulaire (voir docs/formulaires-brevo.md).
 // À placer avant le script de la page, qui appelle envoyerFormulaire() puis afficherEnvoiReussi().
 // Quand le site refuse le contenu (un lien : src/lib/formulaires/antispam.ts), ce script affiche lui-même
-// une alerte sous le champ du message et y replace le curseur ; form.dataset.refus est alors défini,
+// une alerte sous le champ concerné et y replace le curseur ; form.dataset.refus est alors défini,
 // et la page n'affiche pas son repli « L'envoi n'a pas abouti ».
+// Après un délai dépassé, form.dataset.echec vaut « delai » : le message est peut-être déjà parti.
+// Les motifs de refus des candidatures sont ceux de src/lib/formulaires/candidature.ts (MOTIFS_REFUS).
 ---
 <style is:inline>
 .form-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
@@ -18,35 +20,46 @@ form[data-brevo] [aria-invalid="true"]{border-color:#b3261e;box-shadow:0 0 0 3px
 <script is:inline>(()=>{
  const debut=performance.now(),DELAI_MINIMAL=3000;
  const REFUS={
-  lien:'Votre message n’est pas parti : pour limiter les spams, le formulaire n’accepte pas les liens ni les adresses de sites. Retirez-les puis renvoyez votre message. Pour nous transmettre un lien, écrivez à contact@ecolemontessorinantes.com.'
+  'lien':{champ:'message',texte:'Votre message n’est pas parti : pour limiter les spams, le formulaire n’accepte pas les liens ni les adresses de sites. Retirez-les puis renvoyez votre message. Pour nous transmettre un lien, écrivez à contact@ecolemontessorinantes.com.',candidature:'Votre candidature n’est pas partie : le nom, le téléphone, la structure et le message ne peuvent pas contenir de lien. Placez-le dans le champ « Lien vers votre profil ou votre site ».'},
+  'lien-profil':{champ:'lien',texte:'Ce lien n’est pas accepté. Indiquez une seule adresse, qui commence par https:// (pas http://), par exemple https://linkedin.com/in/votre-profil.'},
+  'cv-type':{champ:'cv',texte:'Ce fichier n’est pas un PDF. Enregistrez votre CV en PDF, puis choisissez-le à nouveau.'},
+  'cv-taille':{champ:'cv',texte:'Ce fichier dépasse 3 Mo. Choisissez un fichier plus léger.'},
+  'cv-chiffre':{champ:'cv',texte:'Ce PDF est protégé par un mot de passe. Enregistrez-le sans mot de passe, puis choisissez-le à nouveau.'}
  };
  const retirerRefus=form=>{
   delete form.dataset.refus;form.querySelector('.form-refus')?.remove();
   form.querySelector('[aria-invalid="true"]')?.removeAttribute('aria-invalid');
  };
- const afficherRefus=(form,texte)=>{
-  const champ=form.elements.message,alerte=document.createElement('p');
+ // Appelable aussi par une page, avant l'envoi (CV trop lourd, par exemple).
+ const afficherRefus=window.refuserFormulaire=(form,motif)=>{
+  retirerRefus(form);
+  const refus=REFUS[motif],champ=form.elements[refus.champ],alerte=document.createElement('p');
+  const texte=refus.candidature&&/^(candidature|stage)$/.test(form.elements.subject?.value)?refus.candidature:refus.texte;
   alerte.className='form-refus';alerte.setAttribute('role','alert');alerte.textContent=texte;
   form.dataset.refus=texte;
-  if(champ){champ.setAttribute('aria-invalid','true');champ.after(alerte);champ.focus();}
+  if(champ){champ.setAttribute('aria-invalid','true');(champ.closest('.depot')||champ).after(alerte);champ.focus();}
   else form.querySelector('button[type="submit"]').before(alerte);
   alerte.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   form.addEventListener('input',()=>retirerRefus(form),{once:true});
  };
- window.envoyerFormulaire=async(form,formulaire,champs)=>{
+ window.envoyerFormulaire=async(form,formulaire,champs,{url='/api/formulaire',delaiMs=25000}={})=>{
   const bouton=form.querySelector('button[type="submit"]'),contenu=bouton.innerHTML;
-  let refus;bouton.disabled=true;bouton.textContent='Envoi en cours…';retirerRefus(form);
+  let refus,reponse;delete form.dataset.echec;bouton.disabled=true;bouton.textContent='Envoi en cours…';retirerRefus(form);
   try{
    let dureeMs=Math.round(performance.now()-debut);
    if(dureeMs<DELAI_MINIMAL){
     await new Promise(r=>setTimeout(r,DELAI_MINIMAL-dureeMs+50));
     dureeMs=Math.round(performance.now()-debut);
    }
-   const reponse=await fetch('/api/formulaire',{method:'POST',headers:{'content-type':'application/json'},signal:AbortSignal.timeout?.(25000),body:JSON.stringify({formulaire,champs,piege:form.elements.piege?.value||'',dureeMs})});
+   reponse=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},signal:AbortSignal.timeout?.(delaiMs),body:JSON.stringify({formulaire,champs,piege:form.elements.piege?.value||'',dureeMs})});
    const resultat=await reponse.json();
-   refus=REFUS[resultat.motif];
+   if(Object.hasOwn(REFUS,resultat.motif))refus=resultat.motif;
+   if(reponse.status===504)form.dataset.echec='delai';
    return reponse.ok&&resultat.ok===true;
-  }catch{return false;}
+  }catch(erreur){
+   if(erreur?.name==='TimeoutError'||reponse?.status===504)form.dataset.echec='delai';
+   return false;
+  }
   // L'alerte s'affiche une fois le bouton réactivé : le curseur peut alors revenir dans le champ.
   finally{bouton.disabled=false;bouton.innerHTML=contenu;if(refus)afficherRefus(form,refus);}
  };
