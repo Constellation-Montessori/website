@@ -45,7 +45,7 @@ describe('contact', () => {
       modele: 21,
       a: { email: 'contact@ecolemontessorinantes.com', nom: 'Les Petons dans l’Herbe' },
       repondreA: { email: 'c@b.fr', nom: 'Camille <b>M</b>' },
-      params: { nom: 'Camille &lt;b&gt;M&lt;/b&gt;', email: 'c@b.fr', telephone: '', structure: 'Asso', sujet: 'Organiser une visite', message: 'Bonjour', lettre: 'non' },
+      params: { nom: 'Camille <b>M</b>', email: 'c@b.fr', telephone: '', structure: 'Asso', sujet: 'Organiser une visite', message: 'Bonjour', lettre: 'non' },
     }]);
     expect(appels.slice(1)).toEqual([
       ['enregistrerContact', { email: 'c@b.fr', attributs: { NOM_COMPLET: 'Camille <b>M</b>', TELEPHONE: '', STRUCTURE: 'Asso' }, listes: [11] }],

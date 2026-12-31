@@ -4,7 +4,7 @@
 import type { ConfigBrevo, ConfigCandidatures } from '../../data/brevo';
 import type { ClientBrevo } from '../brevo';
 import { DISPONIBILITES, type Candidature } from './candidature';
-import { neutraliser, ouiNon, statutDe, type Journal } from './traitement';
+import { ouiNon, statutDe, type Journal } from './traitement';
 import { SUJETS } from './validation';
 
 /** Délai laissé à Brevo pour recevoir un e-mail avec un CV de 3 Mo. */
@@ -63,10 +63,10 @@ export const envoyerCandidature = async (
       modele: candidatures.modeleNotification,
       a: config.ecole,
       repondreA: candidat,
-      params: neutraliser({
+      params: {
         type, nom: name, email, telephone: phone, structure: organisation, disponibilites,
         domaine: lien?.domaine ?? '', lien: lien?.adresse ?? '', cv: ouiNon(cv !== null), fiche: ETAT_FICHE[fiche], message, lettre: ouiNon(newsletter),
-      }),
+      },
       ...(cv ? { piecesJointes: [{ nom: `CV-${jour}.pdf`, contenu: cv }], delaiMs: DELAI_CV_MS } : {}),
     });
   } catch (erreur) {
@@ -91,7 +91,7 @@ export const envoyerCandidature = async (
       }
     })(),
     // Adresse non vérifiée : ni texte libre (nom du destinataire compris), ni CV dans l'accusé (voir traitement.ts).
-    auMieux('accuse', () => client.envoyerModele({ modele: config.modeles.accuseContact, a: { email }, repondreA: config.ecole, params: neutraliser({ sujet: type }) })),
+    auMieux('accuse', () => client.envoyerModele({ modele: config.modeles.accuseContact, a: { email }, repondreA: config.ecole, params: { sujet: type } })),
   ]);
   return 'envoye';
 };

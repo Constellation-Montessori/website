@@ -42,7 +42,7 @@ Sur la page Contact, les sujets « Postuler dans l’équipe » et « Demander u
 
 Suivre l’ordre : l’étape 4 active les candidatures, et l’étape 3 doit exister avant. Tant que l’étape 4 n’est pas faite, les candidatures restent en mode messagerie. Le reste du site n’est pas touché.
 
-1. Dans Brevo, créer la liste **Candidatures**, puis six attributs : `CANDIDAT_NOM`, `CANDIDAT_TELEPHONE`, `TYPE_CANDIDATURE`, `DISPONIBILITES`, `LIEN_PROFIL` (type **texte**) et `DATE_CANDIDATURE` (type **date**).
+1. Dans Brevo, créer la liste **Candidatures**, puis six attributs : `CANDIDAT_NOM`, `CANDIDAT_TELEPHONE`, `TYPE_CANDIDATURE`, `DISPONIBILITES`, `LIEN_PROFIL` (type **texte**) et `DATE_CANDIDATURE` (type **date**). Puis les **afficher sur la fiche** : ouvrir un contact, roue dentée du bloc « Informations », et glisser les six attributs dans un groupe. Brevo les cache par défaut, et la fiche ne montrerait que `NOM_COMPLET` et `TELEPHONE`, que les formulaires des parents peuvent modifier.
 2. Créer un modèle d’e-mail transactionnel avec `docs/modeles-brevo/notification-candidature.html`, et recoller `accuse-contact.html`, dont une phrase a changé. Garder l’écriture `{{ params.… }}` : avec l’ancien langage de modèle, Brevo ignore les pièces jointes sans rien signaler.
 3. Dans Vercel, **Firewall**, créer une règle de limitation : 5 envois en 10 minutes par adresse IP, sur `/api/formulaire` et `/api/candidature`. C’est la seule limite au nombre d’envois.
 4. Reporter les deux numéros dans `src/data/brevo.ts` (`candidatures`), puis redéployer.
@@ -226,16 +226,13 @@ L’image **Docker/nginx** (`Dockerfile.vercel`) ne copie que ces pages statique
 
 ## Points à surveiller
 
-### À vérifier lors du premier test réel : le HTML dans les textes
+### Le HTML dans les textes des visiteurs
 
-Les textes écrits par les visiteurs sont **neutralisés par le site avant l’envoi à Brevo** : `<`, `>`, `&` et `"` sont remplacés par `&lt;`, `&gt;`, `&amp;` et `&quot;`. Ainsi, un visiteur ne peut pas glisser de code HTML dans un e-mail.
+**Brevo neutralise lui-même** le contenu des `params` : le site envoie donc les textes tels quels. Vérifié par un envoi réel le 31 décembre 2026. Le site les neutralisait aussi, et `Tom & Jerry` s’affichait `Tom &amp; Jerry`.
 
-Ce qui **n’est pas encore vérifié** : si Brevo neutralise lui aussi le contenu des `params`, les caractères spéciaux risquent d’être neutralisés deux fois.
+Un visiteur ne peut donc pas glisser de code HTML dans un e-mail, **à condition de ne jamais écrire `| safe`** (ni un autre filtre qui désactive cette protection) après un `params` dans un modèle Brevo.
 
-Lors du premier test réel, envoyer un message contenant par exemple `Tom & Jerry <3 "bonjour"` et regarder la notification reçue :
-
-- si elle affiche `Tom & Jerry <3 "bonjour"` : tout va bien, ne rien changer ;
-- si elle affiche `Tom &amp; Jerry &lt;3 &quot;bonjour&quot;` : Brevo neutralise déjà, et le site doit envoyer le texte brut. La correction est à faire dans `src/lib/formulaires/traitement.ts` (la fonction `neutraliser`) : prévenir Philippe.
+Après toute modification des modèles, envoyer un message contenant `Tom & Jerry <3 "bonjour" <b>gras</b>` : il doit s’afficher exactement ainsi, sans texte en gras.
 
 ### Premier test réel (prévisualisation Vercel)
 

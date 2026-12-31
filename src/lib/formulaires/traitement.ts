@@ -3,7 +3,6 @@
 // et la double confirmation se font au mieux (un échec est consigné, l'envoi reste réussi).
 import type { ConfigBrevo } from '../../data/brevo';
 import { ErreurBrevo, type ClientBrevo, type Destinataire } from '../brevo';
-import { echapper } from '../markdown';
 import { SUJETS, type Demande } from './validation';
 
 export type Journal = (evenement: { formulaire: string; etape: string; statut: number | null }) => void;
@@ -16,8 +15,8 @@ interface Dependances {
   readonly journal: Journal;
 }
 
-/** Les modèles Brevo reçoivent des textes déjà neutralisés : un visiteur ne peut injecter ni HTML, ni variable de modèle ({{ … }}). */
-export const neutraliser = (params: Record<string, string>) => Object.fromEntries(Object.entries(params).map(([cle, valeur]) => [cle, echapper(valeur).replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')]));
+// Les textes du visiteur partent tels quels : Brevo neutralise lui-même le HTML des `params` (vérifié par un envoi
+// réel le 31 décembre 2026). Les neutraliser aussi ici affichait « Tom &amp; Jerry » dans les e-mails.
 export const ouiNon = (valeur: boolean) => (valeur ? 'oui' : 'non');
 export const statutDe = (erreur: unknown) => (erreur instanceof ErreurBrevo ? erreur.statut : null);
 
@@ -77,7 +76,7 @@ export const traiter = async (demande: Demande, { client, config, origine, journ
 
   const envoi = preparer(demande, config);
   try {
-    await client.envoyerModele({ modele: envoi.notification.modele, a: config.ecole, repondreA: envoi.visiteur, params: neutraliser(envoi.notification.params) });
+    await client.envoyerModele({ modele: envoi.notification.modele, a: config.ecole, repondreA: envoi.visiteur, params: envoi.notification.params });
   } catch (erreur) {
     journal({ formulaire, etape: 'notification', statut: statutDe(erreur) });
     return 'echec';
@@ -98,7 +97,7 @@ export const traiter = async (demande: Demande, { client, config, origine, journ
       if (envoi.lettre) await auMieux('confirmation', () => confirmation(envoi.visiteur.email));
     })(),
     // Répondre à l'accusé écrit toujours à l'école (ex. pour envoyer un CV), quel que soit l'expéditeur du modèle.
-    auMieux('accuse', () => client.envoyerModele({ modele: envoi.accuse.modele, a: { email: envoi.visiteur.email }, repondreA: config.ecole, params: neutraliser(envoi.accuse.params) })),
+    auMieux('accuse', () => client.envoyerModele({ modele: envoi.accuse.modele, a: { email: envoi.visiteur.email }, repondreA: config.ecole, params: envoi.accuse.params })),
   ]);
   return 'envoye';
 };

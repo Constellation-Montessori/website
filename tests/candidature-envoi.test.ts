@@ -48,7 +48,7 @@ describe('envoyerCandidature', () => {
       a: { email: 'contact@ecolemontessorinantes.com', nom: 'Les Petons dans l’Herbe' },
       repondreA: { email: 'c@b.fr', nom: 'Camille <b>M</b>' },
       params: {
-        type: 'Postuler dans l’équipe', nom: 'Camille &lt;b&gt;M&lt;/b&gt;', email: 'c@b.fr', telephone: '06 00', structure: '',
+        type: 'Postuler dans l’équipe', nom: 'Camille <b>M</b>', email: 'c@b.fr', telephone: '06 00', structure: '',
         disponibilites: 'Un remplacement d’un ou deux jours, Une collaboration régulière, à temps partiel ou à temps plein',
         domaine: 'linkedin.com', lien: 'https://linkedin.com/in/camille', cv: 'oui', fiche: 'Nouvelle adresse e-mail : vérifiez que la fiche est bien dans la liste Candidatures.', message: 'Bonjour', lettre: 'non',
       },
@@ -91,10 +91,10 @@ describe('envoyerCandidature', () => {
     expect(de('enregistrerContact')).toEqual([]);
   });
 
-  test('un texte écrit comme une variable de modèle n’est pas interprétable par Brevo', async () => {
+  test('les textes partent tels quels : Brevo les neutralise lui-même', async () => {
     const { de, deps } = faux();
-    await envoyerCandidature({ ...candidature, message: '{{ params.email }} {% if %}' }, deps);
-    expect(de('envoyerModele')[0].params.message).toBe('&#123;&#123; params.email &#125;&#125; &#123;% if %&#125;');
+    await envoyerCandidature({ ...candidature, message: 'Tom & Jerry <3 "bonjour" {{ params.email }}' }, deps);
+    expect(de('envoyerModele')[0].params.message).toBe('Tom & Jerry <3 "bonjour" {{ params.email }}');
   });
 
   test('lecture impossible : la candidature part, sans rien écrire dans la liste', async () => {
