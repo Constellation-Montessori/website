@@ -458,6 +458,10 @@ function dessinerCase(bouton, present, modifiable, inscrits) {
 function aujourdhuiClient() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }); // format yyyy-MM-dd
 }
+/** Premier jour que le serveur connaît : le lundi de la semaine dernière (debutFenetreSynchro_ d'Apps Script). */
+function debutConsultable() {
+  return ajouterJoursClient(lundiDe(aujourdhuiClient()), -7);
+}
 
 /** Change la case tout de suite à l'écran, puis envoie au serveur. Les envois partent l'un après l'autre. */
 function basculerCase(jour, creneau, bouton, ids) {
@@ -2103,6 +2107,7 @@ function rendrePointage() {
   // Les jours passés : seulement pour les administrateurs.
   $('pt-precedent').hidden = $('pt-suivant').hidden = !v.admin;
   $('pt-suivant').disabled = v.date >= v.aujourdhui;
+  $('pt-precedent').disabled = v.date <= debutConsultable();
   for (const c of ['matin', 'soir']) {
     const b = $('pt-' + c);
     const m = v.moments[c];
@@ -2453,7 +2458,8 @@ async function chargerSemainePeri(lundi) {
     $('ps-jours').innerHTML = '';
     afficherMessage(e.message, true);
   } finally {
-    $('ps-precedente').disabled = $('ps-suivante').disabled = false;
+    $('ps-suivante').disabled = false;
+    $('ps-precedente').disabled = !!psLundi && psLundi <= debutConsultable();
   }
 }
 /**

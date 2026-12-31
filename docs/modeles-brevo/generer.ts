@@ -213,7 +213,7 @@ const modeles: ReadonlyArray<Modele> = [
     corps: [
       paragraphe('Bonjour {{ params.coordinateur }},'),
       paragraphe('<strong style="color:#316573;">{{ params.parent }}</strong> ({{ params.parent_id }}) demande à rejoindre le cercle « {{ params.cercle }} » du pôle {{ params.pole }}.'),
-      paragraphe('{% if params.email_parent %}Pour lui répondre, répondez simplement à ce courriel.{% else %}Son adresse e-mail n’est pas dans le classeur : contactez ce parent sur Slack ou par l’école.{% endif %}'),
+      paragraphe('{{ params.contact }}'),
       paragraphe('Pour l’ajouter au cercle, dans le classeur de l’Espace parents :'),
       paragraphe('1. onglet <strong>cercle_membres</strong> : une ligne avec cercle = {{ params.cercle_code }}, parent = {{ params.parent_id }}, role = membre (ou referent) ;<br>2. onglet <strong>demandes_cercles</strong> : passez le statut de sa demande à « acceptee » (ou « refusee »).'),
       paragraphe('<span style="font-size:14px;">Courriel envoyé automatiquement par l’Espace parents des Petons dans l’Herbe.</span>'),

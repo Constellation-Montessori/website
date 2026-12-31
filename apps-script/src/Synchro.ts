@@ -185,7 +185,6 @@ function appliquerOperations(ops: Operation[]): { derniere: number; resultats: {
       props.setProperty('DERNIERE_OP', String(derniere));
     }
     SpreadsheetApp.flush();
-    viderCacheClasseur_();
     return { derniere, resultats };
   });
 }
@@ -237,11 +236,10 @@ function valeurSynchro_(v: unknown): unknown {
 
 /**
  * Le classeur vient de changer hors de l'appli (à la main, traitement de nuit, outil de l'éditeur) :
- * on vide le cache et on pousse l'instantané au site. Plusieurs modifications rapprochées ne font
+ * on pousse l'instantané au site. Plusieurs modifications rapprochées ne font
  * qu'un ou deux envois : pendant un envoi, les suivantes demandent seulement « à refaire ».
  */
 function signalerModification_(): void {
-  viderCacheClasseur_();
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('URL_SYNCHRO_SITE') || !props.getProperty('CLE_SYNCHRO_SITE')) return;
   const cache = CacheService.getScriptCache();

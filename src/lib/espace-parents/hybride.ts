@@ -8,8 +8,9 @@
 //  - Instantané : Apps Script pousse la copie après toute modification à la main (et le site la tire toutes les
 //    15 minutes). Les opérations encore dans la file sont rejouées dessus avant de l'installer.
 //
-// Si quelque chose manque (pas de copie, Redis en panne, format différent, semaine trop ancienne),
-// traiterHybride renvoie null et le relais appelle Apps Script comme avant.
+// C'est le seul chemin : les fonctions de la page ne sont jamais appelées sur Apps Script (seules la gestion des
+// missions, exporterEtat et appliquerOperations le sont). Si la copie ne peut pas servir (Redis en panne, secret
+// ou format différent…), la page reçoit « momentanément indisponible » et c'est écrit dans les journaux.
 import crypto from 'node:crypto';
 import type { Magasin, Operation } from './magasin';
 import {
@@ -31,7 +32,7 @@ export interface DependancesHybride {
   readonly journal: (evenement: { fonction: string; etape: string; statut: number | null }) => void;
   /** Clé du site (ESPACE_PARENTS_CLE) : comparée à l'empreinte de CLE_SITE_DEV de l'instantané (mode dev). */
   readonly cleSite?: string;
-  /** Clé API Brevo pour les SMS de connexion. Sans elle (hors mode dev), la connexion passe par Apps Script. */
+  /** Clé API Brevo pour les SMS de connexion. Indispensable hors mode dev. */
   readonly cleBrevo?: string;
   /** Pour envoyer le SMS (API Brevo). */
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -46,11 +47,18 @@ export const CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion
 const OCCUPE = 'Beaucoup de monde en même temps, réessayez dans un instant.';
 const ECHEC_ECRITURE = 'L’enregistrement n’a pas pu se faire. Rechargez la page et réessayez.';
 const FILE_BLOQUEE = 'Les inscriptions sont momentanément indisponibles. Réessayez un peu plus tard.';
+const INDISPONIBLE = 'L’Espace parents est momentanément indisponible. Réessayez un peu plus tard.';
+const indisponible = (): Corps => ({ ok: false, erreur: INDISPONIBLE });
 
 /** Au-delà, la file ne part plus (Apps Script en panne, mal déployé…) : on n'y ajoute plus rien. */
 export const FILE_BLOQUEE_MS = 30 * 60_000;
-/** Après un instantané impossible, les demandes ordinaires attendent avant de réessayer (Apps Script occupé 7 s à chaque essai). */
-const PAUSE_INSTANTANE_S = 5 * 60;
+/**
+ * Après un instantané impossible, les demandes ordinaires (copie vide) attendent avant de réessayer : sans copie,
+ * Apps Script serait rappelé à chaque appel (environ 7 s à chaque fois). Court, pour repartir vite quand il revient.
+ */
+const PAUSE_INSTANTANE_S = 60;
+/** Copie vide : un appel la tire ; les autres l'attendent jusqu'à ce délai, plutôt que de répondre « indisponible ». */
+export const ATTENTE_COPIE_MS = 25_000;
 /** Rangé avec le cache de la connexion (ep:cache:…), sous un nom qu'Apps Script n'utilise pas. */
 const CLE_PAUSE_INSTANTANE = 'site|pause-instantane';
 
@@ -87,7 +95,7 @@ const copieUtilisable = (deps: DependancesHybride, meta: Meta): boolean => {
   return true;
 };
 
-/** Demandes qui sortent de la copie (jours plus anciens que sa fenêtre) : Apps Script répond. */
+/** Jours plus anciens que la copie (la page ne les propose pas) : refusés. */
 const horsFenetre = (fonction: string, args: unknown[], debut: string): boolean => {
   const date = fonction === 'getSemainePeri' || fonction === 'getPointage' ? String(args[2] ?? '') : '';
   return /^\d{4}-\d{2}-\d{2}$/.test(date) && date < debut;
@@ -109,24 +117,47 @@ const messageRefus = (op: Operation, raison: string) =>
   `Désolé : ${op.libelle} (${formaterDate(new Date(op.faitLe), 'dd/MM à HH:mm')}) n’a pas pu être enregistré${op.fonction === 'desinscrire' || op.fonction === 'demanderCercle' ? 'e' : ''} `
   + `dans le classeur. ${raison} Vérifiez et recommencez si besoin.`;
 
-/** Réponse depuis la copie, ou null pour laisser Apps Script répondre. */
-export const traiterHybride = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps | null> => {
-  if (CONNEXION.has(fonction)) return traiterConnexion(deps, fonction, args);
-  if (!LECTURES.has(fonction) && !ECRITURES.has(fonction)) return null;
+const enPause = async (deps: DependancesHybride) => !!(await deps.magasin.lireCache([CLE_PAUSE_INSTANTANE]))[CLE_PAUSE_INSTANTANE];
 
-  if (LECTURES.has(fonction)) {
-    let lu;
-    try {
+/**
+ * La copie, prête à servir, ou null (c'est alors écrit dans les journaux). Absente (première fois, Redis vidé) :
+ * « tirer » la demande tout de suite à Apps Script (quelques secondes), sauf sous le verrou des écritures.
+ * Si un autre appel la tire déjà, on l'attend ; s'il échoue (pause posée), on s'arrête.
+ */
+const lireCopie = async (deps: DependancesHybride, fonction: string, tirer: boolean) => {
+  try {
+    let lu = await deps.magasin.lireEtat();
+    if (!lu && tirer) {
+      const fin = Date.now() + ATTENTE_COPIE_MS;
+      const installe = await tirerInstantane(deps);
       lu = await deps.magasin.lireEtat();
-    } catch {
-      deps.journal({ fonction, etape: 'hybride-lecture-impossible', statut: null });
-      return null;
+      while (!lu && !installe && Date.now() < fin && !(await enPause(deps))) {
+        await new Promise((r) => setTimeout(r, 250));
+        lu = await deps.magasin.lireEtat();
+      }
     }
     if (!lu) {
-      deps.attendre(tirerInstantane(deps)); // première fois : la copie arrive pour les appels suivants
+      deps.journal({ fonction, etape: 'hybride-sans-copie', statut: null });
       return null;
     }
-    if (!copieUtilisable(deps, lu.etat.meta) || horsFenetre(fonction, args, lu.etat.meta.fenetre.debut)) return null;
+    return copieUtilisable(deps, lu.etat.meta) ? lu : null;
+  } catch {
+    deps.journal({ fonction, etape: 'hybride-lecture-impossible', statut: null });
+    return null;
+  }
+};
+
+/** Réponse depuis la copie, pour toute fonction de la page (sauf la gestion des missions, voir relais.ts). */
+export const traiterHybride = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps> => {
+  if (CONNEXION.has(fonction)) return traiterConnexion(deps, fonction, args);
+  if (!LECTURES.has(fonction) && !ECRITURES.has(fonction)) return { ok: false, erreur: 'Fonction inconnue.' };
+
+  if (LECTURES.has(fonction)) {
+    const lu = await lireCopie(deps, fonction, true);
+    if (!lu) return indisponible();
+    if (horsFenetre(fonction, args, lu.etat.meta.fenetre.debut)) {
+      return { ok: false, erreur: `Les jours avant le ${formaterDate(new Date(`${lu.etat.meta.fenetre.debut}T12:00:00Z`), 'dd/MM')} ne sont plus affichés ici : voir le classeur.` };
+    }
     if (lu.enAttente) deps.attendre(envoyerFile(deps)); // une file restée en panne repart au premier passage
     const { reponse, telephone } = deps.moteur.executer(lu.etat, fonction, args, {
       secretJeton: deps.secretJeton, avecTelephone: fonction === 'chargerTout',
@@ -144,16 +175,16 @@ export const traiterHybride = async (deps: DependancesHybride, fonction: string,
     liberer = await deps.magasin.prendreVerrou('ecriture', 10_000, 8_000);
   } catch {
     deps.journal({ fonction, etape: 'hybride-verrou-impossible', statut: null });
-    return null;
+    return indisponible();
   }
   if (!liberer) return { ok: false, erreur: OCCUPE };
   let enregistree = false;
   let enCours = false;
   try {
-    const lu = await deps.magasin.lireEtat();
-    if (!lu || !copieUtilisable(deps, lu.etat.meta)) return null;
+    const lu = await lireCopie(deps, fonction, false);
+    if (!lu) return indisponible();
     // La file ne part plus depuis longtemps : refuser plutôt qu'accepter des écritures qui n'arriveraient pas
-    // dans le classeur. (Pas de repli sur Apps Script : il écrirait avant les opérations en attente.)
+    // dans le classeur.
     if (lu.plusAncienne && Date.now() - Date.parse(lu.plusAncienne) > FILE_BLOQUEE_MS) {
       deps.journal({ fonction, etape: 'hybride-file-bloquee', statut: Math.round((Date.now() - Date.parse(lu.plusAncienne)) / 60_000) });
       deps.attendre(envoyerFile(deps));
@@ -173,7 +204,7 @@ export const traiterHybride = async (deps: DependancesHybride, fonction: string,
     return reponse;
   } catch {
     deps.journal({ fonction, etape: 'hybride-ecriture-impossible', statut: null });
-    return enCours ? { ok: false, erreur: ECHEC_ECRITURE } : null;
+    return enCours ? { ok: false, erreur: ECHEC_ECRITURE } : indisponible();
   } finally {
     await liberer().catch(() => undefined);
     if (enregistree) deps.attendre(envoyerFile(deps));
@@ -185,17 +216,15 @@ export const traiterHybride = async (deps: DependancesHybride, fonction: string,
  * avec son cache (codes, nombre d'envois) lu et écrit dans Redis sous un verrou par numéro. Le SMS qu'il demande
  * est envoyé ensuite par le site ; si Brevo refuse, le code est retiré (comme envoyerSms_ dans Apps Script).
  */
-const traiterConnexion = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps | null> => {
-  let lu;
-  try {
-    lu = await deps.magasin.lireEtat();
-  } catch {
-    return null;
-  }
-  if (!lu || !copieUtilisable(deps, lu.etat.meta)) return null;
+const traiterConnexion = async (deps: DependancesHybride, fonction: string, args: unknown[]): Promise<Corps> => {
+  const lu = await lireCopie(deps, fonction, true);
+  if (!lu) return indisponible();
   const { meta } = lu.etat;
   const dev = modeDev(deps, meta);
-  if (!dev && (!deps.cleBrevo || !deps.fetch)) return null; // pas de quoi envoyer un SMS : Apps Script s'en charge
+  if (!dev && (!deps.cleBrevo || !deps.fetch)) { // pas de quoi envoyer le SMS
+    deps.journal({ fonction, etape: 'hybride-cle-brevo-manquante', statut: null });
+    return indisponible();
+  }
   const options = {
     secretJeton: deps.secretJeton, dev, reseau: true,
     proprietes: { CLE_API_BREVO: dev ? '' : deps.cleBrevo ?? '', EXPEDITEUR_SMS: meta.expediteurSms || 'Petons' },
@@ -239,6 +268,18 @@ const envoyerSms = async (deps: DependancesHybride, fonction: string, requetes: 
     }
   }
 };
+
+/** Ce dont le relais a besoin (relais.ts) : répondre depuis la copie, et la recopier après une écriture d'Apps Script. */
+export interface Copie {
+  repondre(fonction: string, args: unknown[]): Promise<Corps>;
+  /** Après la gestion des missions (faite par Apps Script) : la copie se remet à jour tout de suite. */
+  resynchroniser(): void;
+}
+
+export const creerCopie = (deps: DependancesHybride): Copie => ({
+  repondre: (fonction, args) => traiterHybride(deps, fonction, args),
+  resynchroniser: () => deps.attendre(tirerInstantane(deps, { forcer: true })),
+});
 
 /**
  * Recopie la file dans le classeur (appliquerOperations), par paquets, dans l'ordre. Un seul envoi à la fois.
@@ -286,7 +327,7 @@ export const envoyerFile = async (deps: DependancesHybride): Promise<void> => {
 
 /**
  * Demande l'instantané à Apps Script et l'installe. Un seul à la fois (exporterEtat tient le verrou d'Apps Script
- * environ 7 s) ; après un échec, les demandes ordinaires (copie vide, repli) attendent 5 minutes. « forcer » (tâche
+ * environ 7 s) ; après un échec, les demandes ordinaires (copie vide) attendent une minute. « forcer » (tâche
  * planifiée, opération refusée) ignore cette pause, pas le verrou.
  */
 export const tirerInstantane = async (deps: DependancesHybride, { forcer = false } = {}): Promise<boolean> => {

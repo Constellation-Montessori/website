@@ -39,7 +39,7 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `nom` | Nom affiché. C'est ce nom qui est écrit dans les missions et qui compte les heures. La liste déroulante des cases `benevole_N` vient de cette colonne. |
 | `email` | Adresse du recensement, gardée pour les administrateurs. Elle ne sert pas à se connecter. |
 | `telephone` | Le numéro qui reçoit le code de connexion, en E.164 (`+336…`). |
-| `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
+| `actif` | ☑ = peut se connecter. Décocher coupe l'accès dès que la copie du site est à jour (quelques secondes), sans redéployer. |
 | `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par les administrateurs). |
 
 - `id`, `nom`, `telephone`, `actif` et `benevole_valide` servent à l'appli. L'e-mail est gardé dans le classeur pour les administrateurs, comme le reste (famille, infos du recensement) : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
@@ -140,7 +140,7 @@ Le script reste ouvert à **tout le monde** (`appsscript.json` → `ANYONE_ANONY
 
 **Protections :** au plus 3 codes par numéro et par heure, 5 essais par code (ensuite, il faut en redemander un), et la même réponse que le numéro soit connu ou non.
 
-**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut). `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production), `CLE_SYNCHRO_SITE` dans `ESPACE_PARENTS_CLE_SYNCHRO`. `URL_SYNCHRO_SITE` (à poser à la main) : l'adresse où pousser la copie, `https://www.ecolemontessorinantes.com/api/espace-parents/synchro`. `DERNIERE_OP` (tenue par le script) : la dernière écriture du site recopiée ; ne pas y toucher. **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
+**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut ; le SMS est envoyé par le site avec sa clé Brevo `ESPACE_PARENTS_CLE_BREVO_SMS`, la propriété `CLE_API_BREVO` ne sert plus). `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production), `CLE_SYNCHRO_SITE` dans `ESPACE_PARENTS_CLE_SYNCHRO`. `URL_SYNCHRO_SITE` (à poser à la main) : l'adresse où pousser la copie, `https://www.ecolemontessorinantes.com/api/espace-parents/synchro`. `DERNIERE_OP` (tenue par le script) : la dernière écriture du site recopiée ; ne pas y toucher. **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
 
 ## Les fonctions de l'éditeur Apps Script
 
@@ -151,12 +151,11 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 | `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, numéro manquant ou incomplet, numéro partagé, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`, pôle sans coordinateur ou sans e-mail, cercle d'un pôle inconnu, membre inconnu…). Ne modifie rien. |
 | `poserGouvernance` | Une fois : crée les onglets des cercles et y inscrit la carte du 27/10/2026. Relançable sans risque. |
 | `scinderMissionsPeriscolaire` | Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux lignes. Un nom va sur les deux, sauf s'il est annoté « (16h15-17h15) » ou « (17h15-18h15) ». Relançable. |
-| `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
 | `creerMissionsRecurrentes` | La première fois : crée l'onglet `missions_recurrentes`. Ensuite : crée tout de suite les missions qui se répètent (sinon chaque nuit). Relançable. |
 | `installerSite` | Une fois : crée les clés `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` qui relient le script et le site de l'école (à copier dans Vercel et dans le `.env` local du site). Relançable : une clé existante n'est jamais changée. |
 | `synchroniserSite` | Envoie tout de suite la copie du classeur au site (après une correction, ou pour vérifier la liaison) : doit répondre « Instantané envoyé au site. ». |
-| `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
+| `installerDeclencheurs` | Remet en place les automatismes du classeur (envoi de la copie au site après une modification à la main, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 | `installerPointage` | Une fois, pour le pointage du périscolaire : crée `salaries`, `peri_pointages`, `peri_synthese`, la colonne `encadrant_peri`, les réglages, et réinstalle les déclencheurs. Relançable. |
 | `recalculerSynthesePeri` | Recalcule `peri_synthese` tout de suite (sinon chaque nuit). |
@@ -185,9 +184,9 @@ Ce qui n'est **pas** repris de l'ancien classeur : le formulaire « Saisie Missi
 
 À chaque ouverture du classeur, un filtre sur l'onglet `missions` masque les missions dont la date est passée (les lignes sans date restent visibles pour en saisir de nouvelles). Pour les revoir : **Données → Retirer le filtre**, ou modifier le filtre de la colonne `date`. Le filtre revient à la prochaine ouverture.
 
-## Mises à jour et cache
+## Mises à jour faites à la main
 
-Pour aller vite, la page garde en mémoire `parents`, `enfants`, `peri_creneaux`, `fermetures`, `poles`, `cercles` et `cercle_membres`. **Dès qu'on modifie le classeur à la main, cette mémoire est vidée automatiquement** (déclencheur installé par `creerClasseurProd`). Les missions et les inscriptions sont toujours lues en direct.
+Pour aller vite, le site de l'école garde une **copie** du classeur et répond depuis elle. **Dès qu'on modifie le classeur à la main, la copie est renvoyée au site automatiquement**, en quelques secondes (déclencheur installé par `creerClasseurProd` ; `synchroniserSite` le fait tout de suite). Sinon, le site la redemande toutes les 15 minutes.
 
 Une mission ajoutée ou une inscription faite directement dans le fichier apparaît dans la page à la prochaine ouverture, au retour sur la page (au plus une fois toutes les 30 secondes), et toutes les 2 minutes tant que la page est affichée.
 
@@ -212,13 +211,13 @@ Première publication, dans l'éditeur : **Déployer → Nouveau déploiement �
 
 | Fichier | Contenu |
 |---|---|
-| `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le cache, le verrou, les dates |
+| `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le verrou, les dates |
 | `src/Code.ts` | `doPost` (appels du site), `doGet` (renvoie vers le site), `chargerTout`, les missions (`inscrire`, `desinscrire`) |
 | `src/Recurrentes.ts` | Missions qui se répètent : création des dates dans `missions` |
 | `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
-| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` |
+| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `deconnecterTout` |
 | `src/Pointage.ts` | Pointage du périscolaire, vue de la semaine, synthèse et facturation, `installerPointage` |
 | `src/Slack.ts` | Alertes Slack du périscolaire |
 | `src/Gouvernance.ts` | Les cercles par pôle, `demanderCercle`, `poserGouvernance` et la carte du 27/10/2026 |

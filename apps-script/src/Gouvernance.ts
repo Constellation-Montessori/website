@@ -95,7 +95,10 @@ function demanderCercle(jeton: string, nomChoisi: string, codeCercle: string): {
         cercle: cercle.nom,
         cercle_code: cercle.code,
         pole: pole.nom,
-        email_parent: email, // vide : le modèle dit de passer par Slack ou l'école
+        // Phrase toute faite : les modèles Brevo du site n'ont que des variables, pas de condition (tests/modeles-brevo.test.ts).
+        contact: email
+          ? 'Pour lui répondre, répondez simplement à ce courriel.'
+          : 'Son adresse e-mail n’est pas dans le classeur : contactez ce parent sur Slack ou par l’école.',
       },
       dev: modeDev_(),
     },
@@ -164,12 +167,12 @@ function vueGouvernance_(moiId: string): PoleVue[] | null {
 
 interface Carte { poles: Ligne[]; cercles: Ligne[]; membres: Ligne[] }
 
-/** Gardés 10 minutes en cache, comme parents et enfants. Vides tant que poserGouvernance n'a pas été lancée (ONGLETS_FACULTATIFS). */
+/** Vides tant que poserGouvernance n'a pas été lancée (ONGLETS_FACULTATIFS). */
 function lireCarte_(): Carte {
   return {
-    poles: lignesEnCache_(ONGLETS.poles),
-    cercles: lignesEnCache_(ONGLETS.cercles),
-    membres: lignesEnCache_(ONGLETS.membres),
+    poles: lireLignes_(ONGLETS.poles),
+    cercles: lireLignes_(ONGLETS.cercles),
+    membres: lireLignes_(ONGLETS.membres),
   };
 }
 
@@ -294,7 +297,7 @@ function problemesGouvernance_(tous: Parent[]): string[] {
 function poserGouvernance(): string {
   verifierLanceDepuisEditeur_();
   const bilan = poserGouvernance_();
-  signalerModification_(); // vide le cache et pousse l'instantané au site
+  signalerModification_(); // pousse l'instantané au site
   console.log(bilan);
   return bilan;
 }

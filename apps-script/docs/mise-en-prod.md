@@ -60,11 +60,11 @@ Le classeur de prod a été créé avant le pointage, il lui manque donc les ong
 
 **5. Tester avec le site, sur un déploiement d'essai**
 
-La page de l'Espace parents est maintenant sur le site de l'école (`/espace-parents`, à la racine de ce dépôt) : le script ne fait plus que répondre au site (`doPost`). L'URL `/dev` ne sert donc plus.
+La page de l'Espace parents est maintenant sur le site de l'école (`/espace-parents`, à la racine de ce dépôt), qui répond depuis sa copie du classeur : le script ne reçoit plus que la gestion des missions et la synchro (`doPost`). L'URL `/dev` ne sert donc plus.
 
 - Dans **Déployer → Nouveau déploiement** (Application Web, « Exécuter en tant que : Moi », « Tout le monde »), créer un déploiement **« Essai site »** et copier son URL `/exec`. Ce n'est pas l'URL publique : on peut la mettre à jour à chaque essai (**Gérer les déploiements → ✏️ → Nouvelle version**).
-- Dans le site, en local : fichier `.env` avec `ESPACE_PARENTS_URL_SCRIPT` = cette URL et `ESPACE_PARENTS_CLE` = la valeur de `CLE_SITE_DEV`, puis `bun run dev` et ouvrir http://localhost:4321/espace-parents (voir `docs/espace-parents.md` du site).
-- Pour essayer aussi le **modèle hybride** (réponses depuis la copie du classeur), ajouter `ESPACE_PARENTS_HYBRIDE=on` et `ESPACE_PARENTS_SECRET_JETON` = une longue valeur au hasard : sans Redis, la copie reste en mémoire tant que `bun run dev` tourne. Le premier chargement passe par le script (environ 7 s), les suivants par la copie (en-tête `Server-Timing: hybride` dans l'onglet Réseau). Une modification faite à la main n'arrive pas toute seule en local : voir « Essayer en local » dans `docs/espace-parents.md`.
+- Dans le site, en local : fichier `.env` avec `ESPACE_PARENTS_URL_SCRIPT` = cette URL, `ESPACE_PARENTS_CLE` = la valeur de `CLE_SITE_DEV` et `ESPACE_PARENTS_SECRET_JETON` = une longue valeur au hasard, puis `bun run dev` et ouvrir http://localhost:4321/espace-parents (voir `docs/espace-parents.md` du site).
+- Sans Redis, la copie reste en mémoire tant que `bun run dev` tourne. Le premier chargement la demande au script (environ 7 s), les suivants répondent depuis elle (en-tête `Server-Timing: hybride` dans l'onglet Réseau). Une modification faite à la main n'arrive pas toute seule en local : voir « Essayer en local » dans `docs/espace-parents.md`.
 
 Vérifier :
 
@@ -118,9 +118,9 @@ Dans Vercel (projet du site), **Settings → Environment Variables**, environnem
 - `ESPACE_PARENTS_CLE` : la valeur de `CLE_SITE` (jamais `CLE_SITE_DEV`) ;
 - `ESPACE_PARENTS_SECRET_JETON` : la valeur de `SECRET_JETON`, à l'identique ;
 - `ESPACE_PARENTS_CLE_SYNCHRO` : la valeur de `CLE_SYNCHRO_SITE` ;
-- `ESPACE_PARENTS_CLE_BREVO_SMS` : la même clé Brevo que `CLE_API_BREVO` (sans elle, la connexion passe par le script, en 5 s) ;
+- `ESPACE_PARENTS_CLE_BREVO_SMS` : la clé Brevo des SMS (sans elle, personne ne peut se connecter) ;
 - `CRON_SECRET` : une valeur au hasard d'au moins 16 caractères ;
-- `ESPACE_PARENTS_HYBRIDE` : `on` ;
+- `ESPACE_PARENTS_SLACK_ALERTES` : le webhook Slack d'un canal privé des administrateurs (alertes quand l'Espace parents ne répond plus) ;
 - Redis : ajouter **Upstash Redis** depuis **Storage** (Marketplace), région Europe, relié à Production : il pose lui-même `KV_REST_API_URL` et `KV_REST_API_TOKEN`.
 
 Le site doit être (re)déployé **après** l'ajout de ces variables : un déploiement plus ancien ne les voit pas. Mettre en ligne le site avec la page `/espace-parents` (fusion de la pull request du site), ou le redéployer si la page y est déjà.

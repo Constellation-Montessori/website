@@ -32,7 +32,7 @@ const repondre = (statut: number, corps: unknown) => Response.json(corps, { stat
 export const POST: APIRoute = async ({ request }) => {
   if (!autorise(request, ESPACE_PARENTS_CLE_SYNCHRO)) return refuser('POST');
   const deps = dependancesHybrides();
-  if (!deps) return repondre(503, { ok: false, erreur: 'Modèle hybride inactif.' });
+  if (!deps) return repondre(503, { ok: false, erreur: 'Configuration incomplète.' });
   let instantane: EtatSynchro;
   try {
     instantane = (await request.json()) as EtatSynchro;
@@ -47,7 +47,7 @@ export const POST: APIRoute = async ({ request }) => {
 export const GET: APIRoute = async ({ request }) => {
   if (!autorise(request, CRON_SECRET)) return refuser('GET');
   const deps = dependancesHybrides();
-  if (!deps) return repondre(200, { ok: true, hybride: false });
+  if (!deps) return repondre(503, { ok: false, erreur: 'Configuration incomplète.' });
   await envoyerFile(deps);
   const meta = await deps.magasin.lireMeta().catch(() => null);
   if (meta && Date.now() - Date.parse(meta.genere) < INSTANTANE_RECENT_MS) return repondre(200, { ok: true, installe: false, recent: true });

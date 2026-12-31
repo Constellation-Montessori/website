@@ -166,11 +166,6 @@ function celluleTexte_(colonne: string, affiche: string, brut: unknown): string 
   return String(affiche || '').trim();
 }
 
-/** Onglets remplis à la main par les administrateurs, qui changent rarement : gardés 10 minutes en cache. */
-function lignesEnCache_(onglet: string): Ligne[] {
-  return enCache_(`onglet|${onglet}`, 600, () => lireLignes_(onglet));
-}
-
 /** Ajoute des lignes à la fin d'un onglet, chaque valeur sous son en-tête. */
 function ajouterLignes_(onglet: string, objets: Record<string, unknown>[]): void {
   if (!objets.length) return;
@@ -194,41 +189,8 @@ function nouvelOnglet_(ss: GoogleAppsScript.Spreadsheet.Spreadsheet, nom: string
 }
 
 // ---------------------------------------------------------------------------
-// Cache et verrou
+// Verrou
 // ---------------------------------------------------------------------------
-
-/** Les entrées du cache : les onglets remplis à la main. Les missions et les inscriptions sont toujours lues en direct. */
-const ONGLETS_EN_CACHE = [ONGLETS.parents, ONGLETS.enfants, ONGLETS.creneaux, ONGLETS.fermetures, ONGLETS.salaries, ONGLETS.parametres,
-  ONGLETS.encadrement, ONGLETS.poles, ONGLETS.cercles, ONGLETS.membres];
-
-/**
- * Garde le résultat de lire() en mémoire Google pendant « secondes ».
- * Vidé dès qu'on modifie le classeur à la main (voir activerViderCacheAuto).
- */
-function enCache_<T>(cle: string, secondes: number, lire: () => T): T {
-  const cache = CacheService.getScriptCache();
-  const complete = cleCache_(cle);
-  try {
-    const garde = cache.get(complete);
-    if (garde) return JSON.parse(garde) as T;
-  } catch (e) { /* cache indisponible : on lit le classeur */ }
-  const valeur = lire();
-  try { cache.put(complete, JSON.stringify(valeur), secondes); } catch (e) { /* trop gros : tant pis */ }
-  return valeur;
-}
-
-/** Changer de classeur (CLASSEUR_ID) change de cache. */
-function cleCache_(cle: string): string {
-  return `v5|${PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID') || ''}|${cle}`;
-}
-
-function viderCacheClasseur_(): void {
-  // Inscriptions et bénévoles du périscolaire du jour et du lendemain, gardés pour le pointage (presencesDuJour_,
-  // missionsPeriDuJour_) : une correction faite à la main dans le classeur doit se voir tout de suite.
-  const jours = [aujourdhui_(), ajouterJours_(aujourdhui_(), 1)]
-    .flatMap((d) => [cleCache_(clePresencesDuJour_(d)), cleCache_(cleMissionsPeri_(d))]);
-  CacheService.getScriptCache().removeAll(ONGLETS_EN_CACHE.map((o) => cleCache_(`onglet|${o}`)).concat(jours));
-}
 
 /** Un seul utilisateur à la fois peut écrire : évite que deux parents prennent la même case. */
 function avecVerrou_<T>(action: () => T): T {

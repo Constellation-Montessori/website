@@ -340,6 +340,18 @@ export function creerServeur() {
       const texte = typeof corps === 'string' ? corps : JSON.stringify(corps);
       return JSON.parse(ctx.doPost({ postData: { contents: texte } }).getContent());
     },
+    /** Une fonction de la page, appelée comme le fait le moteur du site (fonctionsSite_, requeteDev_). */
+    site: (fonction, args, dev = false) => {
+      vm.runInContext(`classeurOuvert_ = null; requeteDev_ = ${dev ? 'true' : 'false'};`, ctx);
+      const f = ctx.fonctionsSite_()[fonction];
+      if (typeof f !== 'function') return { ok: false, erreur: 'Fonction inconnue.' };
+      try {
+        const r = f(...args);
+        return { ok: true, resultat: r === undefined ? null : JSON.parse(JSON.stringify(r)) };
+      } catch (e) {
+        return { ok: false, erreur: String(e?.message || e) };
+      }
+    },
   };
 }
 

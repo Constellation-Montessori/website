@@ -90,7 +90,6 @@ function ajouterMissionsRecurrentes_(): string {
     const colonne = positions_(entetes, ONGLETS.recurrentes, COLONNES[ONGLETS.recurrentes]).cree_jusqu_au + 1;
     for (const t of traites) sh.getRange(t.ligne, colonne).setNumberFormat('@').setValue(t.fin);
     SpreadsheetApp.flush();
-    viderMissionsPeri_(nouvelles.map((n) => n.date));
     return `Missions récurrentes : ${nouvelles.length} mission(s) créée(s)`
       + (erreurs.length ? `. Lignes ignorées :\n- ${erreurs.join('\n- ')}` : '.');
   });

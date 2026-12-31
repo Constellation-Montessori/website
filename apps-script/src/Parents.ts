@@ -53,9 +53,8 @@ interface Salarie {
   statutInconnu: string; // statut ni vide, ni salarié, ni stagiaire (signalé par verifierClasseur)
 }
 
-/** Gardé 10 minutes en cache, vidé dès qu'on modifie le classeur à la main. */
 function lireParents_(): Parent[] {
-  return lignesEnCache_(ONGLETS.parents)
+  return lireLignes_(ONGLETS.parents)
     .map((l) => ({
       id: normaliserId_(l.id),
       nom: l.nom || [l.prenom, l.famille].filter(Boolean).join(' ').trim() || normaliserId_(l.id),
@@ -78,7 +77,7 @@ function parentDuTelephone_(telephone: string): Parent | null {
 
 /** Salariés du périscolaire. Le nom affiché est « Prénom Nom ». Onglet absent : aucun salarié. */
 function lireSalaries_(): Salarie[] {
-  return lignesEnCache_(ONGLETS.salaries)
+  return lireLignes_(ONGLETS.salaries)
     .map((l) => ({
       id: normaliserId_(l.id),
       prenom: l.prenom || '',

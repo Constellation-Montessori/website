@@ -7,20 +7,20 @@ La page https://www.ecolemontessorinantes.com/espace-parents est réservée aux 
 
 Dans une rubrique, une barre « ‹ Accueil » ramène à l'Accueil, comme le bouton Retour du téléphone. Chaque rubrique a sa propre adresse : `#missions`, `#periscolaire`, `#periscolaire/pointage`, `#periscolaire/semaine`, `#gouvernance`, `#liens-1` (2e rubrique de liens). Un lien ou un QR code peut donc ouvrir directement une rubrique. Pendant un créneau du périscolaire, un encadrant arrive directement sur le Pointage.
 
-Les données restent dans le **Google Sheets** de l'association. C'est l'appli Google Apps Script (dossier `apps-script/` de ce dépôt) qui le lit et l'écrit, et c'est elle qui porte toutes les règles (midi, places, pointage…). Pour répondre vite, le site garde une **copie** du classeur dans Redis et y fait tourner ce même code (voir « Modèle hybride » plus bas).
+Les données restent dans le **Google Sheets** de l'association. C'est l'appli Google Apps Script (dossier `apps-script/` de ce dépôt) qui le lit et l'écrit, et c'est elle qui porte toutes les règles (midi, places, pointage…). Pour répondre vite, le site garde une **copie** du classeur dans Redis et y fait tourner ce même code : c'est elle qui répond à la page, toujours (voir « Modèle hybride » plus bas). Apps Script recopie les écritures dans le classeur, envoie la copie au site, et fait la gestion des missions.
 
 ## Comment ça marche
 
 ```
-Page /espace-parents  ──POST /api/espace-parents──▶  relais (fonction Vercel)  ──POST /exec──▶  Apps Script (doPost)  ──▶  Google Sheets
-   (HTML public, vide)      { fonction, args }          cookie petons_jeton           { cle, fonction, args }
+Page /espace-parents  ──POST /api/espace-parents──▶  relais (fonction Vercel)  ──▶  copie du classeur (Redis) + code d'Apps Script
+   (HTML public, vide)      { fonction, args }          cookie petons_jeton      gestion des missions seulement ──POST /exec──▶ Apps Script (doPost)
 ```
 
 - **Une page à part** : pas d’en-tête ni de pied du site, juste le logo (retour au site) et l’appli.
 - **Le HTML publié ne contient rien de privé** : l'écran de connexion et une appli vide. Tout le reste (missions, enfants, liens) arrive après connexion.
 - **Le relais garde la connexion dans un cookie** `petons_jeton` : HttpOnly (invisible pour la page), Secure, SameSite=Lax, envoyé seulement à `/api/espace-parents`, valable **60 jours** et renouvelé à chaque visite.
   - Pourquoi : Safari sur iPhone efface au bout de 7 jours tout ce que la page range elle-même (`localStorage`, cookie posé en JavaScript). Un cookie posé par le serveur du même site n'a pas cette limite.
-- **Apps Script ne répond qu'au site** : chaque appel porte une clé secrète (`ESPACE_PARENTS_CLE`), vérifiée par `doPost`. Seules les fonctions de la page sont appelables.
+- **Apps Script ne répond qu'au site** : chaque appel porte une clé secrète (`ESPACE_PARENTS_CLE`), vérifiée par `doPost`. Seules la gestion des missions (administrateurs et référents) et la synchro (`exporterEtat`, `appliquerOperations`) sont appelables : les fonctions de la page ne tournent que sur la copie du site.
 - **Les liens de l'Accueil** (Slack, documents) sont dans `src/lib/espace-parents/liens.ts`. Seul le relais importe ce fichier : les liens ne sont envoyés qu'aux personnes connectées, jamais publiés dans le HTML. `tests/espace-parents-page.test.ts` le vérifie.
 
 | Fichier | Rôle |
@@ -29,12 +29,13 @@ Page /espace-parents  ──POST /api/espace-parents──▶  relais (fonction 
 | `src/scripts/espace-parents.js` | Le script de l'appli (repris de l'ancienne page Apps Script) ; il n'appelle que `/api/espace-parents` |
 | `src/styles/espace-parents.css` | Ses styles (la page n'utilise pas ceux du site) |
 | `src/lib/espace-parents/liens.ts` | Les liens de l'Accueil |
-| `src/lib/espace-parents/relais.ts` | Le relais : contrôles, cookie, appel à Apps Script |
+| `src/lib/espace-parents/relais.ts` | Le relais : contrôles, cookie, réponse de la copie, gestion des missions envoyée à Apps Script |
 | `src/pages/api/espace-parents.ts` | La route Vercel, qui branche le relais sur les variables d'environnement |
 | `src/lib/espace-parents/hybride.ts` | Modèle hybride : lectures et écritures sur la copie, file recopiée dans le classeur, instantanés, connexion |
 | `src/lib/espace-parents/moteur.ts` | Fait tourner le code compilé d'`apps-script/dist` sur un faux classeur rempli depuis la copie |
 | `src/lib/espace-parents/magasin.ts` | La copie : Redis (Upstash) en production, mémoire en essai et en local |
 | `src/lib/espace-parents/configuration.ts` | Variables d'environnement, code d'Apps Script embarqué, magasin |
+| `src/lib/espace-parents/alertes.ts` | Alertes Slack quand l'Espace parents demande d'agir |
 | `src/pages/api/espace-parents/synchro.ts` | Instantané poussé par Apps Script (POST) et tâche planifiée toutes les 15 minutes (GET) |
 
 ## Modèle hybride (copie du classeur dans Redis)
@@ -51,33 +52,38 @@ Vercel (toutes les 15 min) ──▶ GET /api/espace-parents/synchro : renvoie l
 
 - **Lectures** (`chargerTout`, `getPeri`, `getPointage`, `getSemainePeri`) : depuis la copie, sans appeler Google.
 - **Écritures** (`inscrire`, `desinscrire`, `changerPresence`, `copierSemaine`, `enregistrerPointages`, `demanderCercle`) : sous un verrou partagé (deux parents ne prennent jamais la même case), les règles d'Apps Script tournent sur la copie ; si elles acceptent, les lignes changées vont dans la copie et l'opération dans une file. La page a sa réponse tout de suite ; la file part ensuite vers Apps Script (`appliquerOperations`), qui la recopie dans le classeur **une seule fois** et **dans l'ordre**.
-- **Demande pour rejoindre un cercle** (`demanderCercle`) : une écriture comme les autres. Apps Script (ou la copie) enregistre la ligne et renvoie le courriel à envoyer ; le relais l'envoie avec le modèle Brevo `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`) et ne renvoie à la page que `{ courriel: true/false }`, jamais l'adresse du coordinateur. Tant que le numéro du modèle vaut 0, rien ne part (`courriel-non-configure` dans les journaux) ; Brevo en échec : `courriel-refuse`. Dans les deux cas, la demande est gardée et la page invite le parent à prévenir le pôle.
-- **Connexion** (`demanderCodeConnexion`, `validerCodeConnexion`) : même code, avec son cache (codes, envois) dans Redis ; le SMS part par l'API Brevo depuis le site, après la réponse (un numéro connu ou inconnu répond aussi vite). Il faut pour cela `ESPACE_PARENTS_CLE_BREVO_SMS` : sans elle, hors mode dev, la connexion passe par Apps Script (environ 5 s). Le mode dev est reconnu par l'empreinte de `CLE_SITE_DEV` que donne l'instantané.
+- **Demande pour rejoindre un cercle** (`demanderCercle`) : une écriture comme les autres. Le code d'Apps Script enregistre la ligne dans la copie et renvoie le courriel à envoyer ; le relais l'envoie avec le modèle Brevo `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`) et ne renvoie à la page que `{ courriel: true/false }`, jamais l'adresse du coordinateur. Tant que le numéro du modèle vaut 0, rien ne part (`courriel-non-configure` dans les journaux) ; Brevo en échec : `courriel-refuse`. Dans les deux cas, la demande est gardée et la page invite le parent à prévenir le pôle.
+- **Connexion** (`demanderCodeConnexion`, `validerCodeConnexion`) : même code, avec son cache (codes, envois) dans Redis ; le SMS part par l'API Brevo depuis le site, après la réponse (un numéro connu ou inconnu répond aussi vite). Il faut pour cela `ESPACE_PARENTS_CLE_BREVO_SMS` : sans elle, hors mode dev, la connexion est impossible (`hybride-cle-brevo-manquante`). Le mode dev est reconnu par l'empreinte de `CLE_SITE_DEV` que donne l'instantané.
 - **Modifications à la main** : le déclencheur `onChange` d'Apps Script pousse un instantané au site en quelques secondes ; la tâche planifiée (Vercel Schedules) en tire un toutes les 15 minutes (filet de sécurité ; elle n'en tire pas si le dernier a moins de 10 minutes). Sans `URL_SYNCHRO_SITE` côté Apps Script et `ESPACE_PARENTS_CLE_SYNCHRO` côté Vercel, seule la tâche planifiée fait ce travail. Les opérations que l'instantané ne contient pas encore sont rejouées dessus avant de l'installer : celles de la file, et celles recopiées pendant qu'il était en route (`ep:faites`, oubliées dès qu'un instantané les contient).
-- **Un seul instantané à la fois** (`exporterEtat` occupe Apps Script environ 7 s) ; après un échec, la copie vide ou le repli attendent 5 minutes avant de redemander.
+- **Un seul instantané à la fois** (`exporterEtat` occupe Apps Script environ 7 s) ; après un échec, une copie vide attend une minute avant de redemander. Pendant qu'un appel tire la copie, les autres l'attendent (25 s au plus) au lieu de répondre « indisponible ».
+- **Gestion des missions** (`creerMission`, `modifierMission`, `annulerMission`, `designerPersonne`, `retirerPersonne`) : la seule partie de la page qui appelle Apps Script (elle ajoute et supprime des lignes, ce que la file ne sait pas recopier). La copie se remet à jour juste après (`tirerInstantane` forcé).
 - **File bloquée** : si la plus ancienne opération attend depuis plus de 30 minutes (Apps Script en panne, mal déployé…), le site refuse les nouvelles écritures (« momentanément indisponibles ») au lieu d'accepter ce qui n'arriverait pas dans le classeur ; les lectures continuent. Tout repart dès que la file passe.
 - **Mêmes secrets, même code** : l'instantané donne l'empreinte de `SECRET_JETON` et du code compilé (`versionCode`). Secret différent de `ESPACE_PARENTS_SECRET_JETON` : la copie ne sert pas (sauf en mode dev). Code différent : la copie sert, avec une alerte dans le journal.
 - **Conflit** (une case de mission prise à la main avant la recopie) : Apps Script refuse toute l'opération ; la personne voit un message à son prochain chargement de la page, et la copie reprend l'état du classeur.
 - **Ce que la copie contient** : les onglets utiles aux fonctions du site (`exporterEtat`, `apps-script/src/Synchro.ts`), sans les colonnes inutiles des parents (seulement id, noms, e-mail, téléphone, cases) ; les inscriptions, pointages et missions à partir du lundi de la semaine précédente. La base Upstash doit rester en Europe.
-- **Repli** : sans copie (base vide, Redis en panne, format ou secret différent), ou pour une semaine plus ancienne que la copie (`getSemainePeri`, `getPointage`), le relais appelle Apps Script comme avant. `ESPACE_PARENTS_HYBRIDE` (vide ou autre que `on`) coupe tout le modèle hybride. Avec `on` mais une pièce manquante (secret, Redis introuvable), le modèle reste éteint et le journal le dit (`hybride-incomplet`).
+- **Pas de repli sur Apps Script** : copie vide (première fois, base vidée), elle est demandée à Apps Script tout de suite (quelques secondes), puis la réponse vient d'elle. Si elle ne peut pas servir (Redis en panne, format ou secret différent, variable manquante), la page affiche « momentanément indisponible » et le journal le dit (voir « Surveiller »). Les jours plus anciens que la copie ne sont plus consultables dans l'appli (la flèche « ‹ » du Pointage et de la Semaine s'arrête au lundi de la semaine précédente) : ils restent dans le classeur (`peri_pointages`, `peri_synthese`).
 - **Voir quel chemin a répondu** : en-tête `Server-Timing` de `/api/espace-parents` dans l'onglet Réseau du navigateur : `hybride;dur=…` ou `apps-script;dur=…`.
-- **Une seule règle à retenir** : toute modification d'Apps Script qui touche une fonction du site doit être **déployée côté Apps Script ET côté site** (le site embarque le code compilé). Si le format de l'instantané ou des opérations change, augmenter `PROTOCOLE_SYNCHRO` (`Synchro.ts`) et `PROTOCOLE` (`moteur.ts`) ensemble : tant que les deux ne sont pas égaux, le site passe par Apps Script.
+- **Une seule règle à retenir** : toute modification d'Apps Script qui touche une fonction du site doit être **déployée côté Apps Script ET côté site** (le site embarque le code compilé). Si le format de l'instantané ou des opérations change, augmenter `PROTOCOLE_SYNCHRO` (`Synchro.ts`) et `PROTOCOLE` (`moteur.ts`) ensemble : tant que les deux ne sont pas égaux, la copie ne sert pas et l'Espace parents est indisponible : déployer les deux côtés ensemble.
 
 ### Clés Redis
 
-Préfixe `ep` (variable `ESPACE_PARENTS_PREFIXE_REDIS` pour partager une base entre deux environnements) : `ep:meta` (instantané en cours), `ep:g<n>:<onglet>` (lignes ; `ep:generation` compte les générations), `ep:version` (change à chaque modification de la copie : chaque instance Vercel garde la dernière copie lue tant qu'il ne bouge pas), `ep:seq` et `ep:file` (opérations à recopier), `ep:faites` (déjà recopiées, en attente d'un instantané qui les contient), `ep:refus:<empreinte>` (messages, 30 jours), `ep:cache:<clé>` (codes de connexion, et `site|pause-instantane`), `ep:verrou:<nom>` (`ecriture`, `envoi`, `instantane`, `connexion:…`). Vider la base n'est pas grave : le site repasse par Apps Script et tire un nouvel instantané. **Seule perte possible : les opérations de la file pas encore recopiées** (regarder `ep:file` avant).
+Préfixe `ep` (variable `ESPACE_PARENTS_PREFIXE_REDIS` pour partager une base entre deux environnements) : `ep:meta` (instantané en cours), `ep:g<n>:<onglet>` (lignes ; `ep:generation` compte les générations), `ep:version` (change à chaque modification de la copie : chaque instance Vercel garde la dernière copie lue tant qu'il ne bouge pas), `ep:seq` et `ep:file` (opérations à recopier), `ep:faites` (déjà recopiées, en attente d'un instantané qui les contient), `ep:refus:<empreinte>` (messages, 30 jours), `ep:cache:<clé>` (codes de connexion, et `site|pause-instantane`), `ep:verrou:<nom>` (`ecriture`, `envoi`, `instantane`, `connexion:…`). Vider la base n'est pas grave : le site tire un nouvel instantané au premier appel (quelques secondes). **Seule perte possible : les opérations de la file pas encore recopiées** (regarder `ep:file` avant).
 
 ### Surveiller
 
-Les journaux Vercel de `/api/espace-parents` et `/api/espace-parents/synchro` notent les étapes, préfixées `[espace-parents]` (jamais les numéros ni les jetons). Celles qui demandent d'agir sont écrites en **erreur** (filtre « Error »). En Hobby, Vercel ne garde qu'**une heure** de journaux : `npx vercel logs --since 59m`.
+Les journaux Vercel de `/api/espace-parents` et `/api/espace-parents/synchro` notent les étapes, préfixées `[espace-parents]` (jamais les numéros ni les jetons). Celles qui demandent d'agir sont écrites en **erreur** (filtre « Error ») et, si `ESPACE_PARENTS_SLACK_ALERTES` est posée, envoyées dans un canal Slack des administrateurs (au plus un message par étape et par heure, sans numéro ni nom : `src/lib/espace-parents/alertes.ts`). En Hobby, Vercel ne garde qu'**une heure** de journaux (`npx vercel logs --since 59m`) : sans Slack, une panne la nuit passe inaperçue.
 
 | Étape | Signification | Que faire |
 | --- | --- | --- |
-| `hybride-incomplet` | `ESPACE_PARENTS_HYBRIDE=on`, mais le modèle ne peut pas démarrer : tout passe par Apps Script (statut 1 = `ESPACE_PARENTS_SECRET_JETON` manquant, 2 = code d'Apps Script absent du build, 3 = Redis introuvable) | 3 : vérifier les variables Redis (`KV_REST_API_URL`/`TOKEN` ou `UPSTASH_REDIS_REST_URL`/`TOKEN`, sans préfixe), et redéployer **après** les avoir ajoutées |
+| `configuration-manquante` | `ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE` ou la copie manquent : rien ne répond (503) | Poser les variables, puis redéployer |
+| `hybride-incomplet` | La copie ne peut pas démarrer : rien ne répond (statut 1 = `ESPACE_PARENTS_SECRET_JETON` manquant, 2 = code d'Apps Script absent du build, 3 = Redis introuvable) | 3 : vérifier les variables Redis (`KV_REST_API_URL`/`TOKEN` ou `UPSTASH_REDIS_REST_URL`/`TOKEN`, sans préfixe), et redéployer **après** les avoir ajoutées |
+| `hybride-sans-copie` | Pas de copie, et Apps Script n'a pas pu en donner une : « momentanément indisponible » | Vérifier le déploiement Apps Script (`exporterEtat`), puis `synchroniserSite` dans l'éditeur |
+| `hybride-lecture-impossible` | Redis ne répond pas : « momentanément indisponible » | Vérifier Upstash (console, quotas) |
+| `hybride-cle-brevo-manquante` | `ESPACE_PARENTS_CLE_BREVO_SMS` absente : personne ne peut se connecter (hors mode dev) | Poser la variable, puis redéployer |
 | `hybride-acces-refuse` | Apps Script refuse la clé du site : aucun instantané | Vérifier `ESPACE_PARENTS_CLE` (`CLE_SITE` du script) |
 | `hybride-file-bloquee` | Les écritures n'arrivent plus dans le classeur depuis plus de 30 min (statut = minutes) ; le site les refuse | Vérifier le déploiement Apps Script et `ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE` |
 | `hybride-apps-script-trop-ancien` | Apps Script ne connaît pas `exporterEtat` ou `appliquerOperations` | Déployer la nouvelle version d'Apps Script |
-| `hybride-secret-jeton-different` | `ESPACE_PARENTS_SECRET_JETON` ≠ `SECRET_JETON` du script : la copie ne sert pas | Recopier `SECRET_JETON` dans Vercel |
+| `hybride-secret-jeton-different` | `ESPACE_PARENTS_SECRET_JETON` ≠ `SECRET_JETON` du script : la copie ne sert pas, l'Espace parents est indisponible | Recopier `SECRET_JETON` dans Vercel |
 | `hybride-version-differente` | Le site et Apps Script n'ont pas le même code compilé | Déployer le même commit des deux côtés |
 | `synchro-refusee` | `/api/espace-parents/synchro` appelé sans la bonne clé (statut 401) : `fonction` dit `synchro POST` (Apps Script) ou `synchro GET` (tâche planifiée) | POST : `ESPACE_PARENTS_CLE_SYNCHRO` doit valoir `CLE_SYNCHRO_SITE`. GET : vérifier `CRON_SECRET` (16 caractères au moins) |
 
@@ -105,10 +111,10 @@ Pour les documents, préférer un Google Drive en **partage restreint** : un lie
 | --- | --- | --- |
 | `ESPACE_PARENTS_URL_SCRIPT` | URL `/exec` du déploiement public d'Apps Script | URL `/exec` d'un déploiement d'essai, ou `http://localhost:8787/exec` (banc d'essai) |
 | `ESPACE_PARENTS_CLE` | Propriété `CLE_SITE` du script | Propriété `CLE_SITE_DEV` (mode dev), ou `cle-banc-dev` (banc d'essai) |
-| `ESPACE_PARENTS_HYBRIDE` | `on` pour le modèle hybride | `on` (copie en mémoire sans Redis) ou vide |
 | `ESPACE_PARENTS_SECRET_JETON` | Propriété `SECRET_JETON` du script, à l'identique (sinon la copie ne sert pas) | N'importe quelle longue valeur avec `CLE_SITE_DEV` (il faudra se reconnecter) ; avec `CLE_SITE`, le vrai `SECRET_JETON` |
 | `ESPACE_PARENTS_CLE_SYNCHRO` | Propriété `CLE_SYNCHRO_SITE` du script | Inutile (Apps Script ne peut pas joindre localhost) |
-| `ESPACE_PARENTS_CLE_BREVO_SMS` | Clé API Brevo des SMS (comme `CLE_API_BREVO` du script) | Inutile en mode dev |
+| `ESPACE_PARENTS_CLE_BREVO_SMS` | Clé API Brevo des SMS : indispensable, sans elle personne ne peut se connecter | Inutile en mode dev |
+| `ESPACE_PARENTS_SLACK_ALERTES` | Webhook entrant Slack d'un canal **privé** des administrateurs (pas celui du périscolaire) : les alertes de « Surveiller » | Vide |
 | `BREVO_API_KEY` | Celle des formulaires du site (`docs/formulaires-brevo.md`) : sert aussi au courriel « demande de cercle » au coordinateur du pôle | Inutile en mode dev |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) | Posées par l'intégration Upstash du Marketplace (les `KV_…`) ; sans préfixe ajouté | Vides : copie en mémoire |
 | `ESPACE_PARENTS_PREFIXE_REDIS` | Vide (`ep`) | Vide ; un autre préfixe pour partager une base entre deux environnements |
@@ -139,11 +145,11 @@ npm run banc                    # faux Apps Script sur http://localhost:8787/exe
 bun run dev
 ```
 
+Ajouter aussi `ESPACE_PARENTS_SECRET_JETON=` (une longue valeur au hasard) : sans Redis, la copie est gardée en mémoire tant que `bun run dev` tourne. Avec un secret inventé, seul le mode dev accepte la copie (clé `CLE_SITE_DEV` ou `cle-banc-dev`), et il faut se reconnecter (code `000000`). Avec `CLE_SITE`, mettre le vrai `SECRET_JETON`. L'adresse doit être celle d'un déploiement qui connaît `exporterEtat` (code à jour).
+
 Ouvrir http://localhost:4321/espace-parents. Se connecter avec un numéro du banc (`tests/banc.mjs`, `TELEPHONES` : par exemple `06 00 00 01 01` pour un salarié, `06 00 00 00 02` pour un parent) et le code `000000`.
 
-Pour essayer le modèle hybride en local, ajouter `ESPACE_PARENTS_HYBRIDE=on` et `ESPACE_PARENTS_SECRET_JETON=` (une longue valeur au hasard) : sans Redis, la copie est gardée en mémoire tant que `bun run dev` tourne. Il faut alors la clé `CLE_SITE_DEV` (ou `cle-banc-dev`) : avec un secret inventé, seul le mode dev accepte la copie, et il faut se reconnecter (code `000000`). Avec `CLE_SITE`, mettre le vrai `SECRET_JETON`. L'adresse doit être celle d'un déploiement qui connaît `exporterEtat` (code à jour).
-
-La première ouverture passe par Apps Script et tire l'instantané ; les suivantes répondent depuis la copie (`Server-Timing: hybride`). Apps Script ne peut pas joindre `localhost` : pour voir une modification faite à la main, relancer `bun run dev` (la copie repart de zéro), ou faire le travail de la tâche planifiée avec `CRON_SECRET` posé dans `.env` (après 10 minutes, sinon l'instantané est jugé récent) :
+La première ouverture tire l'instantané (quelques secondes) ; tout répond ensuite depuis la copie (`Server-Timing: hybride`). Apps Script ne peut pas joindre `localhost` : pour voir une modification faite à la main, relancer `bun run dev` (la copie repart de zéro), ou faire le travail de la tâche planifiée avec `CRON_SECRET` posé dans `.env` (après 10 minutes, sinon l'instantané est jugé récent) :
 
 ```bash
 curl -H "Authorization: Bearer <CRON_SECRET>" http://localhost:4321/api/espace-parents/synchro
@@ -157,7 +163,7 @@ Les essais automatiques (`bun run test`) compilent `apps-script/` et font tourne
 
 1. pousser le script (`npm run push`, qui écrit aussi `dist/Version.js`) et lancer `installerSite`, puis poser `URL_SYNCHRO_SITE` ;
 2. tester avec un déploiement d'essai, puis mettre à jour le déploiement public de l'école (dans l'éditeur, compte de l'école) ;
-3. poser **toutes** les variables Vercel de Production du tableau ci-dessus : `ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE`, `ESPACE_PARENTS_HYBRIDE=on`, `ESPACE_PARENTS_SECRET_JETON`, `ESPACE_PARENTS_CLE_SYNCHRO`, `ESPACE_PARENTS_CLE_BREVO_SMS`, `CRON_SECRET`, et Upstash (Storage → Upstash Redis, région Europe) ;
+3. poser **toutes** les variables Vercel de Production du tableau ci-dessus : `ESPACE_PARENTS_URL_SCRIPT`, `ESPACE_PARENTS_CLE`, `ESPACE_PARENTS_SECRET_JETON`, `ESPACE_PARENTS_CLE_SYNCHRO`, `ESPACE_PARENTS_CLE_BREVO_SMS`, `ESPACE_PARENTS_SLACK_ALERTES`, `CRON_SECRET`, et Upstash (Storage → Upstash Redis, région Europe) ;
 4. mettre ce site en ligne **après** l'ajout des variables (sinon redéployer), puis lancer `synchroniserSite` dans l'éditeur : il doit répondre « Instantané envoyé au site. ». Dans l'onglet Réseau, un rechargement de la page doit montrer `Server-Timing: hybride`, et le filtre « Error » des journaux doit rester vide ;
 5. **vérifier la tâche planifiée** après une demi-heure : `npx vercel schedules executions list espace-parents-synchro` doit montrer des passages `succeeded` toutes les 15 minutes (voir « Surveiller ») ;
 6. faire renvoyer l'ancienne adresse de l'appli (celle déjà diffusée aux familles) vers `/espace-parents`.

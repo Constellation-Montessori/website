@@ -67,18 +67,29 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 // ---------------------------------------------------------------------------
 
 /**
- * Fonctions que le site peut appeler. Toutes les autres sont refusées, même publiques
- * (les fonctions de l'éditeur, les déclencheurs…).
+ * Fonctions de la page, que le site fait tourner sur SA COPIE du classeur (src/lib/espace-parents/moteur.ts) :
+ * elles ne sont jamais appelées ici. Leurs écritures arrivent ensuite par appliquerOperations.
  * La table est construite à l'appel : les fonctions des autres fichiers n'existent pas encore
  * quand ce fichier est chargé.
  */
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire, commenterInscription,
-    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs et référents (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     demanderCercle, // le courriel au coordinateur est envoyé par le site (relais.ts)
-    // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
+  };
+}
+
+/**
+ * Fonctions que le site appelle ici (doPost). Toutes les autres sont refusées, même publiques
+ * (les fonctions de la page, de l'éditeur, les déclencheurs…).
+ */
+function fonctionsAppsScript_(): Record<string, (...args: any[]) => unknown> {
+  return {
+    // Gestion des missions (administrateurs et référents, GestionMissions.ts) : elle ajoute et supprime des lignes,
+    // ce que la copie ne sait pas recopier. Le site retire ensuite un instantané.
+    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne,
+    // Synchro de la copie (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
   };
 }
@@ -99,7 +110,7 @@ function doPost(e: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Content.Tex
   try {
     const demande = JSON.parse((e && e.postData && e.postData.contents) || '{}') as { cle?: string; fonction?: string; args?: unknown[] };
     requeteDev_ = verifierCleSite_(String(demande.cle || ''));
-    const fonctions = fonctionsSite_();
+    const fonctions = fonctionsAppsScript_();
     const fonction = String(demande.fonction || '');
     if (!Object.prototype.hasOwnProperty.call(fonctions, fonction)) throw new Error('Fonction inconnue.');
     const args = Array.isArray(demande.args) ? demande.args : [];
@@ -125,7 +136,7 @@ function verifierCleSite_(cle: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Fonctions appelées par le site (via doPost)
+// Fonctions de la page (le site les fait tourner sur sa copie du classeur)
 // ---------------------------------------------------------------------------
 
 /**
@@ -288,7 +299,6 @@ function modifierMissions_(
     })));
     SpreadsheetApp.flush();
     // Les bénévoles du périscolaire de ces jours ont changé : le pointage doit le voir tout de suite.
-    viderMissionsPeri_(ecritures.map(({ mission }) => mission.date));
 
     return lignes.map((ligne) => versMission_(lire(ligne), ligne, colonnes)!);
   });

@@ -51,12 +51,14 @@
 **Stack** : TypeScript compilé avec `tsc` (`module: none`, pour obtenir des fonctions globales comme le veut Apps Script), puis envoyé avec `@google/clasp` 3.4.1 et `@types/google-apps-script`. TypeScript est figé en 5.9.3.
 
 ```
-src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, lignesEnCache_, ajouterLignes_), cache, verrou, dates
-src/Code.ts         # doPost (API du site : clé CLE_SITE / CLE_SITE_DEV, liste fonctionsSite_), doGet (renvoie vers le site),
+src/Classeur.ts     # structure (ONGLETS, COLONNES), classeur_ (propriété CLASSEUR_ID), lecture par en-tête (lireLignes_, ajouterLignes_), verrou, dates
+src/Code.ts         # fonctionsSite_ (page, sur la copie du site), doPost (clé CLE_SITE / CLE_SITE_DEV, fonctionsAppsScript_ : gestion
+                    # des missions et synchro), doGet (renvoie vers le site),
                     # chargerTout, missions (inscrire, desinscrire, modifierMissions_)
 src/Recurrentes.ts  # missions_recurrentes → missions, chaque nuit (surNuitPeri) ou creerMissionsRecurrentes (éditeur)
 src/Connexion.ts    # code par SMS (demanderCodeConnexion, validerCodeConnexion), JWT HS256, identifier_
-                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, CLE_API_BREVO, EXPEDITEUR_SMS
+                    # propriétés : SECRET_JETON (créé tout seul), GENERATION_JETONS, EXPEDITEUR_SMS ; CLE_API_BREVO vient du site
+                    # (ESPACE_PARENTS_CLE_BREVO_SMS, donnée au moteur), qui envoie le SMS
                     # mode dev = appel du site avec la clé CLE_SITE_DEV (requeteDev_, posé par doPost) : aucun SMS, code 000000
 src/Parents.ts      # onglets parents et salaries (lireParents_, parentDuTelephone_)
 src/Peri.ts         # périscolaire enfants : getPeri, changerPresence, copierSemaine (une ou plusieurs ids : fratrie)
@@ -69,7 +71,7 @@ src/Slack.ts        # alertes Slack du périscolaire (webhook SLACK_WEBHOOK_PERI
 src/Gouvernance.ts  # cercles par pôle (vueGouvernance_ → chargerTout.gouvernance), demanderCercle (ligne + courriel au coordinateur
                     # renvoyé au relais du site, qui l'envoie par Brevo), poserGouvernance (éditeur), carte du 27/10/2026
 tests/              # banc.mjs (code compilé de dist/ sur un faux classeur) et essais.mjs : npm test
-src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, viderCache, deconnecterTout ; déclencheur surModificationClasseur
+src/Outils.ts       # éditeur : verifierClasseur, scinderMissionsPeriscolaire, deconnecterTout ; déclencheur surModificationClasseur
 src/Migration.ts    # éditeur, une seule fois : creerClasseurProd, migrerDonnees, terminerMigration (à supprimer après la bascule)
                     # La page est sur le site de l'école, à la racine du dépôt : src/pages/espace-parents.astro,
                     # src/scripts/espace-parents.js, src/styles/espace-parents.css, relais src/lib/espace-parents/relais.ts
@@ -79,7 +81,7 @@ appsscript.json     # Europe/Paris, V8, scopes spreadsheets + userinfo.email + s
 
 **Scripts** : `npm run typecheck` · `npm test` · `npm run banc` · `npm run build` · `npm run push` · `npm run deploy -- "description"`. `deploy` (`outils/deployer.js`) met à jour **le déploiement existant** dont l'ID est dans `.clasp.json` (`deploymentId`), pour garder la même URL `/exec` ; sans cet ID il refuse de déployer. `push` seul ne touche pas l'appli publique (seulement `@HEAD`, « Tester les déploiements »).
 
-**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `synchroniserSite`, `creerMissionsRecurrentes`, `poserGouvernance` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont appelées par le site (via `doPost`, seulement celles de `fonctionsSite_`) ou par le déclencheur. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
+**Fonctions visibles dans l'éditeur** : seules `verifierClasseur`, `scinderMissionsPeriscolaire`, `deconnecterTout`, `installerPointage`, `recalculerSynthesePeri`, `essayerSlack`, `installerSite`, `synchroniserSite`, `creerMissionsRecurrentes`, `poserGouvernance` et les trois de migration sont destinées aux administrateurs. Les autres fonctions publiques sont celles de la page (`fonctionsSite_`, que le site fait tourner sur sa copie), celles que le site appelle ici (`fonctionsAppsScript_`, via `doPost`) ou les déclencheurs. Ne pas en ajouter sans raison : tout ce qui n'est pas appelé par la page ou les administrateurs prend un `_` final.
 
 ### Le classeur de l'appli (fichier vierge créé par `creerClasseurProd`)
 
@@ -128,13 +130,13 @@ Choix de Mégane (2026-11-27) : **repartir d'un fichier vierge** plutôt que de 
 - **Heures facultatives** (sauf Périscolaire) : `debut` et `fin` vides = « Horaires à définir » sur la page (modifiable jusqu'au soir, 0 h dans `heures`) ; `debut` seul = « à partir de 14:00 » ; jamais `fin` sans `debut`. Pareil dans `missions_recurrentes`.
 - **Accès sans compte Google** (`ANYONE_ANONYMOUS`), protégé par une **connexion par SMS** (`src/Connexion.ts`, Brevo) :
   - le parent tape son numéro → code à 6 chiffres envoyé par Brevo (`UrlFetchApp`), gardé 10 min dans `CacheService` (5 essais puis il faut en redemander un, 3 envois par numéro et par heure, même réponse que le numéro soit connu ou non) ;
-  - **la page est sur le site de l'école** (`/espace-parents`, Vercel). Elle appelle `/api/espace-parents` (relais du site), qui appelle `doPost` avec `{ cle, fonction, args }` et répond `{ ok, resultat | erreur }`. `doPost` refuse toute clé autre que `CLE_SITE` / `CLE_SITE_DEV` (« Accès refusé. ») et toute fonction hors de `fonctionsSite_` (« Fonction inconnue. ») ;
-  - **mode dev** : appel avec la clé `CLE_SITE_DEV` (`.env` local du site seulement) : aucun SMS ne part, pas de limite d'envois, et `000000` connecte une personne active. Avec `CLE_SITE`, `000000` est toujours refusé. L'URL `/dev` ne sert plus ;
+  - **la page est sur le site de l'école** (`/espace-parents`, Vercel). Elle appelle `/api/espace-parents` (relais du site), qui répond depuis sa copie du classeur en y faisant tourner les fonctions de `fonctionsSite_` (le SMS est envoyé par le site). Seule la gestion des missions arrive ici, par `doPost` avec `{ cle, fonction, args }` (réponse `{ ok, resultat | erreur }`) ; `doPost` refuse toute clé autre que `CLE_SITE` / `CLE_SITE_DEV` (« Accès refusé. ») et toute fonction hors de `fonctionsAppsScript_` (« Fonction inconnue. ») ;
+  - **mode dev** : le site utilise la clé `CLE_SITE_DEV` (`.env` local seulement, reconnue sur la copie par son empreinte ; `requeteDev_`) : aucun SMS ne part, pas de limite d'envois, et `000000` connecte une personne active. Avec `CLE_SITE`, `000000` est toujours refusé. L'URL `/dev` ne sert plus ;
   - code bon → **JWT** HS256 avec le numéro, l'expiration (60 jours) et `GENERATION_JETONS` ; le relais du site le garde dans un **cookie HttpOnly de 60 jours posé par le serveur** (Safari sur iPhone efface au bout de 7 jours le `localStorage` et les cookies posés en JavaScript), et le renouvelle à chaque `chargerTout`. La page ne voit jamais le jeton ;
   - chaque fonction publique reçoit `(jeton, nom, …)` : `identifier_` vérifie le jeton et retrouve le parent actif du numéro (le `nom` envoyé par la page est ignoré). Jeton refusé : erreur `CONNEXION_REQUISE`, la page revient à l'écran de connexion.
 - **Un numéro égale un parent.** `verifierClasseur` signale les numéros en double.
 - **Droits** : `benevole` (missions) = `benevole_valide` coché, ou salarié actif (une mission « Périscolaire » lui est refusée s'il est déjà au planning `peri_encadrement` sur ce créneau : `auPlanningPeri_`) ; `parent` = son **id** figure dans la colonne `parents` d'un enfant actif. `salarie` = actif dans `salaries` ; `encadrant` = `encadrant_peri` coché, salarié ou admin ; `admin` = numéro ou e-mail dans la ligne `admins` ; `referent` = numéro ou e-mail dans la ligne `referents` (gère les missions comme un admin : créer, modifier, annuler, y mettre ou retirer quelqu'un ; rien d'autre). `chargerTout` renvoie `jeton` renouvelé, une seule personne `{ id, nom, benevole, parent, salarie, encadrant, admin, referent }` et, pour un encadrant, le pointage du jour. Les cartes de l'Accueil et les onglets du Périscolaire n'apparaissent que selon ces rôles : Missions (bénévole, salarié, admin ou référent), Périscolaire → Inscription (parent), Pointage (encadrant), Semaine (salarié ou admin). Gouvernance : pour tous, dès que `chargerTout` renvoie `gouvernance` (pôles et cercles, sans id ni e-mail ; `null` si les onglets manquent ou sont illisibles).
-- **Gouvernance** (`src/Gouvernance.ts`) : `poles`, `cercles`, `cercle_membres` en cache 10 min (onglets facultatifs, lus vides avant `poserGouvernance`) ; `demandes_cercles` lu en direct. Les 4 onglets sont dans `COLONNES_SYNCHRO`. `demanderCercle` (écriture du site, comme `inscrire`, donc aussi sur la copie) : sous verrou, refus si déjà membre ou déjà `en_attente`, ligne ajoutée, puis renvoie `{ courriel: { a, repondreA, params, dev } }` (coordinateur et e-mail du parent) ou `{ courriel: null }` sans coordinateur ni e-mail. **Aucun envoi ici** : le relais du site (`relais.ts`) envoie le modèle Brevo `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`, clé `BREVO_API_KEY` des formulaires) et ne renvoie à la page que `{ courriel: true/false }`. Faux (pas de coordinateur, modèle à 0, Brevo en échec) : la page affiche « Enregistrée ✓ » et invite à prévenir le pôle. Mode dev : `dev: true`, rien ne part.
+- **Gouvernance** (`src/Gouvernance.ts`) : `poles`, `cercles`, `cercle_membres`, `demandes_cercles` (onglets facultatifs, lus vides avant `poserGouvernance`). Les 4 onglets sont dans `COLONNES_SYNCHRO`. `demanderCercle` (écriture du site, comme `inscrire`, donc aussi sur la copie) : sous verrou, refus si déjà membre ou déjà `en_attente`, ligne ajoutée, puis renvoie `{ courriel: { a, repondreA, params, dev } }` (coordinateur et e-mail du parent) ou `{ courriel: null }` sans coordinateur ni e-mail. **Aucun envoi ici** : le relais du site (`relais.ts`) envoie le modèle Brevo `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`, clé `BREVO_API_KEY` des formulaires) et ne renvoie à la page que `{ courriel: true/false }`. Faux (pas de coordinateur, modèle à 0, Brevo en échec) : la page affiche « Enregistrée ✓ » et invite à prévenir le pôle. Mode dev : `dev: true`, rien ne part.
 
 ### Périscolaire des enfants (`src/Peri.ts`)
 
@@ -157,23 +159,23 @@ Design choisi : **une grille par semaine et par enfant** (lignes = lundi, mardi,
 - **Mise en place** : `installerPointage` (éditeur, relançable) crée les onglets, la colonne `encadrant_peri`, les réglages de `parametres`, repose les formules et installe les déclencheurs. Ensuite : remplir `salaries` (numéros), la ligne `admins`, et la propriété `SLACK_WEBHOOK_PERI` si on veut Slack (`essayerSlack` envoie un essai).
 - Déclencheurs ajoutés par `installerDeclencheur_` : `surNuitPeri` (2 h), `surEditionClasseur` (case `recalculer_synthese_peri`), `surQuartDHeurePeri`.
 
-### Performance : modèle hybride (décembre 2026)
+### Performance : modèle hybride (décembre 2026, seul chemin depuis le 12/12/2026)
 
-- **Le site répond depuis une copie du classeur dans Redis** (Upstash), en faisant tourner **ce code compilé** (`dist/`) sur un faux classeur (`src/lib/espace-parents/moteur.ts` à la racine du dépôt). Lectures, écritures et connexion ne passent plus par Google (côté serveur : 110 à 185 ms mesurées sur Vercel avec Upstash pour la connexion, 8 à 35 ms en local sans Redis ; contre 1,5 à 7 s) ; les écritures sont recopiées ensuite par `appliquerOperations`. Détails : `docs/espace-parents.md` (racine).
+- **Le site répond depuis une copie du classeur dans Redis** (Upstash), en faisant tourner **ce code compilé** (`dist/`) sur un faux classeur (`src/lib/espace-parents/moteur.ts` à la racine du dépôt). C'est le seul chemin : plus de repli sur Apps Script (copie inutilisable = « momentanément indisponible »), et plus de cache Google des onglets (il ne servait qu'aux appels directs). Lectures, écritures et connexion ne passent jamais par Google (côté serveur : 110 à 185 ms mesurées sur Vercel avec Upstash pour la connexion, 8 à 35 ms en local sans Redis ; contre 1,5 à 7 s) ; les écritures sont recopiées ensuite par `appliquerOperations`. Détails : `docs/espace-parents.md` (racine).
 - **Conséquences pour ce code** :
   - les fonctions du site ne doivent utiliser que ce que simule le moteur : `getDataRange`, `getRange(l, c, n, m)` avec `getDisplayValues`/`getValues`/`setValue(s)`, `getLastRow`/`getLastColumn`/`getMaxRows`/`insertRowsAfter`, `CacheService`, `PropertiesService` (CLASSEUR_ID, SECRET_JETON, GENERATION_JETONS), `Utilities`, `UrlFetchApp` (seulement le SMS de connexion). Pas de `MailApp` : un courriel est renvoyé au relais du site, qui l'envoie (voir Gouvernance). Autre chose (formules, formats, `appendRow`…) : l'ajouter au moteur, sinon la fonction échoue sur le site ;
   - un nouvel onglet ou une nouvelle colonne lue par une fonction du site doit être ajouté à `COLONNES_SYNCHRO` (`Synchro.ts`) ;
   - les règles d'horaire sont jugées sur le site au moment de l'action ; `appliquerOperations` ne revérifie que la case d'une mission (`controle`, `avant`) ;
-  - toute fonction de l'éditeur ou tout déclencheur qui modifie le classeur appelle `signalerModification_()` (vide le cache, pousse l'instantané) ; `onChange` ne voit pas les écritures d'un script ;
+  - toute fonction de l'éditeur ou tout déclencheur qui modifie le classeur appelle `signalerModification_()` (pousse l'instantané) ; `onChange` ne voit pas les écritures d'un script ;
   - changer une fonction du site = **redéployer le site aussi** (il embarque `dist/`). Format de l'instantané ou des opérations changé : augmenter `PROTOCOLE_SYNCHRO` et `PROTOCOLE` (moteur.ts) ensemble ;
   - `npm run build` écrit `dist/Version.js` (`outils/version.mjs`, empreinte du code compilé, fins de ligne ignorées) ; l'instantané la donne (`versionCode`) avec l'empreinte de `SECRET_JETON`. Le site écrit une alerte dans ses journaux si son code diffère, et n'utilise pas la copie si le secret diffère (sauf en mode dev).
 - Le banc (`npm test`) couvre `exporterEtat`, `appliquerOperations` (renvoi, conflit) et la poussée ; le site a ses essais face au banc (`tests/espace-parents-hybride.test.ts`, racine).
 
-### Performance (chemin direct, quand la copie manque)
+### Performance côté page
 
 - **Un seul appel au démarrage** (`chargerTout`), et la page affiche d'abord le dernier **instantané** gardé en `localStorage` (`petons.instantane`), puis les données fraîches.
-- **Cache Google (`CacheService`) de 10 minutes** pour `parents`, `enfants`, `peri_creneaux`, `fermetures` (clés `v2|CLASSEUR_ID|onglet|…`). Les missions et les inscriptions sont toujours lues en direct.
-- **Vidage automatique** : un seul déclencheur installable `onChange` → `surModificationClasseur`, qui vide tout le cache à chaque modification manuelle. `viderCache` (éditeur) force la relecture.
+- **Modification à la main** : le déclencheur `onChange` → `surModificationClasseur` pousse l'instantané au site (`signalerModification_`). `synchroniserSite` (éditeur) le fait tout de suite.
+- **Jours anciens** : la copie commence au lundi de la semaine précédente (`debutFenetreSynchro_`) ; la page ne propose rien de plus ancien (Pointage, Semaine).
 - **Rafraîchissement côté page** (`rafraichir`) : au retour sur la page (`visibilitychange`, `focus`) et toutes les 2 minutes, au plus une relecture par 30 s, jamais pendant une action en cours ; garde la semaine du périscolaire affichée.
 - `changerPresence` ne renvoie que `true` (la page affiche le changement tout de suite) ; une inscription à une mission ne lit que la ligne des en-têtes et la ligne visée.
 
