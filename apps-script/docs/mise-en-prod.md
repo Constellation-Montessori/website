@@ -119,6 +119,7 @@ Dans Vercel (projet du site), **Settings → Environment Variables**, environnem
 - `ESPACE_PARENTS_SECRET_JETON` : la valeur de `SECRET_JETON`, à l'identique ;
 - `ESPACE_PARENTS_CLE_SYNCHRO` : la valeur de `CLE_SYNCHRO_SITE` ;
 - `ESPACE_PARENTS_CLE_BREVO_SMS` : la même clé Brevo que `CLE_API_BREVO` (sans elle, la connexion passe par le script, en 5 s) ;
+- `ESPACE_PARENTS_SLACK_WEBHOOK` : la même adresse que `SLACK_WEBHOOK_PERI` (alertes du site sur Slack : inscriptions qui n'arrivent plus dans le classeur, clé refusée…) ;
 - `CRON_SECRET` : une valeur au hasard d'au moins 16 caractères ;
 - `ESPACE_PARENTS_HYBRIDE` : `on` ;
 - Redis : ajouter **Upstash Redis** depuis **Storage** (Marketplace), région Europe, relié à Production : il pose lui-même `KV_REST_API_URL` et `KV_REST_API_TOKEN`.
