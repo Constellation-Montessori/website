@@ -19,6 +19,38 @@ Ce guide dit **quoi configurer dans Brevo**, **où reporter les numéros** et **
 - Les **accusés de réception** ont toujours `contact@ecolemontessorinantes.com` comme adresse de réponse (le site l’impose, quel que soit l’expéditeur choisi dans le modèle). Le visiteur peut donc répondre à l’accusé, par exemple pour joindre son CV.
 - Les **notifications** ont comme adresse de réponse celle du visiteur : « Répondre » dans la boîte de l’école écrit directement à la personne.
 
+## Candidatures et stages
+
+Sur la page Contact, les sujets « Postuler dans l’équipe » et « Demander un stage » affichent des champs en plus (disponibilités, CV, lien). Ils passent par une route à part, `/api/candidature` : le formulaire des parents garde ses propres limites et ses propres réglages.
+
+| | Règle |
+| --- | --- |
+| CV | PDF seulement, 3 Mo au plus, sans mot de passe. Joint à l’e-mail de l’école, sous le nom `CV-AAAA-MM-JJ.pdf`. Jamais dans l’accusé de réception |
+| Lien | Une seule adresse en `https`, sans identifiant, port ni adresse IP |
+| Fiche Brevo | Ajoutée à la liste « Candidatures ». **Les champs `CANDIDAT_*` d’une personne déjà dans la liste ne sont jamais modifiés par le site** : l’e-mail le signale, et la mise à jour se fait à la main |
+| Conservation | 2 ans (annoncé sous le formulaire) |
+
+### Ce que fait le dirigeant
+
+- Ouvrir les CV dans l’**aperçu de Gmail**, sans les télécharger. Ne jamais déposer un CV sur VirusTotal : les fichiers y sont partagés avec des tiers.
+- **Avant toute venue à l’école : vérifier l’identité, les diplômes et l’honorabilité.** Figurer dans la liste ne prouve rien : n’importe qui peut remplir le formulaire.
+- Lire `CANDIDAT_NOM` et `CANDIDAT_TELEPHONE`, pas `NOM_COMPLET` ni `TELEPHONE`, que les formulaires des parents peuvent modifier. Ces champs restent **déclarés par la personne, et non vérifiés**.
+- **« Déjà dans la liste » avec un autre numéro : n’appeler que le numéro déjà connu**, jamais celui du message. Quelqu’un peut se faire passer pour un remplaçant. Si deux fiches portent le même nom, vérifier avant d’appeler l’une ou l’autre.
+- Deux fois par an : supprimer les dossiers de plus de 2 ans (`DATE_CANDIDATURE`) dans Brevo **et** dans la boîte mail. Supprimer le **contact**, pas seulement son appartenance à la liste : sinon, ses anciennes réponses restent.
+
+### Mise en service
+
+Suivre l’ordre : l’étape 4 active les candidatures, et l’étape 3 doit exister avant. Tant que l’étape 4 n’est pas faite, les candidatures restent en mode messagerie. Le reste du site n’est pas touché.
+
+1. Dans Brevo, créer la liste **Candidatures**, puis six attributs : `CANDIDAT_NOM`, `CANDIDAT_TELEPHONE`, `TYPE_CANDIDATURE`, `DISPONIBILITES`, `LIEN_PROFIL` (type **texte**) et `DATE_CANDIDATURE` (type **date**).
+2. Créer un modèle d’e-mail transactionnel avec `docs/modeles-brevo/notification-candidature.html`, et recoller `accuse-contact.html`, dont une phrase a changé. Garder l’écriture `{{ params.… }}` : avec l’ancien langage de modèle, Brevo ignore les pièces jointes sans rien signaler.
+3. Dans Vercel, **Firewall**, créer une règle de limitation : 5 envois en 10 minutes par adresse IP, sur `/api/formulaire` et `/api/candidature`. C’est la seule limite au nombre d’envois.
+4. Reporter les deux numéros dans `src/data/brevo.ts` (`candidatures`), puis redéployer.
+5. Dans l’administration Google, Gmail, **Sécurité** : mettre en quarantaine les pièces jointes chiffrées ou contenant des scripts.
+6. Dans Brevo, garder les journaux d’e-mails 3 mois, sans aperçus. Demander au support si les pièces jointes sont conservées.
+7. Activer la double authentification sur Brevo et sur la messagerie.
+8. Faire un envoi réel sur la prévisualisation, avec des candidats fictifs : PDF léger, PDF de presque 3 Mo, stage, puis une seconde candidature avec le même e-mail et un autre téléphone (la fiche ne doit pas changer). Vérifier que le CV s’ouvre, qu’un message contenant `{{ params.email }}` s’affiche tel quel, et que la même adresse en majuscules est reconnue. Puis supprimer les fiches de test.
+
 ## Configurer Brevo, pas à pas
 
 À faire une fois, dans l’ordre. Tant que les étapes 5 et 6 ne sont pas faites, **rien n’est envoyé à Brevo** et les formulaires restent en mode messagerie : on peut donc publier le site avant d’avoir fini.
@@ -88,7 +120,7 @@ Créer **quatre modèles d’e-mail transactionnel** (les deux notifications et 
   <div style="white-space: pre-line;">{{ params.message }}</div>
   ```
 
-- **Accusé de réception de contact : inviter à répondre avec un CV.** Les candidats écrivent via le formulaire de contact (sujets « Postuler dans l’équipe » ou « Demander un stage »). Ajouter par exemple : « Pour joindre votre CV, répondez simplement à cet e-mail. » Ça fonctionne parce que la réponse arrive à `contact@ecolemontessorinantes.com`.
+- **Accusé de réception de contact.** Il sert aussi aux candidatures et aux stages. Il peut rappeler qu’on peut envoyer un CV en répondant : la réponse arrive à `contact@ecolemontessorinantes.com`.
 - **Double confirmation.** Le modèle doit contenir un **bouton (ou un lien) dont l’adresse est `{{ params.DOIurl }}`**. Brevo remplace cette adresse par le lien de confirmation propre à chaque personne. Sans elle, personne ne peut confirmer son abonnement.
 
 ### 5. Reporter les numéros dans le code
@@ -145,6 +177,15 @@ Le temps est mesuré par le navigateur depuis l’ouverture de la page (pas par 
 | **Le message contient un lien ou une adresse de site** | Une alerte rouge sous le champ du message (« Votre message n’est pas parti : … le formulaire n’accepte pas les liens… »), le champ est encadré et le curseur y revient | Rien n’est envoyé à Brevo (la route répond 422). Contrairement au robot, le visiteur est prévenu : une personne retire le lien et renvoie, ou écrit à l’adresse indiquée. Une ligne `refus-lien` est notée dans les journaux. Voir « Protection contre le spam ». |
 | **Le message dépasse la taille permise** ou un champ est invalide | « L’envoi n’a pas abouti » + repli messagerie | Les limites sont les mêmes que celles des champs de la page. |
 
+Pour les candidatures, s’ajoutent :
+
+| Situation | Ce que voit le visiteur | Ce qu’il faut savoir |
+| --- | --- | --- |
+| **CV ou lien refusé** | Une alerte rouge sous le champ concerné, sans perdre le reste | Route 422. Journaux : `refus-cv-type`, `refus-cv-taille`, `refus-cv-chiffre`, `refus-lien-profil` |
+| **Brevo ne répond pas à temps** | « Votre candidature est peut-être déjà partie » | Route 504. Vérifier dans Brevo si l’e-mail est parti |
+| **La fiche n’a pas pu être créée** (attribut absent, par exemple) | « Merci » | L’e-mail et le CV sont arrivés, mais la personne n’est pas dans la liste : l’ajouter à la main. Journaux : `contact` |
+| **La liste n’a pas pu être lue** | « Merci » | L’e-mail demande d’ajouter la fiche à la main. Journaux : `lecture` |
+
 ### Lire les journaux dans Vercel
 
 Dans Vercel, ouvrir le projet, **Logs**, et chercher **`[formulaire]`**. Chaque ligne ressemble à :
@@ -171,15 +212,15 @@ Deux protections, toutes gratuites et invisibles pour un visiteur ordinaire (log
 | **Pas de lien dans les textes libres** (nom, structure, rentrée souhaitée, message) : `http://`, `www.`, `exemple.com`, `wa.me/…` | La publicité envoyée depuis de vrais navigateurs (les spams de novembre 2026 contenaient tous un lien) | Une alerte rouge sous le champ du message |
 
 - Une **adresse e-mail** dans le message n’est pas un lien : elle est acceptée.
-- **Conséquence pour l’école** : un candidat ou un partenaire ne peut plus coller l’adresse de son site ou de son profil dans le formulaire. Le message d’explication l’invite à la retirer ou à écrire par sa messagerie, et l’accusé de réception permet de répondre avec un lien ou un CV.
+- **Conséquence pour l’école** : un partenaire ne peut pas coller l’adresse de son site dans le formulaire. Le message d’explication l’invite à la retirer ou à écrire par sa messagerie. Un candidat a un champ réservé pour son lien.
 - **Mesurer l’effet** : dans les journaux Vercel, compter les lignes `refus-lien`. Si de vrais visiteurs se plaignent, la liste des extensions reconnues est dans `src/lib/formulaires/antispam.ts`.
 - Le **téléphone** n’est pas contrôlé : le champ est facultatif, un spammeur le laisse vide, et un format imposé gênerait les parents (deux numéros, « le soir »…).
 
-**Si le spam continue** (messages sans lien), l’étape suivante est un captcha invisible, **Cloudflare Turnstile** : gratuit, sans case à cocher ni image à déchiffrer dans la plupart des cas, sans cookie publicitaire. Il demande un compte Cloudflare (gratuit), une clé publique dans les pages, une clé secrète dans Vercel (comme `BREVO_API_KEY`) et une mention dans le texte sous les formulaires. Une limitation du nombre d’envois par adresse IP est possible aussi, par une règle du pare-feu de Vercel (réglage dans Vercel, sans code ; disponibilité dans l’offre de l’école à vérifier).
+**Si le spam continue** (messages sans lien), l’étape suivante est un captcha invisible, **Cloudflare Turnstile** : gratuit, sans case à cocher ni image à déchiffrer dans la plupart des cas, sans cookie publicitaire. Il demande un compte Cloudflare (gratuit), une clé publique dans les pages, une clé secrète dans Vercel (comme `BREVO_API_KEY`) et une mention dans le texte sous les formulaires. La limitation du nombre d’envois par adresse IP se règle dans le pare-feu de Vercel : voir « Candidatures et stages », « Mise en service ».
 
 ## Hébergement Docker / nginx
 
-Le site publié par Vercel contient une petite partie serveur : la route `/api/formulaire`. Les pages, elles, restent du HTML statique, construit dans `dist/client`.
+Le site publié par Vercel contient une petite partie serveur : les routes `/api/formulaire` et `/api/candidature`. Les pages, elles, restent du HTML statique, construit dans `dist/client`.
 
 L’image **Docker/nginx** (`Dockerfile.vercel`) ne copie que ces pages statiques : elle n’a **pas de partie serveur**. Les formulaires y fonctionnent donc en **mode messagerie** (le visiteur voit « L’envoi n’a pas abouti » et utilise « Ouvrir ma messagerie »). C’est voulu : le visiteur peut toujours écrire par sa messagerie, mais rien n’est envoyé à Brevo.
 
@@ -205,7 +246,7 @@ Lors du premier test réel, envoyer un message contenant par exemple `Tom & Jerr
 - [ ] Double confirmation pour une **adresse déjà abonnée** à la lettre : noter ce que Brevo répond (erreur, ou nouveau mail de confirmation) et vérifier que le visiteur voit un message cohérent.
 - [ ] Brevo accepte les **paramètres vides** (téléphone, structure, rentrée, âge laissés vides) sans refuser l’envoi.
 - [ ] **Caractères spéciaux dans les objets d’e-mail** : si l’objet d’un modèle utilise `{{ params.* }}` (par exemple `{{ params.sujet }}`), vérifier que `’`, `&`, `<` s’affichent correctement et ne sont pas neutralisés deux fois dans l’objet.
-- [ ] **Durée de la fonction** (Fluid compute / `maxDuration` dans Vercel) : une fonction qui s’arrête avant la fin (504) alors que la notification est déjà partie ferait croire à un échec ; chaque appel Brevo est limité à 8 secondes, la durée maximale de la fonction doit être supérieure au total des appels en série (jusqu’à environ 24 secondes : notification, contact, confirmation).
+- [ ] **Durée de la fonction** (Fluid compute / `maxDuration` dans Vercel) : une fonction qui s’arrête avant la fin (504) alors que la notification est déjà partie ferait croire à un échec ; chaque appel Brevo est limité à 8 secondes, la durée maximale de la fonction doit être supérieure au total des appels en série (jusqu’à environ 24 secondes : notification, contact, confirmation ; environ 62 secondes pour une candidature avec CV).
 
 ### Prérequis avant la mise en ligne
 
@@ -220,4 +261,4 @@ Les mentions sous les formulaires annoncent une conservation des informations **
 
 ### Hors périmètre
 
-Une page complète de politique de confidentialité et mentions légales, un CAPTCHA et une limitation du nombre d’envois par adresse IP ne sont pas en place. Pour ces deux derniers, voir « Protection contre le spam ».
+Une page complète de politique de confidentialité et mentions légales et un CAPTCHA ne sont pas en place. Pour ce dernier, voir « Protection contre le spam ».

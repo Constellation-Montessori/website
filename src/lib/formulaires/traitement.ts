@@ -16,14 +16,15 @@ interface Dependances {
   readonly journal: Journal;
 }
 
-/** Les modèles Brevo reçoivent des textes déjà neutralisés : un visiteur ne peut pas injecter de HTML. */
-const neutraliser = (params: Record<string, string>) => Object.fromEntries(Object.entries(params).map(([cle, valeur]) => [cle, echapper(valeur)]));
-const ouiNon = (valeur: boolean) => (valeur ? 'oui' : 'non');
-const statutDe = (erreur: unknown) => (erreur instanceof ErreurBrevo ? erreur.statut : null);
+/** Les modèles Brevo reçoivent des textes déjà neutralisés : un visiteur ne peut injecter ni HTML, ni variable de modèle ({{ … }}). */
+export const neutraliser = (params: Record<string, string>) => Object.fromEntries(Object.entries(params).map(([cle, valeur]) => [cle, echapper(valeur).replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')]));
+export const ouiNon = (valeur: boolean) => (valeur ? 'oui' : 'non');
+export const statutDe = (erreur: unknown) => (erreur instanceof ErreurBrevo ? erreur.statut : null);
 
 /**
  * L'accusé de réception part vers n'importe quelle adresse saisie par le visiteur : il ne reprend donc
  * aucun texte libre (nom, message…), seulement des valeurs issues de listes fermées (sujet, tranche d'âge).
+ * Le nom n'est pas non plus donné comme nom de destinataire.
  * Sinon le formulaire servirait à envoyer un texte choisi, depuis l'expéditeur de l'école, à un tiers.
  */
 interface Envoi {
@@ -97,7 +98,7 @@ export const traiter = async (demande: Demande, { client, config, origine, journ
       if (envoi.lettre) await auMieux('confirmation', () => confirmation(envoi.visiteur.email));
     })(),
     // Répondre à l'accusé écrit toujours à l'école (ex. pour envoyer un CV), quel que soit l'expéditeur du modèle.
-    auMieux('accuse', () => client.envoyerModele({ modele: envoi.accuse.modele, a: envoi.visiteur, repondreA: config.ecole, params: neutraliser(envoi.accuse.params) })),
+    auMieux('accuse', () => client.envoyerModele({ modele: envoi.accuse.modele, a: { email: envoi.visiteur.email }, repondreA: config.ecole, params: neutraliser(envoi.accuse.params) })),
   ]);
   return 'envoye';
 };

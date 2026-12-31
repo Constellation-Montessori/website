@@ -29,3 +29,19 @@ export const brevo: ConfigBrevo = {
 /** Vrai quand chaque liste et chaque modèle a un numéro Brevo. */
 export const estConfiguree = (config: ConfigBrevo): boolean =>
   [...Object.values(config.listes), ...Object.values(config.modeles)].every((numero) => Number.isInteger(numero) && numero > 0);
+
+/**
+ * Candidatures et demandes de stage (/api/candidature). Séparées de ConfigBrevo : un numéro manquant ici
+ * met seulement les candidatures en mode messagerie, jamais le formulaire des parents.
+ */
+export interface ConfigCandidatures {
+  /** Liste « Candidatures », consultée par le dirigeant. */
+  readonly liste: number;
+  /** Modèle « Notification candidature » (docs/modeles-brevo/notification-candidature.html). */
+  readonly modeleNotification: number;
+}
+
+export const candidatures: ConfigCandidatures = { liste: 8, modeleNotification: 7 };
+
+export const candidaturesConfigurees = ({ liste, modeleNotification }: ConfigCandidatures): boolean =>
+  [liste, modeleNotification].every((numero) => Number.isInteger(numero) && numero > 0);

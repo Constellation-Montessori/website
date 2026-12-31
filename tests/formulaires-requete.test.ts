@@ -59,6 +59,8 @@ describe('traiterRequete', () => {
     expect((await traiterRequete(requete(gros), deps)).status).toBe(413);
   });
 
+  test('garde sa limite de 16 Ko', () => expect(TAILLE_MAX_OCTETS).toBe(16_384));
+
   test('répond 503 sans clé API', async () => {
     const { appels, deps } = preparer();
     expect((await traiterRequete(requete(), { ...deps, cleApi: undefined })).status).toBe(503);
