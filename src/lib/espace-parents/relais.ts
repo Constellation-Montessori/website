@@ -1,5 +1,5 @@
-// Relais POST /api/espace-parents : la page /espace-parents → ce relais (Vercel) → l'appli Google Apps Script.
-// Voir docs/espace-parents.md.
+// Relais POST /api/espace-parents : la page /espace-parents → ce relais (Vercel) → la copie du classeur (Redis),
+// où tourne le code de l'appli Google Apps Script (hybride.ts). Voir docs/espace-parents.md.
 //
 // Pourquoi un relais : Safari sur iPhone efface au bout de 7 jours tout ce qu'un script range (localStorage,
 // cookie posé en JavaScript). Un cookie posé PAR LE SERVEUR du même site, lui, dure ce qu'on lui demande.
@@ -9,17 +9,17 @@
 // Ce que fait le relais, dans l'ordre :
 //  1. méthode, origine (même site), taille, fonction autorisée ;
 //  2. « seDeconnecter » : efface le cookie, sans appeler Apps Script ;
-//  3. fonction qui demande d'être connecté : sans cookie, répond CONNEXION_REQUISE sans appeler Apps Script ;
+//  3. fonction qui demande d'être connecté : sans cookie, répond CONNEXION_REQUISE tout de suite ;
 //     sinon, ajoute le jeton en premier argument ;
-//  4. appelle Apps Script avec la clé du site (ESPACE_PARENTS_CLE) ;
+//  4. répond depuis la copie (hybride.ts) ; seule la gestion des missions appelle Apps Script (clé ESPACE_PARENTS_CLE),
+//     puis la copie se remet à jour ;
 //  5. range le jeton reçu (connexion, chargement) dans le cookie et le retire de la réponse ;
-//     ajoute les liens de l'Accueil (liens.ts) à la réponse de chargerTout, donc seulement après un jeton accepté.
+//     ajoute les liens de l'Accueil (liens.ts) à la réponse de chargerTout, donc seulement après un jeton accepté ;
+//  6. demanderCercle : envoie le courriel au coordinateur du pôle (modèle Brevo), et ne renvoie à la page que
+//     { courriel: oui ou non } (jamais l'adresse du coordinateur).
 // Toute la logique est ici, sans Astro ni réseau, pour être testée (tests/espace-parents-relais.test.ts).
-//
-// Modèle hybride (hybride.ts) : si une copie du classeur est dans Redis, l'étape 4 se fait sur cette copie,
-// avec le même code qu'Apps Script, sans appeler Google ; les écritures partent ensuite en arrière-plan.
-import type { Fetch } from '../brevo';
-import { ECRITURES, tirerInstantane, traiterHybride, type DependancesHybride } from './hybride';
+import { creerClientBrevo, type Fetch } from '../brevo';
+import type { Copie } from './hybride';
 import { origineDuSite } from '../origine';
 import type { Rubrique } from './liens';
 
@@ -40,7 +40,7 @@ const SANS_CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']
 const AVEC_CONNEXION = new Set([
   'chargerTout', 'inscrire', 'desinscrire', 'commenterInscription', 'getPeri', 'changerPresence', 'copierSemaine',
   'getPointage', 'getSemainePeri', 'enregistrerPointages', 'creerMission', 'modifierMission', 'annulerMission',
-  'designerPersonne', 'retirerPersonne',
+  'designerPersonne', 'retirerPersonne', 'demanderCercle', 'repondreDemandeCercle',
 ]);
 /**
  * Gestion des missions par les administrateurs et les référents : toujours faite par Apps Script (jamais sur la copie), qui ajoute
@@ -60,8 +60,10 @@ interface Dependances {
   /** Liens de l'Accueil, déjà filtrés (rubriquesAffichees). */
   readonly liens: ReadonlyArray<Rubrique>;
   readonly delaiMs?: number;
-  /** Modèle hybride (copie du classeur dans Redis) : absent = tout passe par Apps Script. */
-  readonly hybride?: Omit<DependancesHybride, 'appeler' | 'journal' | 'cleSite' | 'fetch'>;
+  /** Courriels de l'Espace parents (Brevo) : clé BREVO_API_KEY et numéro du modèle (0 = pas encore créé, rien n'est envoyé). */
+  readonly courriels?: { readonly cleApi: string | undefined; readonly demandeCercle: number };
+  /** La copie du classeur (hybride.ts, creerCopie) ; absente = configuration incomplète, rien ne répond. */
+  readonly copie: Copie | undefined;
 }
 
 type Corps = { ok: true; resultat: unknown } | { ok: false; erreur: string };
@@ -157,24 +159,21 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
   let args = corps.args;
   if (AVEC_CONNEXION.has(fonction)) {
     const jeton = lireCookie(requete);
-    // Pas de cookie : inutile de déranger Apps Script, l'écran de connexion s'affiche tout de suite.
+    // Pas de cookie : l'écran de connexion s'affiche tout de suite.
     if (!estJeton(jeton)) return erreur(200, ERREUR_CONNEXION, jeton ? cookieJeton(requete, '') : undefined);
     args = [jeton, ...args];
   }
 
-  if (!deps.urlScript || !deps.cle) {
+  if (!deps.urlScript || !deps.cle || !deps.copie) {
     deps.journal({ fonction, etape: 'configuration-manquante', statut: null });
     return erreur(503, INDISPONIBLE);
   }
 
   const debut = performance.now();
-  const appeler = (f: string, a: unknown[]) => appelerScript(deps, f, a).catch(() => null);
-  const dependances = deps.hybride ? { ...deps.hybride, appeler, journal: deps.journal, cleSite: deps.cle, fetch: deps.fetch } : null;
-  let reponse: Corps | null = null;
-  if (dependances) reponse = await traiterHybride(dependances, fonction, args);
-  const chemin = { nom: reponse ? 'hybride' : 'apps-script', debut };
-
-  if (!reponse) {
+  let reponse: Corps | null;
+  let chemin = { nom: 'hybride', debut };
+  if (GESTION_MISSIONS.has(fonction)) {
+    chemin = { nom: 'apps-script', debut };
     try {
       reponse = await appelerScript(deps, fonction, args);
     } catch {
@@ -182,19 +181,19 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
       return erreur(502, INJOIGNABLE);
     }
     if (!reponse) return erreur(502, INJOIGNABLE);
-    // Écriture faite directement dans le classeur (copie absente ou en panne) : la copie se remet à jour.
-    if (dependances && reponse.ok && ECRITURES.has(fonction)) dependances.attendre(tirerInstantane(dependances));
+    // Clé du site refusée par Apps Script : erreur de configuration (Vercel ou propriétés du script).
+    if (!reponse.ok && (reponse.erreur === 'Accès refusé.' || reponse.erreur === 'Fonction inconnue.')) {
+      deps.journal({ fonction, etape: 'apps-script-refus', statut: null });
+      return erreur(503, INDISPONIBLE);
+    }
     // Mission créée, modifiée ou annulée par un administrateur : la copie se remet à jour tout de suite.
-    if (dependances && reponse.ok && GESTION_MISSIONS.has(fonction)) dependances.attendre(tirerInstantane(dependances, { forcer: true }));
+    if (reponse.ok) deps.copie.resynchroniser();
+  } else {
+    reponse = await deps.copie.repondre(fonction, args);
   }
 
   if (!reponse.ok) {
     if (reponse.erreur.includes(ERREUR_CONNEXION)) return erreur(200, ERREUR_CONNEXION, cookieJeton(requete, ''));
-    // Clé du site refusée par Apps Script : erreur de configuration (Vercel ou propriétés du script).
-    if (reponse.erreur === 'Accès refusé.' || reponse.erreur === 'Fonction inconnue.') {
-      deps.journal({ fonction, etape: 'apps-script-refus', statut: null });
-      return erreur(503, INDISPONIBLE);
-    }
     return erreur(200, reponse.erreur);
   }
 
@@ -208,5 +207,41 @@ export const traiterEspaceParents = async (requete: Request, deps: Dependances):
     const resultat = fonction === 'chargerTout' ? { ...reste, liens: deps.liens } : true;
     return repondre(200, { ok: true, resultat }, cookieJeton(requete, jeton), chemin);
   }
+  if (fonction === 'demanderCercle') {
+    const courriel = await envoyerCourrielCercle(deps, (reponse.resultat as { courriel?: unknown } | null)?.courriel);
+    return repondre(200, { ok: true, resultat: { courriel } }, undefined, chemin);
+  }
   return repondre(200, { ok: true, resultat: reponse.resultat }, undefined, chemin);
+};
+
+interface CourrielCercle {
+  a: { email: string; nom: string };
+  repondreA: { email: string; nom: string } | null;
+  params: Record<string, string>;
+  dev: boolean;
+}
+
+/**
+ * Courriel au coordinateur du pôle (CourrielCercle de Gouvernance.ts), après l'enregistrement de la demande.
+ * Faux = personne n'est prévenu (pas de coordinateur, modèle pas configuré, Brevo en échec) : la page
+ * invite alors le parent à prévenir le pôle. La demande reste enregistrée dans tous les cas.
+ */
+const envoyerCourrielCercle = async (deps: Dependances, courriel: unknown): Promise<boolean> => {
+  if (!courriel || typeof courriel !== 'object') return false;
+  const c = courriel as CourrielCercle;
+  if (c.dev) return true; // mode dev : rien ne part, comme le SMS
+  const modele = deps.courriels?.demandeCercle ?? 0;
+  if (!deps.courriels?.cleApi || !(modele > 0)) {
+    deps.journal({ fonction: 'demanderCercle', etape: 'courriel-non-configure', statut: null });
+    return false;
+  }
+  try {
+    await creerClientBrevo({ cleApi: deps.courriels.cleApi, fetch: deps.fetch }).envoyerModele({
+      modele, a: c.a, repondreA: c.repondreA ?? undefined, params: c.params,
+    });
+    return true;
+  } catch (e) {
+    deps.journal({ fonction: 'demanderCercle', etape: 'courriel-refuse', statut: (e as { statut?: number | null }).statut ?? null });
+    return false;
+  }
 };

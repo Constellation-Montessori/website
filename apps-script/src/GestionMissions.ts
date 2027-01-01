@@ -90,7 +90,6 @@ function creerMission(jeton: string, nomChoisi: string, saisie: SaisieMission): 
   });
   // Hors du verrou : ajouterMissionsRecurrentes_ prend le sien.
   if (jusquAu) ajouterMissionsRecurrentes_();
-  viderMissionsPeri_([m.date]);
   return missionsAVenir_();
 }
 
@@ -214,7 +213,6 @@ function retirerMissionsFermees_(): string {
     journaliser_('appli (nuit)', 'retrait (école fermée)', retirees.map((r) => r.mission), retirees.map((r) => r.ligne));
     for (const r of retirees.slice().sort((a, b) => b.ligne - a.ligne)) sh.deleteRow(r.ligne);
     SpreadsheetApp.flush();
-    viderMissionsPeri_(retirees.map((r) => r.mission.date));
     return `Fermetures : ${retirees.length} mission(s) sans inscrit retirée(s) (${retirees.map((r) => `${r.mission.date} ${r.mission.intitule}`).join(', ')}).`;
   });
 }
@@ -329,7 +327,6 @@ function ecrireMissions_(
     SpreadsheetApp.flush();
     return touchees;
   });
-  viderMissionsPeri_(dates);
   return missionsAVenir_();
 }
 

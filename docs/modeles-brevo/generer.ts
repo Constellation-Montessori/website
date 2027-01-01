@@ -1,7 +1,8 @@
 // Génère les modèles d’e-mail Brevo (V1) aux couleurs du site : bun docs/modeles-brevo/generer.ts
 // Les fichiers .html produits se collent dans l’éditeur HTML de Brevo (« Coder votre propre modèle »).
 // `logo-email.png` est à téléverser dans Brevo, puis son adresse remplace `logo-email.png` dans chaque modèle.
-// Variables : uniquement celles envoyées par src/lib/formulaires/traitement.ts (voir docs/formulaires-brevo.md).
+// Variables : uniquement celles envoyées par src/lib/formulaires/traitement.ts (voir docs/formulaires-brevo.md),
+// et pour la demande de cercle, celles de demanderCercle (apps-script/src/Gouvernance.ts, voir docs/espace-parents.md).
 
 const couleurs = {
   sable: '#f7f1e6',
@@ -201,6 +202,21 @@ const modeles: ReadonlyArray<Modele> = [
       bouton('{{ params.DOIurl }}', 'Je confirme mon inscription'),
       paragraphe('<span style="font-size:14px;">Si vous n’êtes pas à l’origine de cette demande, ignorez simplement cet e-mail : vous ne serez pas inscrit.</span>'),
       signature,
+    ].join('\n'),
+  },
+  {
+    fichier: 'demande-cercle.html',
+    objet: 'Espace parents : {{ params.parent }} demande à rejoindre le cercle {{ params.cercle }}',
+    apercu: 'Une demande pour rejoindre un cercle de votre pôle.',
+    surtitre: 'Espace parents · Gouvernance',
+    titre: 'Une demande pour rejoindre un cercle',
+    corps: [
+      paragraphe('Bonjour {{ params.coordinateur }},'),
+      paragraphe('<strong style="color:#316573;">{{ params.parent }}</strong> demande à rejoindre le cercle « {{ params.cercle }} » du pôle {{ params.pole }}.'),
+      paragraphe('Pour accepter ou refuser, ouvrez la rubrique Gouvernance de l’Espace parents : la demande est en haut de la page. Si vous acceptez, la personne est ajoutée au cercle.'),
+      bouton('https://www.ecolemontessorinantes.com/espace-parents#gouvernance', 'Répondre à la demande'),
+      paragraphe('{{ params.contact }}'),
+      paragraphe('<span style="font-size:14px;">Courriel envoyé automatiquement par l’Espace parents des Petons dans l’Herbe.</span>'),
     ].join('\n'),
   },
 ];

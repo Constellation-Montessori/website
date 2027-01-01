@@ -16,7 +16,7 @@
  *    au moins tous les 60 jours.
  *
  * Qui peut se connecter : les parents de l'onglet parents dont la case « actif » est cochée
- * (voir Parents.ts). Un numéro égale un parent. Décocher « actif » coupe l'accès en 10 minutes au plus (cache).
+ * (voir Parents.ts). Un numéro égale un parent. Décocher « actif » coupe l'accès dès que l'instantané arrive sur le site.
  *
  * Propriétés du script :
  *  - SECRET_JETON      : secret de signature (créé tout seul). Ne jamais le partager.

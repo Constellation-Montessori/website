@@ -38,13 +38,19 @@ essai('connexion : un salarié inactif ne reçoit pas de code par SMS', () => {
   t.b.appeler('demanderCodeConnexion', [TELEPHONES.antoine]);
   assert.deepEqual(t.b.sms.map((m) => '+' + m.recipient), [TELEPHONES.antoine]);
 });
-/** Appel par le site (doPost), avec la clé de production ou de dev. Renvoie le résultat, ou lève l'erreur reçue. */
-const site = (t, fonction, args, cle = CLE_BANC) => {
-  const r = t.b.poster({ cle, fonction, args });
+/** Appel par le site (sur sa copie, comme moteur.ts), en production ou en mode dev. Renvoie le résultat, ou lève l'erreur reçue. */
+const site = (t, fonction, args, enDev = false) => {
+  const r = t.b.site(fonction, args, enDev);
   if (!r.ok) throw new Error(r.erreur);
   return r.resultat;
 };
-const dev = (t, fonction, args) => site(t, fonction, args, CLE_BANC_DEV);
+const dev = (t, fonction, args) => site(t, fonction, args, true);
+/** Appel par le site à Apps Script (doPost, clé de production) : gestion des missions et synchro. */
+const script = (t, fonction, args) => {
+  const r = t.b.poster({ cle: CLE_BANC, fonction, args });
+  if (!r.ok) throw new Error(r.erreur);
+  return r.resultat;
+};
 
 essai('connexion : avec la clé de production, SMS envoyé, 000000 refusé, 3 envois par heure au plus', () => {
   const t = nouveau();
@@ -113,15 +119,17 @@ essai('doPost : sans la clé du site, ou avec une mauvaise, rien ne répond', ()
   delete t.b.proprietes.CLE_SITE; delete t.b.proprietes.CLE_SITE_DEV;
   assert.deepEqual(t.b.poster({ cle: '', fonction: 'demanderCodeConnexion', args: [] }), { ok: false, erreur: 'Accès refusé.' });
 });
-essai('doPost : seules les fonctions de la page sont appelables (pas l’éditeur, pas les privées)', () => {
+essai('doPost : seules la gestion des missions et la synchro sont appelables (pas la page, pas l’éditeur, pas les privées)', () => {
   const t = nouveau();
-  for (const fonction of ['deconnecterTout', 'viderCache', 'installerSite', 'recalculerSynthesePeri', 'signerJeton_', 'doPost', 'constructor', 'toString']) {
+  for (const fonction of ['chargerTout', 'demanderCodeConnexion', 'inscrire', 'deconnecterTout', 'installerSite', 'recalculerSynthesePeri',
+    'signerJeton_', 'doPost', 'constructor', 'toString']) {
     assert.deepEqual(t.b.poster({ cle: CLE_BANC, fonction, args: [] }), { ok: false, erreur: 'Fonction inconnue.' });
   }
   assert.equal(t.b.proprietes.GENERATION_JETONS, undefined);
 });
-essai('doPost : les fonctions connectées vérifient le jeton (CONNEXION_REQUISE sinon)', () => {
+essai('les fonctions connectées vérifient le jeton (CONNEXION_REQUISE sinon)', () => {
   const t = nouveau();
+  assert.deepEqual(t.b.poster({ cle: CLE_BANC, fonction: 'annulerMission', args: ['', ''] }), { ok: false, erreur: 'CONNEXION_REQUISE' });
   assert.throws(() => site(t, 'chargerTout', ['', '']), /CONNEXION_REQUISE/);
   assert.throws(() => site(t, 'getPeri', ['faux.jeton.x', '', '']), /CONNEXION_REQUISE/);
   const r = site(t, 'chargerTout', [t.b.jeton('marc'), '']);
@@ -137,7 +145,7 @@ essai('installerSite : crée les trois clés une seule fois', () => {
   assert.ok(CLE_SYNCHRO_SITE.length >= 32 && CLE_SYNCHRO_SITE !== CLE_SITE);
   assert.match(t.b.appeler('installerSite', []), /Les trois clés existaient déjà/);
   assert.equal(t.b.proprietes.CLE_SITE, CLE_SITE);
-  assert.equal(t.b.poster({ cle: CLE_SITE, fonction: 'demanderCodeConnexion', args: [TELEPHONES.antoine] }).ok, true);
+  assert.equal(t.b.poster({ cle: CLE_SITE, fonction: 'exporterEtat', args: [] }).ok, true);
 });
 essai('doGet : l’ancienne adresse renvoie vers l’Espace parents du site', () => {
   const t = nouveau();
@@ -1009,7 +1017,6 @@ essai('bénévoles du périscolaire : lus dans les missions « Périscolaire »,
   // …jusqu'à ce qu'il soit inscrit à une mission Périscolaire aujourd'hui (saisie à la main dans le classeur).
   const mi = b.ss.getSheetByName('missions');
   mi.lignes.find((l) => l[0] === 'jeu. 03/12/2026' && l[3] === '17:15')[8] = 'Marc DURAND';
-  b.appeler('viderCache', []);
   const r = t.tout('marc');
   assert.equal(r.personne.encadrant, true);
   assert.ok(r.pointage.adultes.some((a) => a.id === 'P002' && a.prevu));
@@ -1136,7 +1143,7 @@ essai('synchro : exporterEtat envoie les onglets utiles, sans les colonnes inuti
   const t = nouveau('09:00');
   const ins = t.b.ss.getSheetByName('peri_inscriptions');
   ins.lignes.push([new Date('2026-10-01T10:00:00Z'), '2026-10-05', 'matin', 'E01', 'present', 'P001 Lise MAROT']); // trop vieille
-  const e = site(t, 'exporterEtat', []);
+  const e = script(t, 'exporterEtat', []);
   assert.equal(e.protocole, 1);
   assert.equal(e.seq, 0);
   assert.equal(e.fenetre.debut, '2026-11-23');
@@ -1166,7 +1173,7 @@ essai('synchro : appliquerOperations recopie les écritures du site, une seule f
   const op2 = { seq: 2, faitLe: '2026-12-03T08:01:00.000Z', fonction: 'changerPresence', mutations: [
     { type: 'ajout', onglet: 'peri_inscriptions', lignes: [{ horodatage: { $date: '2026-12-03T08:01:00.000Z' }, date: '2026-12-07',
       creneau: 'matin', enfant_id: 'E01', statut: 'present', par: 'P001 Lise MAROT' }] }] };
-  const r = site(t, 'appliquerOperations', [[op2, opInscription(1)]]);
+  const r = script(t, 'appliquerOperations', [[op2, opInscription(1)]]);
   assert.deepEqual(r, { derniere: 2, resultats: [{ seq: 1, ok: true }, { seq: 2, ok: true }] });
   const m = t.b.ss.getSheetByName('missions').objets()[4];
   assert.equal(m.benevole_1, 'Claire BUREAU');
@@ -1175,23 +1182,23 @@ essai('synchro : appliquerOperations recopie les écritures du site, une seule f
   assert.ok(journal.lignes[1][0] instanceof Date || typeof journal.lignes[1][0] === 'object'); // vraie date dans le classeur
   assert.equal(t.b.ss.getSheetByName('peri_inscriptions').objets().at(-1).date, '2026-12-07');
   // Renvoi (réponse perdue) : rien n'est écrit deux fois.
-  const r2 = site(t, 'appliquerOperations', [[opInscription(1), op2]]);
+  const r2 = script(t, 'appliquerOperations', [[opInscription(1), op2]]);
   assert.deepEqual(r2.resultats.map((x) => x.ok), [true, true]);
   assert.equal(journal.objets().length, 1);
-  assert.equal(site(t, 'exporterEtat', []).seq, 2);
+  assert.equal(script(t, 'exporterEtat', []).seq, 2);
 });
 
 essai('synchro : une case de mission modifiée à la main entre-temps refuse toute l’opération', () => {
   const t = nouveau('09:00');
   const missions = t.b.ss.getSheetByName('missions');
   missions.lignes[5][7] = 'Marc DURAND'; // quelqu'un a pris la case à la main
-  const r = site(t, 'appliquerOperations', [[opInscription(1)]]);
+  const r = script(t, 'appliquerOperations', [[opInscription(1)]]);
   assert.equal(r.resultats[0].ok, false);
   assert.match(r.resultats[0].raison, /modifiée entre-temps/);
   assert.equal(missions.objets()[4].benevole_1, 'Marc DURAND');
   assert.equal(t.b.ss.getSheetByName('journal').objets().length, 0); // rien de l'opération n'est écrit
   // Ligne déplacée à la main (autre mission à cette ligne) : refusée aussi.
-  const r2 = site(t, 'appliquerOperations', [[{ ...opInscription(2), mutations: [{ ...opInscription(2).mutations[0], ligne: 7 }] }]]);
+  const r2 = script(t, 'appliquerOperations', [[{ ...opInscription(2), mutations: [{ ...opInscription(2).mutations[0], ligne: 7 }] }]]);
   assert.match(r2.resultats[0].raison, /planning a été modifié/);
   assert.equal(r2.derniere, 2);
 });
@@ -1207,6 +1214,106 @@ essai('synchro : une modification à la main pousse l’instantané au site', ()
   assert.equal(t.b.slack[0].url, 'https://site.test/api/espace-parents/synchro');
   assert.equal(t.b.slack[0].protocole, 1);
   assert.ok(t.b.slack[0].onglets.missions);
+});
+
+essai('gouvernance : chargerTout envoie les pôles, les cercles, les membres et les demandes de la personne', () => {
+  const t = nouveau();
+  const g = t.tout('lise').gouvernance;
+  assert.deepEqual(g.map((p) => p.nom), ['Pédagogie & Vie de l’école', 'Opérations']);
+  assert.equal(g[0].coordinateur, 'Claire BUREAU');
+  assert.equal(g[1].coordinateur, '');
+  const ev = g[0].cercles[0];
+  assert.deepEqual([...ev.responsabilites], ['Organiser les fêtes', 'Gérer la logistique']);
+  assert.deepEqual(ev.membres.map((m) => [m.nom, m.referent]), [['Thomas PETIT', true], ['Lise MAROT', false]]);
+  assert.equal(ev.membre, true);
+  assert.equal(ev.slack, 'https://slack.test/evenements');
+  assert.equal(g[0].cercles[1].slack, ''); // pas en https:// : pas de lien
+  assert.deepEqual(g[1].cercles[0].membres.map((m) => m.nom), ['l’équipe éducative']);
+  assert.equal(t.tout('marc').gouvernance[1].cercles[0].demande, true);
+  assert.equal(g[1].cercles[0].demande, false);
+  // Sans les onglets : null, et le reste de la page s'affiche.
+  for (const o of ['poles', 'cercles', 'cercle_membres', 'demandes_cercles']) t.b.ss.feuilles.splice(t.b.ss.feuilles.findIndex((x) => x.nom === o), 1);
+  t.b.cache.clear();
+  const r = t.tout('lise');
+  assert.equal(r.gouvernance, null);
+  assert.ok(r.missions.length);
+});
+
+essai('gouvernance : demanderCercle ajoute une ligne en attente et renvoie le courriel au coordinateur ; pas deux fois', () => {
+  const t = nouveau();
+  const { courriel } = t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'Événements']);
+  const demandes = t.b.ss.getSheetByName('demandes_cercles').objets();
+  assert.equal(demandes.length, 2);
+  assert.equal(demandes[1].cercle, 'evenements');
+  assert.equal(demandes[1].parent, 'P002 Marc DURAND');
+  assert.equal(demandes[1].statut, 'en_attente');
+  // Le site envoie ce courriel (modèle Brevo) : Apps Script n'envoie rien.
+  assert.deepEqual(courriel.a, { email: 'claire@test.fr', nom: 'Claire BUREAU' });
+  assert.deepEqual(courriel.repondreA, { email: 'marc@test.fr', nom: 'Marc DURAND' });
+  assert.equal(courriel.params.parent, 'Marc DURAND');
+  assert.equal(courriel.params.cercle, 'Événements');
+  assert.match(courriel.params.contact, /répondez simplement/);
+  assert.equal(courriel.dev, false);
+  assert.equal(t.tout('marc').gouvernance[0].cercles[0].demande, true);
+  assert.throws(() => t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'evenements']), /déjà envoyée/);
+  assert.throws(() => t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'evenements']), /déjà partie/);
+  assert.throws(() => t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'inconnu']), /n’existe plus/);
+  // Pôle sans coordinateur : la demande est gardée, sans courriel.
+  assert.deepEqual(t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'finances']), { courriel: null });
+  // Mode dev (clé CLE_SITE_DEV) : le courriel est marqué dev, le site ne l'envoie pas.
+  assert.equal(dev(t, 'demanderCercle', [t.b.jeton('thomas'), '', 'temps_accueil']).courriel.dev, true);
+});
+
+essai('gouvernance : la coordination du pôle accepte ou refuse une demande dans la page', () => {
+  const t = nouveau();
+  const onglet = (nom) => t.b.ss.getSheetByName(nom);
+  const repondre = (qui, cercle, id, accepter) => t.b.appeler('repondreDemandeCercle', [t.b.jeton(qui), '', cercle, id, accepter]);
+  const aTraiter = (qui) => t.tout(qui).gouvernance.flatMap((p) => p.cercles).flatMap((c) => c.aTraiter.map((d) => `${c.code} ${d.id} ${d.nom}`));
+  // Opérations n'a pas de coordinateur : seule Claire (admin) voit la demande de Marc. Thomas devient ensuite coordinateur.
+  assert.deepEqual(aTraiter('claire'), ['finances P002 Marc DURAND']);
+  assert.deepEqual(aTraiter('thomas'), []);
+  assert.throws(() => repondre('thomas', 'finances', 'P002', true), /coordination du pôle/);
+  onglet('poles').lignes[2][4] = 'P003';
+  assert.deepEqual(aTraiter('thomas'), ['finances P002 Marc DURAND']);
+  assert.deepEqual(aTraiter('lise'), []);
+  assert.throws(() => repondre('marc', 'finances', 'P002', true), /coordination du pôle/); // pas sa propre demande
+  t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'temps_accueil']);
+  assert.deepEqual(aTraiter('thomas'), ['finances P002 Marc DURAND']); // pas celles d'un autre pôle
+  assert.throws(() => repondre('thomas', 'temps_accueil', 'P002', true), /coordination du pôle/);
+
+  const finances = repondre('thomas', 'finances', 'P002', true)[1].cercles[0];
+  assert.deepEqual(finances.membres.map((m) => m.nom), ['l’équipe éducative', 'Marc DURAND']);
+  assert.equal(finances.aTraiter.length, 0);
+  assert.deepEqual({ ...onglet('cercle_membres').objets().pop() }, { cercle: 'finances', parent: 'P002', role: 'membre' });
+  assert.equal(onglet('demandes_cercles').objets().pop().statut, 'acceptee');
+  assert.equal(onglet('demandes_cercles').objets().pop().par, 'P003 Thomas PETIT');
+  assert.equal(t.tout('marc').gouvernance[1].cercles[0].membre, true);
+  assert.throws(() => repondre('thomas', 'finances', 'P002', true), /déjà reçu une réponse/);
+
+  // Refus : pas de membre en plus, et la personne peut redemander.
+  const avant = onglet('cercle_membres').objets().length;
+  repondre('claire', 'temps_accueil', 'P002', false);
+  assert.equal(onglet('cercle_membres').objets().length, avant);
+  assert.equal(t.tout('marc').gouvernance[0].cercles[1].demande, false);
+  t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'temps_accueil']);
+  assert.equal(t.tout('marc').gouvernance[0].cercles[1].demande, true);
+
+  // Un salarié (pas d'id dans parents) : inscrit par son nom, et reconnu comme membre.
+  t.b.appeler('demanderCercle', [t.b.jeton('antoine'), '', 'finances']);
+  repondre('thomas', 'finances', aTraiter('thomas')[0].split(' ')[1], true);
+  assert.equal(t.tout('antoine').gouvernance[1].cercles[0].membre, true);
+});
+
+essai('gouvernance : verifierClasseur signale le pôle sans coordinateur et le lien Slack invalide', () => {
+  const t = nouveau();
+  const bilan = t.b.appeler('verifierClasseur', []);
+  assert.match(bilan, /poles : Opérations n’a pas de coordinateur/);
+  assert.match(bilan, /cercles : Temps d’accueil, le lien Slack « pas-un-lien »/);
+  // « l’équipe éducative » : texte libre, affiché tel quel, pas une erreur.
+  assert.doesNotMatch(bilan, /cercle_membres/);
+  t.b.ss.getSheetByName('cercle_membres').lignes.push(['evenements', 'P099', 'membre']);
+  t.b.cache.clear();
+  assert.match(t.b.appeler('verifierClasseur', []), /cercle_membres : ligne 5, « P099 » n’est pas un parent actif/);
 });
 
 for (const [nom, f] of essais) {

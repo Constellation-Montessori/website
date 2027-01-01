@@ -2,9 +2,8 @@
  * Outils pour les administrateurs, à lancer depuis l'éditeur Apps Script :
  * choisir la fonction dans la liste en haut, puis « Exécuter ». Le résultat s'affiche dans le journal.
  *
- *  - verifierClasseur : liste les incohérences (parents, enfants, missions). Ne modifie rien.
+ *  - verifierClasseur : liste les incohérences (parents, enfants, cercles, missions). Ne modifie rien.
  *  - scinderMissionsPeriscolaire : coupe chaque soirée 16:15–18:15 en deux lignes (16:15–17:15 et 17:15–18:15).
- *  - viderCache       : la page relit tout de suite le classeur (sinon : automatique, ou au bout de 10 minutes).
  *  - deconnecterTout  : déconnecte tous les appareils (secret divulgué, changement d'équipe…).
  *  - installerDeclencheurs : (ré)installe les automatismes du classeur ; à lancer une fois après une mise à jour
  *                       qui en ajoute un (ex. : masquer les missions passées à l'ouverture).
@@ -19,12 +18,14 @@
  *  - recalculerSynthesePeri : recalcule peri_synthese tout de suite (sinon chaque nuit).
  *  - essayerSlack           : envoie un message d'essai dans le canal Slack (propriété SLACK_WEBHOOK_PERI).
  *
+ * Gouvernance (Gouvernance.ts) :
+ *  - poserGouvernance : crée les onglets des cercles et y inscrit la carte du 27/10/2026. Relançable.
+ *
  * Pour la mise en place du classeur, voir Migration.ts.
  */
 
 function verifierClasseur(): string {
   verifierLanceDepuisEditeur_();
-  viderCacheClasseur_();
   const parents = lireParents_();
   const problemes: string[] = [];
 
@@ -68,6 +69,9 @@ function verifierClasseur(): string {
       } else if (!p.actif) problemes.push(`enfants : ${e.id} (${e.prenom}) a pour parent ${id} (${p.nom}), qui est inactif.`);
     });
   }
+
+  // Gouvernance : pôles, cercles et membres.
+  problemes.push(...problemesGouvernance_(parents));
 
   // Missions à venir : chaque nom inscrit doit être celui d'un parent (sinon ses heures ne comptent pas) ou d'un salarié.
   const noms = parents.map((p) => p.nom).concat(lireSalaries_().map((s) => s.nom));
@@ -133,7 +137,7 @@ function problemesPointage_(telsParents: Record<string, string>): string[] {
   // Encadrement prévu : chaque nom doit correspondre à un encadrant (sinon il n'est pas pré-rempli au pointage).
   const encadrants = encadrantsPeri_(false);
   const sansEncadrant: Record<string, string> = {};
-  for (const l of lignesEnCache_(ONGLETS.encadrement)) {
+  for (const l of lireLignes_(ONGLETS.encadrement)) {
     for (const k of Object.keys(l).filter((x) => /^adulte_\d+$/.test(x))) {
       if (l[k] && !trouverAdulte_(l[k], encadrants)) sansEncadrant[l[k]] = `${l.jour} ${l.creneau}`;
     }
@@ -227,14 +231,6 @@ function scinderSoirees_(): string[] {
   return faites;
 }
 
-/** À lancer après une modification faite à la main, si on veut la voir tout de suite dans la page. */
-function viderCache(): string {
-  verifierLanceDepuisEditeur_();
-  signalerModification_();
-  console.log('Cache vidé : la page relira le classeur au prochain chargement.');
-  return 'ok';
-}
-
 /**
  * Déconnecte TOUS les appareils. Chacun devra redemander un code par SMS.
  * Les données du classeur ne bougent pas.
@@ -281,16 +277,16 @@ function installerSite(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Vidage automatique du cache
+// Synchro automatique du site
 // ---------------------------------------------------------------------------
 
 /**
  * Déclencheur installé par creerClasseurProd : à chaque modification faite à la main dans le classeur
- * (cellule, ligne, onglet…), on vide le cache. La page voit le changement au chargement suivant.
+ * (cellule, ligne, onglet…), l'instantané est poussé au site. La page voit le changement au chargement suivant.
  */
 function surModificationClasseur(e: GoogleAppsScript.Events.SheetsOnChange): void {
   if (!e) return; // appel sans événement (ex. : depuis la page) : on ignore
-  signalerModification_(); // vide le cache et pousse l'instantané au site (Synchro.ts)
+  signalerModification_(); // pousse l'instantané au site (Synchro.ts)
 }
 
 /**

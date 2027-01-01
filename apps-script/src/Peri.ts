@@ -174,9 +174,6 @@ function ecrirePresences_(changements: [string, string, string, boolean][], moi:
     horodatage: maintenant, date, creneau, enfant_id: enfant, statut: present ? 'present' : 'absent', par: `${moi.id} ${moi.nom}`,
   })));
   SpreadsheetApp.flush();
-  // Les jours touchés ne sont plus à jour dans le cache du pointage.
-  const dates = changements.map((c) => dateIso_(c[0])).filter((d, i, t) => d && t.indexOf(d) === i);
-  CacheService.getScriptCache().removeAll(dates.map((d) => cleCache_(clePresencesDuJour_(d))));
 }
 
 /** On peut modifier un jour jusqu'à midi ce jour-là (heure de Paris). */
@@ -197,7 +194,7 @@ interface Enfant {
 
 function lireEnfants_(): Enfant[] {
   const parNom = idsParentsParNom_();
-  return lignesEnCache_(ONGLETS.enfants)
+  return lireLignes_(ONGLETS.enfants)
     .filter((l) => l.id)
     .map((l) => ({
       id: l.id,
@@ -237,7 +234,7 @@ function idParent_(texte: string, parNom: Record<string, string[]>): string {
 }
 
 function lireCreneauxPeri_(): { code: string; libelle: string; debut: string; fin: string; jours: number[] }[] {
-  return lignesEnCache_(ONGLETS.creneaux)
+  return lireLignes_(ONGLETS.creneaux)
     .filter((l) => l.code)
     .map((l) => ({
       code: l.code,
@@ -249,22 +246,13 @@ function lireCreneauxPeri_(): { code: string; libelle: string; debut: string; fi
     .sort((a, b) => a.debut.localeCompare(b.debut));
 }
 
-/**
- * Les inscriptions d'UN jour, au même format que lirePresences_ (presences["date|creneau|enfant"]).
- * Gardées en cache : 6 heures une fois le jour figé (après midi, plus personne ne peut les modifier),
- * 1 minute avant. Vidé dès qu'un parent modifie ce jour (ecrirePresences_). Sert au pointage, qui en a
- * besoin à chaque saisie : relire tout l'onglet peri_inscriptions à chaque fois ralentissait l'enregistrement.
- */
+/** Les inscriptions d'UN jour, au même format que lirePresences_ (presences["date|creneau|enfant"]). */
 function presencesDuJour_(date: string): Record<string, boolean> {
-  const fige = !modifiablePeri_(date);
-  return enCache_(clePresencesDuJour_(date), fige ? 21600 : 60, () => {
-    const res: Record<string, boolean> = {};
-    const toutes = lirePresences_();
-    for (const k of Object.keys(toutes)) if (k.indexOf(`${date}|`) === 0) res[k] = toutes[k];
-    return res;
-  });
+  const res: Record<string, boolean> = {};
+  const toutes = lirePresences_();
+  for (const k of Object.keys(toutes)) if (k.indexOf(`${date}|`) === 0) res[k] = toutes[k];
+  return res;
 }
-const clePresencesDuJour_ = (date: string) => `presences|${date}`;
 
 /** presences["date|creneau|enfant"] = true si présent. La dernière ligne gagne. Toujours lu en direct. */
 function lirePresences_(): Record<string, boolean> {
@@ -279,7 +267,7 @@ function lirePresences_(): Record<string, boolean> {
 }
 
 function lireFermetures_(): { debut: string; fin: string; motif: string }[] {
-  return lignesEnCache_(ONGLETS.fermetures)
+  return lireLignes_(ONGLETS.fermetures)
     .map((l) => ({ debut: dateIso_(l.debut), fin: dateIso_(l.fin) || dateIso_(l.debut), motif: l.motif }))
     .filter((f) => f.debut);
 }

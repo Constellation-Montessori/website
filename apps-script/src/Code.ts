@@ -67,17 +67,30 @@ function doGet(): GoogleAppsScript.HTML.HtmlOutput {
 // ---------------------------------------------------------------------------
 
 /**
- * Fonctions que le site peut appeler. Toutes les autres sont refusées, même publiques
- * (les fonctions de l'éditeur, les déclencheurs…).
+ * Fonctions de la page, que le site fait tourner sur SA COPIE du classeur (src/lib/espace-parents/moteur.ts) :
+ * elles ne sont jamais appelées ici. Leurs écritures arrivent ensuite par appliquerOperations.
  * La table est construite à l'appel : les fonctions des autres fichiers n'existent pas encore
  * quand ce fichier est chargé.
  */
 function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
   return {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire, commenterInscription,
-    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne, // administrateurs et référents (GestionMissions.ts)
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
-    // Synchro du cache du site (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
+    demanderCercle, // le courriel au coordinateur est envoyé par le site (relais.ts)
+    repondreDemandeCercle,
+  };
+}
+
+/**
+ * Fonctions que le site appelle ici (doPost). Toutes les autres sont refusées, même publiques
+ * (les fonctions de la page, de l'éditeur, les déclencheurs…).
+ */
+function fonctionsAppsScript_(): Record<string, (...args: any[]) => unknown> {
+  return {
+    // Gestion des missions (administrateurs et référents, GestionMissions.ts) : elle ajoute et supprime des lignes,
+    // ce que la copie ne sait pas recopier. Le site retire ensuite un instantané.
+    creerMission, modifierMission, annulerMission, designerPersonne, retirerPersonne,
+    // Synchro de la copie (Synchro.ts) : jamais appelées par la page (le relais du site les refuse).
     exporterEtat, appliquerOperations,
   };
 }
@@ -98,7 +111,7 @@ function doPost(e: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Content.Tex
   try {
     const demande = JSON.parse((e && e.postData && e.postData.contents) || '{}') as { cle?: string; fonction?: string; args?: unknown[] };
     requeteDev_ = verifierCleSite_(String(demande.cle || ''));
-    const fonctions = fonctionsSite_();
+    const fonctions = fonctionsAppsScript_();
     const fonction = String(demande.fonction || '');
     if (!Object.prototype.hasOwnProperty.call(fonctions, fonction)) throw new Error('Fonction inconnue.');
     const args = Array.isArray(demande.args) ? demande.args : [];
@@ -124,17 +137,17 @@ function verifierCleSite_(cle: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Fonctions appelées par le site (via doPost)
+// Fonctions de la page (le site les fait tourner sur sa copie du classeur)
 // ---------------------------------------------------------------------------
 
 /**
  * Tout ce qu'il faut pour afficher la page, en UN seul appel (chaque appel au serveur coûte cher) :
- * le parent lié au numéro, les missions, le périscolaire,
+ * le parent lié au numéro, les missions, le périscolaire, les cercles,
  * et un jeton renouvelé (on reste connecté tant qu'on revient régulièrement).
  */
 function chargerTout(jeton: string, nom: string): {
   jeton: string; personne: Personne; missions: MissionVue[]; peri: PeriVue | null; pointage: VuePointage | null;
-  designables: Designable[];
+  designables: Designable[]; gouvernance: PoleVue[] | null;
 } {
   const { telephone, moi } = identifier_(jeton, nom);
   return {
@@ -147,6 +160,8 @@ function chargerTout(jeton: string, nom: string): {
     pointage: moi.encadrant ? vuePointage_(moi, '', '') : null,
     // Administrateurs : les personnes qu'on peut désigner sur une mission (noms seulement).
     designables: moi.admin || moi.referent ? personnesDesignables_() : [],
+    // Cercles et pôles : pour tous (null si les onglets manquent ou sont illisibles).
+    gouvernance: gouvernanceOuRien_(moi),
   };
 }
 
@@ -285,7 +300,6 @@ function modifierMissions_(
     })));
     SpreadsheetApp.flush();
     // Les bénévoles du périscolaire de ces jours ont changé : le pointage doit le voir tout de suite.
-    viderMissionsPeri_(ecritures.map(({ mission }) => mission.date));
 
     return lignes.map((ligne) => versMission_(lire(ligne), ligne, colonnes)!);
   });

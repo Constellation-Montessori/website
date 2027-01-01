@@ -461,7 +461,7 @@ function plagesPrevues_(date: string, moment: string, ctx: ContextePointage): Pl
     }
     return { ids, inconnus };
   };
-  for (const l of lignesEnCache_(ONGLETS.encadrement)) {
+  for (const l of lireLignes_(ONGLETS.encadrement)) {
     if (jourNumero_(l.jour) !== jour || momentEncadrement_(l) !== moment) continue;
     const [debut, fin] = plageHoraire_(l.horaires || l.creneau, m);
     const textes = Object.keys(l).filter((x) => /^adulte_\d+$/.test(x)).sort().map((k) => l[k]).filter(Boolean);
@@ -488,31 +488,22 @@ function adultesPrevus_(date: string, moment: string, ctx: ContextePointage): { 
 
 /**
  * Missions « Périscolaire » d'une date (type qui contient « périscolaire » : « Périscolaire », « Accueil périscolaire »…),
- * avec les noms inscrits dans les cases benevole_N. Gardé 10 minutes en cache, vidé dès qu'un parent s'inscrit
- * ou se retire (modifierMissions_) et à chaque modification du classeur.
+ * avec les noms inscrits dans les cases benevole_N.
  */
 function missionsPeriDuJour_(date: string): { debut: string; fin: string; noms: string[]; necessaires: number }[] {
-  return enCache_(cleMissionsPeri_(date), 600, () => lireLignes_(ONGLETS.missions)
+  return lireLignes_(ONGLETS.missions)
     .filter((l) => dateIso_(l.date) === date && estMissionPeri_(l.type))
     .map((l) => ({
       debut: heure_(l.debut),
       fin: heure_(l.fin),
       noms: Object.keys(l).filter((k) => CASE_BENEVOLE.test(k)).sort().map((k) => l[k]).filter(Boolean),
       necessaires: nombre_(l.benevoles_necessaires, 0),
-    })));
+    }));
 }
 /** « Périscolaire », « Accueil périscolaire »… */
 function estMissionPeri_(type: string): boolean {
   return clePersonne_(type).indexOf('periscolaire') !== -1;
 }
-const cleMissionsPeri_ = (date: string) => `missionsPeri|${date}`;
-
-/** Après une inscription ou un retrait : ces jours-là, la liste des bénévoles du périscolaire est relue. */
-function viderMissionsPeri_(dates: string[]): void {
-  const d = dates.map(dateIso_).filter((x, i, t) => x && t.indexOf(x) === i);
-  if (d.length) CacheService.getScriptCache().removeAll(d.map((x) => cleCache_(cleMissionsPeri_(x))));
-}
-
 /** Ce parent est-il inscrit à une mission « Périscolaire » ce jour-là ? Il peut alors pointer ce jour-là. */
 function benevolePeriLe_(parentId: string, date: string): boolean {
   const missions = missionsPeriDuJour_(date);
@@ -651,7 +642,7 @@ function ligneDePointage_(saisiLe: number, date: string, creneau: string, type: 
 // ---------------------------------------------------------------------------
 /** Valeur d'une ligne de parametres (texte affiché), ou « defaut ». */
 function parametre_(nom: string, defaut: string | number): string | number {
-  const l = lignesEnCache_(ONGLETS.parametres).find((x) => x.parametre === nom);
+  const l = lireLignes_(ONGLETS.parametres).find((x) => x.parametre === nom);
   return l && l.valeur !== '' ? l.valeur : defaut;
 }
 function nombre_(texte: unknown, defaut: number): number {

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { envoyerFile, installerInstantane, tirerInstantane, traiterHybride, empreinte, type DependancesHybride } from '../src/lib/espace-parents/hybride';
+import { creerCopie, envoyerFile, installerInstantane, tirerInstantane, traiterHybride, empreinte, type DependancesHybride } from '../src/lib/espace-parents/hybride';
 import { MagasinMemoire } from '../src/lib/espace-parents/magasin';
 import { creerMoteur, type EtatSynchro } from '../src/lib/espace-parents/moteur';
 import { traiterEspaceParents } from '../src/lib/espace-parents/relais';
@@ -76,7 +76,7 @@ describe('lectures depuis la copie', () => {
       ['claire', 'getSemainePeri', ['', '2026-11-30']],
     ] as const) {
       const jeton = t.jetons[qui];
-      const attendu = t.b.poster({ cle: banc.CLE_BANC, fonction, args: [jeton, ...args] }) as Corps;
+      const attendu = t.b.site(fonction, [jeton, ...args]) as Corps; // le même code, sur le vrai classeur
       const obtenu = await t.site(fonction, [jeton, ...args]);
       expect(attendu.ok).toBe(true);
       expect(fonction === 'chargerTout' ? sansJeton(obtenu) : obtenu).toEqual(fonction === 'chargerTout' ? sansJeton(attendu) : attendu);
@@ -91,17 +91,42 @@ describe('lectures depuis la copie', () => {
     expect(await t.site('chargerTout', [t.jetons.lise, ''])).toEqual({ ok: false, erreur: 'CONNEXION_REQUISE' });
   });
 
-  test('une semaine plus ancienne que la copie est demandée à Apps Script', async () => {
+  test('une semaine plus ancienne que la copie est refusée (la page ne la propose pas)', async () => {
     const t = await preparer();
-    expect(await t.site('getSemainePeri', [t.jetons.claire, '', '2026-11-02'])).toBeNull();
+    expect(await t.site('getSemainePeri', [t.jetons.claire, '', '2026-11-02'])).toEqual({ ok: false, erreur: expect.stringContaining('ne sont plus affichés') });
   });
 
-  test('sans copie : Apps Script répond, et la copie est demandée pour la suite', async () => {
+  test('sans copie : elle est demandée à Apps Script tout de suite, puis la réponse vient d’elle', async () => {
     const t = await preparer();
     t.magasin.etat = null;
-    expect(await t.site('chargerTout', [t.jetons.lise, ''])).toBeNull();
-    await t.finir();
+    const avant = t.appelsScript.length;
+    expect((await t.site('chargerTout', [t.jetons.lise, '']))!.ok).toBe(true);
+    expect(t.appelsScript.slice(avant)).toEqual(['exporterEtat']);
     expect(t.magasin.etat).not.toBeNull();
+  });
+
+  test('sans copie, plusieurs appels en même temps : un seul instantané, tous ont leur réponse', async () => {
+    const t = await preparer();
+    t.magasin.etat = null;
+    const avant = t.appelsScript.length;
+    const reponses = await Promise.all(['lise', 'claire', 'thomas'].map((qui) => t.site('chargerTout', [t.jetons[qui as 'lise'], ''])));
+    expect(reponses.map((r) => r.ok)).toEqual([true, true, true]);
+    expect(t.appelsScript.slice(avant)).toEqual(['exporterEtat']);
+  });
+
+  test('sans copie et Apps Script injoignable : « momentanément indisponible » tout de suite, et c’est signalé', async () => {
+    const t = await preparer();
+    t.magasin.etat = null;
+    t.panne(true);
+    const avant = t.appelsScript.length;
+    const debut = Date.now();
+    const indisponible = { ok: false, erreur: expect.stringContaining('momentanément indisponible') };
+    expect(await t.site('chargerTout', [t.jetons.lise, ''])).toEqual(indisponible);
+    // Pendant la pause, Apps Script n'est pas rappelé à chaque appel, et personne n'attend.
+    expect(await t.site('chargerTout', [t.jetons.claire, ''])).toEqual(indisponible);
+    expect(t.appelsScript.slice(avant)).toEqual(['exporterEtat']);
+    expect(Date.now() - debut).toBeLessThan(2000);
+    expect(t.journaux).toContain('hybride-sans-copie');
   });
 });
 
@@ -143,6 +168,17 @@ describe('écritures', () => {
     await t.finir();
     expect(t.b.ss.getSheetByName('missions').objets()[4].benevole_1).toBe('Claire BUREAU');
     expect(t.b.ss.getSheetByName('journal').objets()).toEqual([expect.objectContaining({ action: 'inscription', parent: 'Claire BUREAU' })]);
+  });
+
+  test('commentaire sur son inscription : visible tout de suite, puis écrit dans la case du classeur', async () => {
+    const t = await preparer();
+    const tout = await t.site('chargerTout', [t.jetons.claire, '']) as { ok: true; resultat: { missions: { cle: string; intitule: string }[] } };
+    const { cle } = tout.resultat.missions.find((m) => m.intitule === 'Ménage de la classe')!;
+    await t.site('inscrire', [t.jetons.claire, '', cle]);
+    const r = await t.site('commenterInscription', [t.jetons.claire, '', 'J’arrive vers 14h', cle]) as { ok: true; resultat: { inscrits: string[] }[] };
+    expect(r.resultat[0].inscrits).toEqual(['Claire BUREAU (J’arrive vers 14h)']);
+    await t.finir();
+    expect(t.b.ss.getSheetByName('missions').objets()[4].benevole_1).toBe('Claire BUREAU (J’arrive vers 14h)');
   });
 
   test('deux inscriptions en même temps sur la même mission prennent deux cases différentes', async () => {
@@ -250,7 +286,7 @@ describe('écritures', () => {
     await t.finir();
     expect(t.b.ss.getSheetByName('peri_pointages').objets().at(-1)).toMatchObject({ personne_id: 'E01', statut: 'present' });
     const copie = await t.site('getPointage', [t.jetons.lise, '', '', '']);
-    expect(copie).toEqual(t.b.poster({ cle: banc.CLE_BANC, fonction: 'getPointage', args: [t.jetons.lise, '', '', ''] }));
+    expect(copie).toEqual(t.b.site('getPointage', [t.jetons.lise, '', '', '']));
   });
 });
 
@@ -299,7 +335,7 @@ describe('connexion par SMS depuis la copie', () => {
     expect(t.appelsScript).toEqual(['exporterEtat']);
   });
 
-  test('Brevo refuse : le code est retiré ; sans clé Brevo, Apps Script s’en charge', async () => {
+  test('Brevo refuse : le code est retiré ; sans clé Brevo, la connexion est indisponible et c’est signalé', async () => {
     const t = await preparer();
     let contenu = '';
     const deps = avec(t, { cleSite: banc.CLE_BANC, cleBrevo: 'cle', fetch: async (_u, init) => { contenu = String(init.body); return new Response('non', { status: 400 }); } });
@@ -308,7 +344,9 @@ describe('connexion par SMS depuis la copie', () => {
     expect(t.journaux).toContain('sms-refuse');
     const code = JSON.parse(contenu).content.match(/: (\d{6})/)[1];
     expect(await traiterHybride(deps, 'validerCodeConnexion', ['0600000001', code])).toEqual({ ok: false, erreur: expect.stringContaining('pas le bon') });
-    expect(await traiterHybride(avec(t, { cleSite: banc.CLE_BANC, cleBrevo: undefined, fetch: fetch }), 'demanderCodeConnexion', ['0600000001'])).toBeNull();
+    expect(await traiterHybride(avec(t, { cleSite: banc.CLE_BANC, cleBrevo: undefined, fetch: fetch }), 'demanderCodeConnexion', ['0600000001']))
+      .toEqual({ ok: false, erreur: expect.stringContaining('momentanément indisponible') });
+    expect(t.journaux).toContain('hybride-cle-brevo-manquante');
   });
 });
 
@@ -316,8 +354,9 @@ describe('garde-fous', () => {
   test('secret des jetons différent de celui d’Apps Script : la copie ne sert pas, et c’est signalé', async () => {
     const t = await preparer();
     const deps = { ...t.deps, secretJeton: 'un-autre-secret' };
-    expect(await traiterHybride(deps, 'chargerTout', [t.jetons.lise, ''])).toBeNull();
-    expect(await traiterHybride(deps, 'changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true])).toBeNull();
+    const indisponible = { ok: false, erreur: expect.stringContaining('momentanément indisponible') };
+    expect(await traiterHybride(deps, 'chargerTout', [t.jetons.lise, ''])).toEqual(indisponible);
+    expect(await traiterHybride(deps, 'changerPresence', [t.jetons.lise, '', 'E01', '2026-12-07', 'matin', true])).toEqual(indisponible);
     expect(t.journaux).toContain('hybride-secret-jeton-different');
     // En mode dev, permis : il faut seulement se reconnecter.
     const dev = { ...deps, cleSite: banc.CLE_BANC_DEV };
@@ -381,7 +420,7 @@ describe('relais', () => {
         urlScript: 'https://script.google.com/macros/s/TEST/exec', cle: banc.CLE_BANC,
         fetch: async () => { appelsGoogle++; return Response.json({ ok: false, erreur: 'non' }); },
         journal: () => undefined, liens: [],
-        hybride: { magasin: t.magasin, moteur: t.deps.moteur, secretJeton: t.deps.secretJeton, attendre: () => undefined },
+        copie: creerCopie({ ...t.deps, attendre: () => undefined }),
       },
     );
     expect(appelsGoogle).toBe(0);
@@ -390,6 +429,75 @@ describe('relais', () => {
     const corps = await reponse.json() as { ok: boolean; resultat: { personne: { nom: string }; jeton?: string } };
     expect(corps.resultat.personne.nom).toBe('Lise MAROT');
     expect(corps.resultat.jeton).toBeUndefined();
+  });
+
+  test('demanderCercle se fait sur la copie, le relais envoie le courriel (Brevo), puis la demande part au classeur', async () => {
+    const t = await preparer();
+    const fonctions: string[] = [];
+    const brevo: { url: string; corps: Record<string, unknown> }[] = [];
+    const travaux: Promise<unknown>[] = [];
+    let reponseBrevo = 201;
+    const relayer = (fonction: string, args: unknown[], qui: keyof typeof t.jetons = 'thomas', modele = 7) => traiterEspaceParents(
+      new Request('https://www.ecolemontessorinantes.com/api/espace-parents', {
+        method: 'POST',
+        headers: { origin: 'https://www.ecolemontessorinantes.com', cookie: `petons_jeton=${t.jetons[qui]}` },
+        body: JSON.stringify({ fonction, args }),
+      }),
+      {
+        urlScript: 'https://script.google.com/macros/s/TEST/exec', cle: banc.CLE_BANC,
+        fetch: async (url, options) => {
+          const corps = JSON.parse(String(options?.body));
+          if (url.startsWith('https://api.brevo.com/')) {
+            brevo.push({ url, corps });
+            return new Response('{}', { status: reponseBrevo });
+          }
+          fonctions.push(corps.fonction);
+          return Response.json(t.b.poster(corps));
+        },
+        journal: () => undefined, liens: [],
+        courriels: { cleApi: 'cle-brevo', demandeCercle: modele },
+        copie: creerCopie({ ...t.deps, attendre: (p) => { travaux.push(p); } }),
+      },
+    );
+    const reponse = await relayer('demanderCercle', ['', 'temps_accueil']);
+    expect(reponse.headers.get('server-timing')).toMatch(/^hybride;/);
+    expect(await reponse.json()).toEqual({ ok: true, resultat: { courriel: true } });
+    expect(brevo).toHaveLength(1);
+    expect(brevo[0].url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(brevo[0].corps).toMatchObject({
+      templateId: 7,
+      to: [{ email: 'claire@test.fr', name: 'Claire BUREAU' }],
+      params: { parent: 'Thomas PETIT', cercle: 'Temps d’accueil' },
+      replyTo: { email: 'thomas@test.fr', name: 'Thomas PETIT' },
+    });
+    // La demande est recopiée dans le classeur par appliquerOperations, sans appel direct à demanderCercle.
+    await Promise.all(travaux);
+    expect(fonctions).toEqual([]); // le relais n'a pas appelé Apps Script
+    expect(t.appelsScript.slice(1)).toEqual(['appliquerOperations']); // après l'instantané de départ
+    const demandes = t.b.ss.getSheetByName('demandes_cercles').objets() as { cercle: string; statut: string }[];
+    expect(demandes.at(-1)).toMatchObject({ cercle: 'temps_accueil', statut: 'en_attente' });
+    // La copie connaît la demande : chargerTout montre « Demande envoyée ».
+    const tout = await (await relayer('chargerTout', [''])).json() as { resultat: { gouvernance: { cercles: { code: string; demande: boolean }[] }[] } };
+    expect(tout.resultat.gouvernance[0].cercles.find((c) => c.code === 'temps_accueil')?.demande).toBe(true);
+    // Brevo refuse : la demande est gardée, la page invite à prévenir le pôle.
+    reponseBrevo = 400;
+    expect(await (await relayer('demanderCercle', ['', 'temps_accueil'], 'claire')).json()).toEqual({ ok: true, resultat: { courriel: false } });
+    // Modèle pas encore créé (0) : rien n'est envoyé à Brevo.
+    reponseBrevo = 201;
+    expect(await (await relayer('demanderCercle', ['', 'temps_accueil'], 'lise', 0)).json()).toEqual({ ok: true, resultat: { courriel: false } });
+    expect(brevo).toHaveLength(2);
+  });
+
+  test('repondreDemandeCercle juste après la demande : le membre et la réponse arrivent dans le classeur', async () => {
+    const t = await preparer();
+    expect((await t.site('demanderCercle', [t.jetons.thomas, '', 'temps_accueil']))!.ok).toBe(true);
+    const r = await t.site('repondreDemandeCercle', [t.jetons.claire, '', 'temps_accueil', 'P003', true]) as { ok: true; resultat: { cercles: { membres: { nom: string }[] }[] }[] };
+    expect(r.resultat[0].cercles[1].membres).toEqual([expect.objectContaining({ nom: 'Thomas PETIT' })]);
+    await t.finir();
+    expect(t.journaux).not.toContain('hybride-refus');
+    expect(t.b.ss.getSheetByName('cercle_membres').objets().at(-1)).toMatchObject({ cercle: 'temps_accueil', parent: 'P003' });
+    expect(t.b.ss.getSheetByName('demandes_cercles').objets().at(-1)).toMatchObject({ statut: 'acceptee', par: 'P004 Claire BUREAU' });
+    expect(await t.site('repondreDemandeCercle', [t.jetons.lise, '', 'finances', 'P002', true])).toEqual({ ok: false, erreur: expect.stringContaining('coordination du pôle') });
   });
 
   test('empreinte : la clé des messages ne contient pas le numéro', () => {

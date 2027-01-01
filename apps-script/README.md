@@ -1,6 +1,6 @@
 # Espace parents · Les Petons — Web App Google Apps Script
 
-Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent se connecte avec son numéro de mobile, voit les **missions à venir** (périscolaire, ménage, entretien…), **s'inscrit ou se retire en un clic**, et inscrit ses **enfants au périscolaire**.
+Une page web toute simple, ouverte depuis le site de l'école ou le QR code de la porte. Chaque parent se connecte avec son numéro de mobile, voit les **missions à venir** (périscolaire, ménage, entretien…), **s'inscrit ou se retire en un clic**, inscrit ses **enfants au périscolaire**, et consulte les **cercles de l'association** pour demander à en rejoindre un.
 
 **Le classeur Google Sheets reste la source de vérité.** L'appli écrit le nom du parent dans une case `benevole_1` à `benevole_4` de l'onglet `missions`, exactement comme on le ferait à la main. Si l'appli s'arrête, on continue dans le classeur, rien n'est perdu.
 
@@ -23,6 +23,10 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `parametres` | `parametre` · `valeur` · `remarque` : `engagement_famille_h` (20), `semaines_periscolaire` (36), `url_recensement_periscolaire` | Les administrateurs |
 | `heures` | `nom` · `famille` · `heures_missions` · `heures_periscolaire` · `total_benevole` · `total_famille` · `engagement_famille` · `reste_a_faire_famille` | **Calculé** par formules, rien à remplir |
 | `journal` | `horodatage` · `action` · `parent` · `date_mission` · `debut` · `mission` · `ligne` | **L'appli uniquement** |
+| `poles` | `code` · `nom` · `mission` · `fonction` · `coordinateur` · `adjoint` | Les coordinateurs de pôle (voir « La gouvernance ») |
+| `cercles` | `code` · `pole` · `nom` · `mission` · `responsabilites` · `limites` · `slack` | Les coordinateurs de pôle |
+| `cercle_membres` | `cercle` · `parent` · `role` | Les coordinateurs de pôle |
+| `demandes_cercles` | `horodatage` · `cercle` · `parent` · `statut` · `par` | L'appli ajoute les demandes et les réponses ; rien à y faire à la main |
 | `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑ | Les administrateurs : les salariés du périscolaire, qui se connectent par SMS comme les parents |
 | `peri_pointages` | `horodatage` · `date` · `creneau` · `type` · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par` | **L'appli uniquement** : une ligne par saisie, la plus récente gagne |
 | `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures` | **Calculé** chaque nuit (facturation par enfant, heures par salarié et par bénévole) |
@@ -35,7 +39,7 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `nom` | Nom affiché. C'est ce nom qui est écrit dans les missions et qui compte les heures. La liste déroulante des cases `benevole_N` vient de cette colonne. |
 | `email` | Adresse du recensement, gardée pour les administrateurs. Elle ne sert pas à se connecter. |
 | `telephone` | Le numéro qui reçoit le code de connexion, en E.164 (`+336…`). |
-| `actif` | ☑ = peut se connecter. Décocher coupe l'accès en 10 minutes au plus, sans redéployer. |
+| `actif` | ☑ = peut se connecter. Décocher coupe l'accès dès que la copie du site est à jour (quelques secondes), sans redéployer. |
 | `benevole_valide` | ☑ = peut s'inscrire aux missions (habilité par les administrateurs). |
 
 - `id`, `nom`, `telephone`, `actif` et `benevole_valide` servent à l'appli. L'e-mail est gardé dans le classeur pour les administrateurs, comme le reste (famille, infos du recensement) : l'appli ne les montre jamais. `famille` sert au total par famille dans `heures`.
@@ -50,7 +54,19 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `encadrant_peri` coché (parents), salarié actif (`salaries`), numéro/e-mail dans la ligne `admins` de `parametres`, ou inscrit ce jour-là à une mission « Périscolaire » | 🧒 Périscolaire, onglet 📋 Pointage |
 | Salarié actif, ou numéro/e-mail dans la ligne `admins` | 🧒 Périscolaire, onglet 📅 Semaine |
 
-Tout le monde voit aussi les cartes Slack et Documents de l'Accueil (liens gérés dans le site, `src/lib/espace-parents/liens.ts`).
+Tout le monde voit aussi la carte 🌳 Gouvernance (dès que les onglets des cercles existent) et les cartes Slack et Documents de l'Accueil (liens gérés dans le site, `src/lib/espace-parents/liens.ts`).
+
+### La gouvernance (les cercles)
+
+La rubrique **Gouvernance** de l'Espace parents montre la carte des cercles, regroupés par pôle. Pour chaque pôle : sa mission et sa coordination. Chaque cercle est replié : on voit son nom, sa raison d'être et le nombre de membres. En l'ouvrant : les responsabilités et limites, les membres (référents d'abord), le lien vers son canal Slack et un bouton **Demander à rejoindre**.
+
+- **Mise en place** : lancer `poserGouvernance` une fois. Elle crée les quatre onglets et y inscrit les 3 pôles et les 12 cercles de la carte du 27/10/2026. Relancée, elle ne touche pas aux lignes déjà saisies.
+- **`poles`** : `coordinateur` et `adjoint` sont des **ids** de l'onglet `parents` (`P001`). Vide = « à désigner ». `fonction` est la fonction au CA (Secrétaire, Trésorier, Président).
+- **`cercles`** : `pole` est le code du pôle. Dans `responsabilites`, une responsabilité par ligne de la cellule (Ctrl+Entrée pour aller à la ligne). `slack` : l'adresse du canal, qui doit commencer par `https://`, sinon le lien n'est pas affiché.
+- **`cercle_membres`** : une ligne par personne et par cercle. `parent` est un id (ou un texte libre, affiché tel quel, ex. « l’équipe éducative ») ; `role` vaut `referent` ou `membre` (un autre texte est affiché tel quel). Un cercle sans référent affiche « pas encore désigné·e ».
+- **Demander à rejoindre** ajoute une ligne `en_attente` dans `demandes_cercles`, puis le coordinateur du pôle est prévenu par courriel (à son e-mail de l'onglet `parents` ; il peut répondre directement au parent). Le courriel est envoyé par le site de l'école, avec Brevo (modèle « demande de cercle », voir `docs/formulaires-brevo.md` à la racine du dépôt), pas par Apps Script. Sans coordinateur ou sans e-mail, ou tant que le modèle Brevo n'est pas créé, la demande reste dans le classeur et le parent est invité à prévenir le pôle. En mode dev (clé `CLE_SITE_DEV`), aucun courriel ne part.
+- **Répondre à une demande** : le courriel contient un lien vers la rubrique Gouvernance. En haut, « Demandes à traiter » montre chaque demande avec **Accepter** et **Refuser**, au coordinateur du pôle, à son adjoint et aux administrateurs (qui répondent pour un pôle sans coordinateur). Accepter ajoute la personne dans `cercle_membres` comme membre ; chaque réponse ajoute une ligne dans `demandes_cercles` (la dernière ligne compte). L'appli ne prévient pas la personne de la réponse. Tant qu'il n'y en a pas, elle voit « Demande envoyée ».
+- **Dans le classeur**, à la main : nommer un référent (`role` = `referent`), retirer quelqu'un d'un cercle, ou ajouter une personne qui n'a pas fait de demande (onglet `cercle_membres`).
 
 ## Les missions qui se répètent
 
@@ -125,7 +141,7 @@ Le script reste ouvert à **tout le monde** (`appsscript.json` → `ANYONE_ANONY
 
 **Protections :** au plus 3 codes par numéro et par heure, 5 essais par code (ensuite, il faut en redemander un), et la même réponse que le numéro soit connu ou non.
 
-**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `CLE_API_BREVO` (clé API Brevo, à créer : sans elle, aucun SMS ne part), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut). `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production), `CLE_SYNCHRO_SITE` dans `ESPACE_PARENTS_CLE_SYNCHRO`. `URL_SYNCHRO_SITE` (à poser à la main) : l'adresse où pousser la copie, `https://www.ecolemontessorinantes.com/api/espace-parents/synchro`. `DERNIERE_OP` (tenue par le script) : la dernière écriture du site recopiée ; ne pas y toucher. **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
+**Propriétés du script** : `SECRET_JETON` (secret de signature, créé tout seul : ne jamais le partager), `EXPEDITEUR_SMS` (nom affiché sur le SMS, 11 lettres ou chiffres, `Petons` par défaut ; le SMS est envoyé par le site avec sa clé Brevo `ESPACE_PARENTS_CLE_BREVO_SMS`, la propriété `CLE_API_BREVO` ne sert plus). `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` (créées par `installerSite`) : les clés du site. `CLE_SITE` va dans la variable Vercel `ESPACE_PARENTS_CLE` (Production), `CLE_SYNCHRO_SITE` dans `ESPACE_PARENTS_CLE_SYNCHRO`. `URL_SYNCHRO_SITE` (à poser à la main) : l'adresse où pousser la copie, `https://www.ecolemontessorinantes.com/api/espace-parents/synchro`. `DERNIERE_OP` (tenue par le script) : la dernière écriture du site recopiée ; ne pas y toucher. **Mode dev** : avec `CLE_SITE_DEV` (seulement dans le `.env` local du site), aucun SMS ne part et le code `000000` connecte ; avec `CLE_SITE`, les SMS partent toujours et `000000` est refusé.
 
 ## Les fonctions de l'éditeur Apps Script
 
@@ -133,14 +149,14 @@ On choisit la fonction dans la liste en haut de l'éditeur, puis **Exécuter**. 
 
 | Fonction | Quand |
 |---|---|
-| `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, numéro manquant ou incomplet, numéro partagé, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`…). Ne modifie rien. |
+| `verifierClasseur` | Après chaque gros changement : liste les incohérences (id en double, numéro manquant ou incomplet, numéro partagé, enfant rattaché à un parent inconnu ou inactif, nom inscrit sur une mission qui n'est pas dans `parents`, pôle sans coordinateur ou sans e-mail, cercle d'un pôle inconnu, membre inconnu…). Ne modifie rien. |
+| `poserGouvernance` | Une fois : crée les onglets des cercles et y inscrit la carte du 27/10/2026. Relançable sans risque. |
 | `scinderMissionsPeriscolaire` | Coupe chaque soirée de périscolaire encore sur une ligne (16:15–18:15) en deux lignes. Un nom va sur les deux, sauf s'il est annoté « (16h15-17h15) » ou « (17h15-18h15) ». Relançable. |
-| `viderCache` | Pour voir tout de suite un changement fait à la main (sinon : automatique, ou au bout de 10 minutes). |
 | `deconnecterTout` | En cas de problème : tous les appareils devront redemander un code. |
 | `creerMissionsRecurrentes` | La première fois : crée l'onglet `missions_recurrentes`. Ensuite : crée tout de suite les missions qui se répètent (sinon chaque nuit). Relançable. |
 | `installerSite` | Une fois : crée les clés `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` qui relient le script et le site de l'école (à copier dans Vercel et dans le `.env` local du site). Relançable : une clé existante n'est jamais changée. |
 | `synchroniserSite` | Envoie tout de suite la copie du classeur au site (après une correction, ou pour vérifier la liaison) : doit répondre « Instantané envoyé au site. ». |
-| `installerDeclencheurs` | Remet en place les automatismes du classeur (vidage du cache, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
+| `installerDeclencheurs` | Remet en place les automatismes du classeur (envoi de la copie au site après une modification à la main, formulaire de recensement, missions passées masquées à l'ouverture). À lancer une fois après une mise à jour qui en ajoute un. |
 | `creerClasseurProd`, `migrerDonnees`, `terminerMigration` | Une seule fois, pour passer au classeur de prod (ci-dessous). |
 | `installerPointage` | Une fois, pour le pointage du périscolaire : crée `salaries`, `peri_pointages`, `peri_synthese`, la colonne `encadrant_peri`, les réglages, et réinstalle les déclencheurs. Relançable. |
 | `recalculerSynthesePeri` | Recalcule `peri_synthese` tout de suite (sinon chaque nuit). |
@@ -169,9 +185,9 @@ Ce qui n'est **pas** repris de l'ancien classeur : le formulaire « Saisie Missi
 
 À chaque ouverture du classeur, un filtre sur l'onglet `missions` masque les missions dont la date est passée (les lignes sans date restent visibles pour en saisir de nouvelles). Pour les revoir : **Données → Retirer le filtre**, ou modifier le filtre de la colonne `date`. Le filtre revient à la prochaine ouverture.
 
-## Mises à jour et cache
+## Mises à jour faites à la main
 
-Pour aller vite, la page garde en mémoire `parents`, `enfants`, `peri_creneaux` et `fermetures`. **Dès qu'on modifie le classeur à la main, cette mémoire est vidée automatiquement** (déclencheur installé par `creerClasseurProd`). Les missions et les inscriptions sont toujours lues en direct.
+Pour aller vite, le site de l'école garde une **copie** du classeur et répond depuis elle. **Dès qu'on modifie le classeur à la main, la copie est renvoyée au site automatiquement**, en quelques secondes (déclencheur installé par `creerClasseurProd` ; `synchroniserSite` le fait tout de suite). Sinon, le site la redemande toutes les 15 minutes.
 
 Une mission ajoutée ou une inscription faite directement dans le fichier apparaît dans la page à la prochaine ouverture, au retour sur la page (au plus une fois toutes les 30 secondes), et toutes les 2 minutes tant que la page est affichée.
 
@@ -192,19 +208,20 @@ npm run deploy -- "v0.30 ce qui a changé"   # envoie et met à jour l'appli pub
 
 Active l'API Apps Script sur https://script.google.com/home/usersettings. L'ID du déploiement s'obtient avec `npx clasp list-deployments` (celui qui n'est **pas** `@HEAD`). Sans lui, `npm run deploy` s'arrête sans rien publier, pour ne jamais créer une nouvelle URL par erreur.
 
-Première publication, dans l'éditeur : **Déployer → Nouveau déploiement → Application Web**, **Exécuter en tant que : Moi** (le compte de l'association), **Qui a accès : Tout le monde**. Google demande d'autoriser l'accès aux feuilles de calcul et les requêtes vers l'extérieur (envoi des SMS). Le message « Google n'a pas validé cette application » ne s'affiche qu'à la personne qui publie : **Paramètres avancés → Accéder à Espace parents → Autoriser**.
+Première publication, dans l'éditeur : **Déployer → Nouveau déploiement → Application Web**, **Exécuter en tant que : Moi** (le compte de l'association), **Qui a accès : Tout le monde**. Google demande d'autoriser l'accès aux feuilles de calcul, et les requêtes vers l'extérieur (envoi des SMS). Après une mise à jour qui ajoute une autorisation, lancer une fonction dans l'éditeur (par exemple `verifierClasseur`) avec le compte qui publie, pour l'accepter : sinon l'appli publiée s'arrête sur une erreur d'autorisation. Le message « Google n'a pas validé cette application » ne s'affiche qu'à la personne qui publie : **Paramètres avancés → Accéder à Espace parents → Autoriser**.
 
 | Fichier | Contenu |
 |---|---|
-| `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le cache, le verrou, les dates |
+| `src/Classeur.ts` | Les onglets et leurs colonnes, la lecture par en-tête, le verrou, les dates |
 | `src/Code.ts` | `doPost` (appels du site), `doGet` (renvoie vers le site), `chargerTout`, les missions (`inscrire`, `desinscrire`) |
 | `src/Recurrentes.ts` | Missions qui se répètent : création des dates dans `missions` |
 | `src/Connexion.ts` | Code par SMS (Brevo), JWT signé, identification à chaque appel |
 | `src/Parents.ts` | Lecture de l'onglet `parents` |
 | `src/Peri.ts` | Périscolaire des enfants (`getPeri`, `changerPresence`, `copierSemaine`) |
-| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `viderCache`, `deconnecterTout` |
+| `src/Outils.ts` | Fonctions des administrateurs : `verifierClasseur`, `scinderMissionsPeriscolaire`, `deconnecterTout` |
 | `src/Pointage.ts` | Pointage du périscolaire, vue de la semaine, synthèse et facturation, `installerPointage` |
 | `src/Slack.ts` | Alertes Slack du périscolaire |
+| `src/Gouvernance.ts` | Les cercles par pôle, `demanderCercle`, `poserGouvernance` et la carte du 27/10/2026 |
 | `src/Migration.ts` | Passage au classeur de prod ; pourra être supprimé ensuite |
 | `tests/` | Banc d'essai (`banc.mjs` : le code compilé sur un faux classeur en mémoire, servi comme un faux `/exec` pour le site) et essais automatiques (`essais.mjs`) |
 
