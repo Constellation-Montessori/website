@@ -6,7 +6,7 @@ Tout se fait dans l'**éditeur Apps Script du projet de l'école**, connecté av
 
 Le code est envoyé dans le projet par `npm run push` (depuis le compte perso, éditeur du projet). Le déploiement, lui, se fait toujours dans l'éditeur avec le compte de l'école, jamais avec `clasp deploy`.
 
-**Où on en est** : le projet de l'école a été autorisé, `CLE_API_BREVO` est posée, et le classeur de prod a été créé (`creerClasseurProd`) puis migré une première fois. Il reste la répétition avec le pointage, puis le jour J.
+**Où on en est** : le projet de l'école a été autorisé et le classeur de prod a été créé (`creerClasseurProd`) puis migré une première fois. Il reste la répétition avec le pointage, puis le jour J.
 
 ## A. Répétition (quelques jours avant)
 
@@ -31,7 +31,7 @@ Dans ⚙️ **Paramètres du projet**, section **Propriétés du script** :
 - `CLASSEUR_ID` : l'ID du **nouveau** classeur de prod.
 - `ANCIEN_CLASSEUR_ID` : le « Planning des bénévoles » actuel.
 - `SHEET_ID` : le classeur pilote, d'où viennent les parents, les enfants et les inscriptions au périscolaire.
-- `CLE_API_BREVO` : doit être présente. Dans Brevo, vérifier qu'il reste des **crédits SMS** pour le jour J (au moins un SMS par famille, plus une marge).
+- `CLE_API_BREVO` ne sert plus : les SMS sont envoyés par le site, avec sa variable `ESPACE_PARENTS_CLE_BREVO_SMS` (étape B.7). Dans Brevo, vérifier qu'il reste des **crédits SMS** pour le jour J (au moins un SMS par famille, plus une marge).
 - `EXPEDITEUR_SMS` : facultative (par défaut « Petons »), 11 caractères au plus, lettres et chiffres.
 - `MODE_DEV` ne sert plus : si elle est là, la supprimer.
 - `CLE_SITE`, `CLE_SITE_DEV` et `CLE_SYNCHRO_SITE` : les clés qui relient le script et le site de l'école. Lancer **`installerSite`** pour les créer (relançable, ne change jamais une clé existante).
@@ -125,7 +125,7 @@ Dans Vercel (projet du site), **Settings → Environment Variables**, environnem
 
 Le site doit être (re)déployé **après** l'ajout de ces variables : un déploiement plus ancien ne les voit pas. Mettre en ligne le site avec la page `/espace-parents` (fusion de la pull request du site), ou le redéployer si la page y est déjà.
 
-Puis, dans l'éditeur Apps Script, lancer **`synchroniserSite`** : il doit répondre « Instantané envoyé au site. ». Les vérifications du modèle hybride (tâche planifiée, journaux) sont dans `docs/espace-parents.md` du site, section « Mise en ligne ».
+Puis, dans l'éditeur Apps Script, lancer **`synchroniserSite`** : il doit répondre « Instantané envoyé au site. ». Les vérifications du modèle hybride (tâche planifiée, journaux) sont dans `docs/espace-parents.md` du site, section « Mise en ligne », « Première installation ».
 
 **8. Tester et brancher le QR code**
 
@@ -158,9 +158,9 @@ Les jours suivants, surveiller l'onglet `journal` et les **Exécutions** de l'é
 
 - Supprimer les propriétés `SHEET_ID`, `ANCIEN_CLASSEUR_ID` et `CODE_ECOLE`.
 - Supprimer `src/Migration.ts` du dépôt et ce guide, puis mettre à jour `CLAUDE.md`.
-- **Les mises à jour suivantes** suivent toujours le même chemin :
+- **Les mises à jour suivantes** suivent toujours le même chemin. Le site embarque ce code : il faut aussi le mettre en ligne, avant ou après selon le changement (voir « Mises à jour » dans `docs/espace-parents.md` du site).
   1. `npm run push` (avec `.clasp.json` pointé sur le projet de l'école) ;
-  2. tester sur `@HEAD` ;
+  2. tester avec le déploiement « Essai site » et le site en local (étape A.5) ;
   3. dans **Déployer → Gérer les déploiements**, cliquer sur ✏️, choisir **Version : Nouvelle version**, puis Déployer.
 
   L'URL ne change pas. Ne jamais créer un *nouveau* déploiement : cela donnerait une autre URL et casserait le QR code.

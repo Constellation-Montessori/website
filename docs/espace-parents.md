@@ -51,7 +51,7 @@ Vercel (toutes les 15 min) ──▶ GET /api/espace-parents/synchro : renvoie l
 ```
 
 - **Lectures** (`chargerTout`, `getPeri`, `getPointage`, `getSemainePeri`) : depuis la copie, sans appeler Google.
-- **Écritures** (`inscrire`, `desinscrire`, `changerPresence`, `copierSemaine`, `enregistrerPointages`, `demanderCercle`) : sous un verrou partagé (deux parents ne prennent jamais la même case), les règles d'Apps Script tournent sur la copie ; si elles acceptent, les lignes changées vont dans la copie et l'opération dans une file. La page a sa réponse tout de suite ; la file part ensuite vers Apps Script (`appliquerOperations`), qui la recopie dans le classeur **une seule fois** et **dans l'ordre**.
+- **Écritures** (`inscrire`, `desinscrire`, `commenterInscription`, `changerPresence`, `copierSemaine`, `enregistrerPointages`, `demanderCercle`) : sous un verrou partagé (deux parents ne prennent jamais la même case), les règles d'Apps Script tournent sur la copie ; si elles acceptent, les lignes changées vont dans la copie et l'opération dans une file. La page a sa réponse tout de suite ; la file part ensuite vers Apps Script (`appliquerOperations`), qui la recopie dans le classeur **une seule fois** et **dans l'ordre**.
 - **Demande pour rejoindre un cercle** (`demanderCercle`) : une écriture comme les autres. Le code d'Apps Script enregistre la ligne dans la copie et renvoie le courriel à envoyer ; le relais l'envoie avec le modèle Brevo `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`) et ne renvoie à la page que `{ courriel: true/false }`, jamais l'adresse du coordinateur. Tant que le numéro du modèle vaut 0, rien ne part (`courriel-non-configure` dans les journaux) ; Brevo en échec : `courriel-refuse`. Dans les deux cas, la demande est gardée et la page invite le parent à prévenir le pôle.
 - **Connexion** (`demanderCodeConnexion`, `validerCodeConnexion`) : même code, avec son cache (codes, envois) dans Redis ; le SMS part par l'API Brevo depuis le site, après la réponse (un numéro connu ou inconnu répond aussi vite). Il faut pour cela `ESPACE_PARENTS_CLE_BREVO_SMS` : sans elle, hors mode dev, la connexion est impossible (`hybride-cle-brevo-manquante`). Le mode dev est reconnu par l'empreinte de `CLE_SITE_DEV` que donne l'instantané.
 - **Modifications à la main** : le déclencheur `onChange` d'Apps Script pousse un instantané au site en quelques secondes ; la tâche planifiée (Vercel Schedules) en tire un toutes les 15 minutes (filet de sécurité ; elle n'en tire pas si le dernier a moins de 10 minutes). Sans `URL_SYNCHRO_SITE` côté Apps Script et `ESPACE_PARENTS_CLE_SYNCHRO` côté Vercel, seule la tâche planifiée fait ce travail. Les opérations que l'instantané ne contient pas encore sont rejouées dessus avant de l'installer : celles de la file, et celles recopiées pendant qu'il était en route (`ep:faites`, oubliées dès qu'un instantané les contient).
@@ -63,7 +63,7 @@ Vercel (toutes les 15 min) ──▶ GET /api/espace-parents/synchro : renvoie l
 - **Ce que la copie contient** : les onglets utiles aux fonctions du site (`exporterEtat`, `apps-script/src/Synchro.ts`), sans les colonnes inutiles des parents (seulement id, noms, e-mail, téléphone, cases) ; les inscriptions, pointages et missions à partir du lundi de la semaine précédente. La base Upstash doit rester en Europe.
 - **Pas de repli sur Apps Script** : copie vide (première fois, base vidée), elle est demandée à Apps Script tout de suite (quelques secondes), puis la réponse vient d'elle. Si elle ne peut pas servir (Redis en panne, format ou secret différent, variable manquante), la page affiche « momentanément indisponible » et le journal le dit (voir « Surveiller »). Les jours plus anciens que la copie ne sont plus consultables dans l'appli (la flèche « ‹ » du Pointage et de la Semaine s'arrête au lundi de la semaine précédente) : ils restent dans le classeur (`peri_pointages`, `peri_synthese`).
 - **Voir quel chemin a répondu** : en-tête `Server-Timing` de `/api/espace-parents` dans l'onglet Réseau du navigateur : `hybride;dur=…` ou `apps-script;dur=…`.
-- **Une seule règle à retenir** : toute modification d'Apps Script qui touche une fonction du site doit être **déployée côté Apps Script ET côté site** (le site embarque le code compilé). Si le format de l'instantané ou des opérations change, augmenter `PROTOCOLE_SYNCHRO` (`Synchro.ts`) et `PROTOCOLE` (`moteur.ts`) ensemble : tant que les deux ne sont pas égaux, la copie ne sert pas et l'Espace parents est indisponible : déployer les deux côtés ensemble.
+- **Une seule règle à retenir** : toute modification d'Apps Script qui touche une fonction du site doit être **déployée côté Apps Script ET côté site** (le site embarque le code compilé). Si le format de l'instantané ou des opérations change, augmenter `PROTOCOLE_SYNCHRO` (`Synchro.ts`) et `PROTOCOLE` (`moteur.ts`) ensemble : tant que les deux ne sont pas égaux, la copie ne sert pas et l'Espace parents est indisponible : déployer les deux côtés ensemble. L'ordre à suivre est dans « Mises à jour », plus bas.
 
 ### Clés Redis
 
@@ -159,7 +159,12 @@ Les essais automatiques (`bun run test`) compilent `apps-script/` et font tourne
 
 ## Mise en ligne
 
-**Apps Script d'abord, le site ensuite**, et le même commit des deux côtés (le détail côté Apps Script est dans `apps-script/docs/mise-en-prod.md`) :
+Toujours **le même commit des deux côtés**. L'ordre n'est pas le même pour une première installation et pour une mise à jour.
+
+### Première installation
+
+**Apps Script d'abord, le site ensuite** : le site a besoin de l'adresse et des clés du script (le détail côté Apps Script est dans `apps-script/docs/mise-en-prod.md`).
+
 
 1. pousser le script (`npm run push`, qui écrit aussi `dist/Version.js`) et lancer `installerSite`, puis poser `URL_SYNCHRO_SITE` ;
 2. tester avec un déploiement d'essai, puis mettre à jour le déploiement public de l'école (dans l'éditeur, compte de l'école) ;
@@ -167,3 +172,26 @@ Les essais automatiques (`bun run test`) compilent `apps-script/` et font tourne
 4. mettre ce site en ligne **après** l'ajout des variables (sinon redéployer), puis lancer `synchroniserSite` dans l'éditeur : il doit répondre « Instantané envoyé au site. ». Dans l'onglet Réseau, un rechargement de la page doit montrer `Server-Timing: hybride`, et le filtre « Error » des journaux doit rester vide ;
 5. **vérifier la tâche planifiée** après une demi-heure : `npx vercel schedules executions list espace-parents-synchro` doit montrer des passages `succeeded` toutes les 15 minutes (voir « Surveiller ») ;
 6. faire renvoyer l'ancienne adresse de l'appli (celle déjà diffusée aux familles) vers `/espace-parents`.
+
+### Mises à jour
+
+| Ce qui change | Ordre |
+| --- | --- |
+| Seulement le site (page, styles, relais, liens) | Le site suffit |
+| Le code d'Apps Script, cas courant | **Le site d'abord**, Apps Script juste après |
+| Un onglet ou une colonne en plus que le site doit lire, ou la gestion des missions | **Apps Script d'abord**, le site juste après : la copie doit déjà contenir l'onglet, et le script connaître la fonction |
+| `PROTOCOLE_SYNCHRO` et `PROTOCOLE` | Les deux à la suite, à une heure creuse : l'Espace parents est indisponible entre les deux |
+
+Entre les deux déploiements, l'alerte `hybride-version-differente` est normale. Elle doit cesser une fois les deux côtés à jour et un nouvel instantané reçu (`synchroniserSite` dans l'éditeur l'envoie tout de suite).
+
+### Passage à la copie seule (à supprimer une fois fait)
+
+Pour la version qui retire `ESPACE_PARENTS_HYBRIDE` et ajoute la Gouvernance, **le site passe d'abord** : l'ancien site s'adresse encore à Apps Script quand sa copie ne peut pas servir, et le nouveau script refuse ces appels. Les onglets de la Gouvernance peuvent arriver après : sans eux, sa carte n'est pas affichée.
+
+1. dans Vercel (Production), vérifier que `ESPACE_PARENTS_SECRET_JETON`, `ESPACE_PARENTS_CLE_BREVO_SMS` et Redis sont posés : sans eux, il n'y a plus de secours par Apps Script. Ajouter `ESPACE_PARENTS_SLACK_ALERTES` ;
+2. mettre le site en ligne, puis se connecter et vérifier `Server-Timing: hybride` ;
+3. pousser le script et mettre à jour le déploiement public (**Gérer les déploiements → ✏️ → Nouvelle version**), puis lancer `synchroniserSite` ;
+4. pour la Gouvernance : lancer `poserGouvernance`, remplir les coordinateurs et les membres, et créer le modèle Brevo de la demande de cercle (`docs/formulaires-brevo.md`) ;
+5. supprimer ce qui ne sert plus : la variable `ESPACE_PARENTS_HYBRIDE` (Vercel et `.env`) et la propriété du script `CLE_API_BREVO`.
+
+Pour revenir en arrière après l'étape 3, remettre aussi l'ancienne version d'Apps Script : l'ancien site en a besoin.
