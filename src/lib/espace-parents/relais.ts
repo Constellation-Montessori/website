@@ -40,7 +40,7 @@ const SANS_CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']
 const AVEC_CONNEXION = new Set([
   'chargerTout', 'inscrire', 'desinscrire', 'commenterInscription', 'getPeri', 'changerPresence', 'copierSemaine',
   'getPointage', 'getSemainePeri', 'enregistrerPointages', 'creerMission', 'modifierMission', 'annulerMission',
-  'designerPersonne', 'retirerPersonne', 'demanderCercle',
+  'designerPersonne', 'retirerPersonne', 'demanderCercle', 'repondreDemandeCercle',
 ]);
 /**
  * Gestion des missions par les administrateurs et les référents : toujours faite par Apps Script (jamais sur la copie), qui ajoute

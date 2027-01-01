@@ -26,7 +26,7 @@ Il est créé par la fonction `creerClasseurProd` (voir « Passer au classeur de
 | `poles` | `code` · `nom` · `mission` · `fonction` · `coordinateur` · `adjoint` | Les coordinateurs de pôle (voir « La gouvernance ») |
 | `cercles` | `code` · `pole` · `nom` · `mission` · `responsabilites` · `limites` · `slack` | Les coordinateurs de pôle |
 | `cercle_membres` | `cercle` · `parent` · `role` | Les coordinateurs de pôle |
-| `demandes_cercles` | `horodatage` · `cercle` · `parent` · `statut` | L'appli ajoute les demandes ; le coordinateur change le `statut` |
+| `demandes_cercles` | `horodatage` · `cercle` · `parent` · `statut` · `par` | L'appli ajoute les demandes et les réponses ; rien à y faire à la main |
 | `salaries` | `id` (`S001`…) · `prenom` · `nom` · `telephone` · `email` · `actif` ☑ | Les administrateurs : les salariés du périscolaire, qui se connectent par SMS comme les parents |
 | `peri_pointages` | `horodatage` · `date` · `creneau` · `type` · `personne_id` · `arrivee` · `depart` · `statut` · `inscrit` · `par` | **L'appli uniquement** : une ligne par saisie, la plus récente gagne |
 | `peri_synthese` | `section` · `mois` · `annee_scolaire` · `personne_id` · `nom` · `famille` · `matins` · `soirs_court` · `soirs_long` · `montant_eur` · `hors_inscription` · `anomalies` · `heures` | **Calculé** chaque nuit (facturation par enfant, heures par salarié et par bénévole) |
@@ -65,7 +65,8 @@ La rubrique **Gouvernance** de l'Espace parents montre la carte des cercles, reg
 - **`cercles`** : `pole` est le code du pôle. Dans `responsabilites`, une responsabilité par ligne de la cellule (Ctrl+Entrée pour aller à la ligne). `slack` : l'adresse du canal, qui doit commencer par `https://`, sinon le lien n'est pas affiché.
 - **`cercle_membres`** : une ligne par personne et par cercle. `parent` est un id (ou un texte libre, affiché tel quel, ex. « l’équipe éducative ») ; `role` vaut `referent` ou `membre` (un autre texte est affiché tel quel). Un cercle sans référent affiche « pas encore désigné·e ».
 - **Demander à rejoindre** ajoute une ligne `en_attente` dans `demandes_cercles`, puis le coordinateur du pôle est prévenu par courriel (à son e-mail de l'onglet `parents` ; il peut répondre directement au parent). Le courriel est envoyé par le site de l'école, avec Brevo (modèle « demande de cercle », voir `docs/formulaires-brevo.md` à la racine du dépôt), pas par Apps Script. Sans coordinateur ou sans e-mail, ou tant que le modèle Brevo n'est pas créé, la demande reste dans le classeur et le parent est invité à prévenir le pôle. En mode dev (clé `CLE_SITE_DEV`), aucun courriel ne part.
-- **Accepter une demande** : ajouter le parent dans `cercle_membres`, puis passer le `statut` de la demande à `acceptee` (ou `refusee`). Tant que le statut est `en_attente`, le parent voit « Demande envoyée ».
+- **Répondre à une demande** : le courriel contient un lien vers la rubrique Gouvernance. En haut, « Demandes à traiter » montre chaque demande avec **Accepter** et **Refuser**, au coordinateur du pôle, à son adjoint et aux administrateurs (qui répondent pour un pôle sans coordinateur). Accepter ajoute la personne dans `cercle_membres` comme membre ; chaque réponse ajoute une ligne dans `demandes_cercles` (la dernière ligne compte). L'appli ne prévient pas la personne de la réponse. Tant qu'il n'y en a pas, elle voit « Demande envoyée ».
+- **Dans le classeur**, à la main : nommer un référent (`role` = `referent`), retirer quelqu'un d'un cercle, ou ajouter une personne qui n'a pas fait de demande (onglet `cercle_membres`).
 
 ## Les missions qui se répètent
 

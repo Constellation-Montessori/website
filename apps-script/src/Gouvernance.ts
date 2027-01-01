@@ -11,14 +11,17 @@
  *  - cercle_membres   : cercle | parent | role
  *                       Une ligne par personne et par cercle. parent = un id de l'onglet parents.
  *                       role = referent ou membre ; un autre texte est affiché tel quel.
- *  - demandes_cercles : horodatage | cercle | parent | statut
- *                       Écrit par l'appli, statut « en_attente ». Le coordinateur ajoute le parent dans
- *                       cercle_membres, puis passe le statut à « acceptee » ou « refusee » (ou supprime la ligne).
+ *  - demandes_cercles : horodatage | cercle | parent | statut | par
+ *                       Écrit par l'appli, en ajout seul : une ligne « en_attente » pour la demande, puis une ligne
+ *                       « acceptee » ou « refusee » pour la réponse (par = qui a répondu). Pour un cercle et une
+ *                       personne, la dernière ligne compte. On peut aussi changer un statut à la main.
  *
  * Toute personne connectée voit la carte (rubrique « Gouvernance » de l'Espace parents, sur le site).
  * « Demander à rejoindre » ajoute une ligne dans demandes_cercles et renvoie de quoi prévenir le coordinateur du pôle
  * (son e-mail de l'onglet parents). Le courriel part du site (relais.ts, modèle Brevo « demande de cercle »), pas d'ici :
  * demanderCercle tourne aussi sur la copie du classeur (modèle hybride), comme les inscriptions.
+ * Le coordinateur du pôle, son adjoint ou un administrateur répond dans la page (repondreDemandeCercle) :
+ * accepter ajoute la personne dans cercle_membres. Le classeur ne sert plus que pour le reste (référents, départs…).
  * Les onglets sont créés par poserGouvernance (éditeur), remplis au départ avec la carte du 27/10/2026.
  */
 
@@ -34,6 +37,7 @@ interface CercleVue {
   membres: MembreVue[]; // référents d'abord
   membre: boolean; // la personne connectée en fait partie
   demande: boolean; // sa demande attend une réponse
+  aTraiter: { id: string; nom: string }[]; // demandes auxquelles la personne connectée peut répondre
 }
 
 interface PoleVue {
@@ -48,7 +52,7 @@ interface PoleVue {
 const StatutEnAttente = 'en_attente';
 
 // ---------------------------------------------------------------------------
-// Fonction appelée par la page
+// Fonctions appelées par la page
 // ---------------------------------------------------------------------------
 
 /** Le courriel au coordinateur, envoyé par le site avec le modèle Brevo (params = variables du modèle). */
@@ -71,11 +75,11 @@ function demanderCercle(jeton: string, nomChoisi: string, codeCercle: string): {
   const cercle = carte.cercles.find((l) => codeCarte_(l.code) === code);
   if (!code || !cercle) throw new Error('Ce cercle n’existe plus. Rechargez la page.');
   const parents = lireParents_().filter((p) => p.actif);
-  if (membresDuCercle_(carte, code, parents).some((m) => !!m.parent && m.parent.id === moi.id)) {
+  if (membresDuCercle_(carte, code, parents).some((m) => estMembre_(m, moi))) {
     throw new Error('Vous faites déjà partie de ce cercle.');
   }
   avecVerrou_(() => {
-    if (demandesEnAttente_(moi.id).indexOf(code) !== -1) throw new Error('Votre demande pour ce cercle est déjà envoyée.');
+    if (demandesEnAttente_().some((d) => d.cercle === code && d.id === moi.id)) throw new Error('Votre demande pour ce cercle est déjà envoyée.');
     ajouterLignes_(ONGLETS.demandes, [{ horodatage: new Date(), cercle: cercle.code, parent: `${moi.id} ${moi.nom}`, statut: StatutEnAttente }]);
   });
 
@@ -91,9 +95,7 @@ function demanderCercle(jeton: string, nomChoisi: string, codeCercle: string): {
       params: {
         coordinateur: coordinateur.nom,
         parent: moi.nom,
-        parent_id: moi.id,
         cercle: cercle.nom,
-        cercle_code: cercle.code,
         pole: pole.nom,
         // Phrase toute faite : les modèles Brevo du site n'ont que des variables, pas de condition (tests/modeles-brevo.test.ts).
         contact: email
@@ -105,14 +107,50 @@ function demanderCercle(jeton: string, nomChoisi: string, codeCercle: string): {
   };
 }
 
+/**
+ * Réponse à une demande, par le coordinateur du pôle, son adjoint ou un administrateur. Accepter ajoute la personne
+ * dans cercle_membres. Seulement des lignes ajoutées : rien à comparer quand le site les recopie dans le classeur.
+ * Renvoie la carte à jour.
+ */
+function repondreDemandeCercle(jeton: string, nomChoisi: string, codeCercle: string, demandeurId: string, accepter: boolean): PoleVue[] | null {
+  const moi = personneConnectee_(jeton, nomChoisi);
+  const carte = lireCarte_();
+  const code = codeCarte_(codeCercle);
+  const cercle = carte.cercles.find((l) => codeCarte_(l.code) === code);
+  if (!code || !cercle) throw new Error('Ce cercle n’existe plus. Rechargez la page.');
+  const parents = lireParents_().filter((p) => p.actif);
+  if (!repondPourLePole_(moi, carte, cercle.pole, parents)) throw new Error('Seule la coordination du pôle peut répondre à cette demande.');
+  avecVerrou_(() => {
+    const demande = demandesEnAttente_().find((d) => d.cercle === code && d.id === normaliserId_(demandeurId));
+    if (!demande) throw new Error('Cette demande a déjà reçu une réponse. Rechargez la page.');
+    const parent = parents.find((p) => p.id === demande.id);
+    const nom = parent ? parent.nom : demande.nom;
+    const dejaMembre = membresDuCercle_(lireCarte_(), code, parents).some((m) => estMembre_(m, { id: demande.id, nom }));
+    // Un salarié n'a pas d'id dans l'onglet parents : on inscrit son nom, affiché tel quel.
+    if (accepter === true && !dejaMembre) ajouterLignes_(ONGLETS.membres, [{ cercle: cercle.code, parent: parent ? parent.id : nom, role: 'membre' }]);
+    ajouterLignes_(ONGLETS.demandes, [{
+      horodatage: new Date(), cercle: cercle.code, parent: `${demande.id} ${nom}`,
+      statut: accepter === true ? 'acceptee' : 'refusee', par: `${moi.id} ${moi.nom}`,
+    }]);
+  });
+  return gouvernanceOuRien_(moi);
+}
+
+/** Qui répond aux demandes d'un pôle : son coordinateur, son adjoint, et les administrateurs (pôle sans coordinateur). */
+function repondPourLePole_(moi: Personne, carte: Carte, codePole: string, parents: Parent[]): boolean {
+  if (moi.admin) return true;
+  const pole = carte.poles.find((l) => codeCarte_(l.code) === codeCarte_(codePole));
+  return !!pole && [pole.coordinateur, pole.adjoint].some((v) => { const p = parentDe_(v, parents); return !!p && p.id === moi.id; });
+}
+
 // ---------------------------------------------------------------------------
 // Vue pour la page
 // ---------------------------------------------------------------------------
 
 /** Une erreur dans les onglets des cercles ne doit pas bloquer les missions ni le périscolaire : verifierClasseur la montre. */
-function gouvernanceOuRien_(moiId: string): PoleVue[] | null {
+function gouvernanceOuRien_(moi: Personne): PoleVue[] | null {
   try {
-    return vueGouvernance_(moiId);
+    return vueGouvernance_(moi);
   } catch (e) {
     console.error('Gouvernance illisible : ' + (e instanceof Error ? e.message : e));
     return null;
@@ -120,11 +158,11 @@ function gouvernanceOuRien_(moiId: string): PoleVue[] | null {
 }
 
 /** Les pôles et leurs cercles, dans l'ordre du classeur. null tant que la carte n'est pas posée. */
-function vueGouvernance_(moiId: string): PoleVue[] | null {
+function vueGouvernance_(moi: Personne): PoleVue[] | null {
   const carte = lireCarte_();
   if (!carte.poles.length && !carte.cercles.length) return null;
   const parents = lireParents_().filter((p) => p.actif);
-  const demandes = demandesEnAttente_(moiId);
+  const demandes = demandesEnAttente_();
   const nomDe = (valeur: string) => {
     const p = parentDe_(valeur, parents);
     return p ? p.nom : nomLibre_(valeur);
@@ -141,8 +179,14 @@ function vueGouvernance_(moiId: string): PoleVue[] | null {
       limites: l.limites || '',
       slack: /^https:\/\/\S+$/i.test(String(l.slack || '').trim()) ? String(l.slack).trim() : '',
       membres: membres.map((m) => ({ nom: m.nom, role: roleAffiche_(m.role), referent: m.referent })),
-      membre: membres.some((m) => !!m.parent && m.parent.id === moiId),
-      demande: demandes.indexOf(code) !== -1,
+      membre: membres.some((m) => estMembre_(m, moi)),
+      demande: demandes.some((d) => d.cercle === code && d.id === moi.id),
+      aTraiter: repondPourLePole_(moi, carte, l.pole, parents)
+        ? demandes.filter((d) => d.cercle === code).map((d) => {
+          const p = parents.find((x) => x.id === d.id);
+          return { id: d.id, nom: p ? p.nom : d.nom };
+        })
+        : [],
     };
     return { pole: codeCarte_(l.pole), vue };
   });
@@ -190,11 +234,18 @@ function membresDuCercle_(carte: Carte, code: string, parents: Parent[]): Membre
     .sort((a, b) => Number(b.referent) - Number(a.referent));
 }
 
-/** Codes (normalisés) des cercles où ce parent a une demande en attente. Toujours lu en direct (vide sans l'onglet). */
-function demandesEnAttente_(parentId: string): string[] {
-  return lireLignes_(ONGLETS.demandes)
-    .filter((l) => idEnTete_(l.parent) === parentId && [StatutEnAttente, ''].indexOf(cleColonne_(l.statut)) !== -1)
-    .map((l) => codeCarte_(l.cercle));
+/** Cette ligne de membre est-elle cette personne ? Par l'id, ou par le nom pour un salarié (texte libre). */
+function estMembre_(m: MembreCarte, qui: { id: string; nom: string }): boolean {
+  return m.parent ? m.parent.id === qui.id : clePersonne_(m.nom) === clePersonne_(qui.nom);
+}
+
+/** Les demandes sans réponse (vide sans l'onglet). Pour un cercle et une personne, la dernière ligne compte. */
+function demandesEnAttente_(): { cercle: string; id: string; nom: string }[] {
+  const derniere: Record<string, Ligne> = {};
+  for (const l of lireLignes_(ONGLETS.demandes)) derniere[`${codeCarte_(l.cercle)}|${idEnTete_(l.parent)}`] = l;
+  return Object.keys(derniere).map((k) => derniere[k])
+    .filter((l) => [StatutEnAttente, ''].indexOf(cleColonne_(l.statut)) !== -1)
+    .map((l) => ({ cercle: codeCarte_(l.cercle), id: idEnTete_(l.parent), nom: l.parent.trim().split(/\s+/).slice(1).join(' ') || l.parent }));
 }
 
 /** « P001 », « P001 Camille EXEMPLE » ou « Camille EXEMPLE » → le parent ; sinon null. */

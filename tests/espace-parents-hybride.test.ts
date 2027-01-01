@@ -467,7 +467,7 @@ describe('relais', () => {
     expect(brevo[0].corps).toMatchObject({
       templateId: 7,
       to: [{ email: 'claire@test.fr', name: 'Claire BUREAU' }],
-      params: { parent: 'Thomas PETIT', cercle: 'Temps d’accueil', cercle_code: 'temps_accueil' },
+      params: { parent: 'Thomas PETIT', cercle: 'Temps d’accueil' },
       replyTo: { email: 'thomas@test.fr', name: 'Thomas PETIT' },
     });
     // La demande est recopiée dans le classeur par appliquerOperations, sans appel direct à demanderCercle.
@@ -486,6 +486,18 @@ describe('relais', () => {
     reponseBrevo = 201;
     expect(await (await relayer('demanderCercle', ['', 'temps_accueil'], 'lise', 0)).json()).toEqual({ ok: true, resultat: { courriel: false } });
     expect(brevo).toHaveLength(2);
+  });
+
+  test('repondreDemandeCercle juste après la demande : le membre et la réponse arrivent dans le classeur', async () => {
+    const t = await preparer();
+    expect((await t.site('demanderCercle', [t.jetons.thomas, '', 'temps_accueil']))!.ok).toBe(true);
+    const r = await t.site('repondreDemandeCercle', [t.jetons.claire, '', 'temps_accueil', 'P003', true]) as { ok: true; resultat: { cercles: { membres: { nom: string }[] }[] }[] };
+    expect(r.resultat[0].cercles[1].membres).toEqual([expect.objectContaining({ nom: 'Thomas PETIT' })]);
+    await t.finir();
+    expect(t.journaux).not.toContain('hybride-refus');
+    expect(t.b.ss.getSheetByName('cercle_membres').objets().at(-1)).toMatchObject({ cercle: 'temps_accueil', parent: 'P003' });
+    expect(t.b.ss.getSheetByName('demandes_cercles').objets().at(-1)).toMatchObject({ statut: 'acceptee', par: 'P004 Claire BUREAU' });
+    expect(await t.site('repondreDemandeCercle', [t.jetons.lise, '', 'finances', 'P002', true])).toEqual({ ok: false, erreur: expect.stringContaining('coordination du pôle') });
   });
 
   test('empreinte : la clé des messages ne contient pas le numéro', () => {

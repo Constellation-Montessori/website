@@ -19,7 +19,7 @@ let designables = []; // administrateurs et référents : personnes qu'on peut d
 let liens = [];
 /** Gouvernance : les pôles et leurs cercles (Gouvernance.ts d'Apps Script) ; null tant que le classeur n'en a pas. */
 let gouvernance = null;
-let gouvEnvois = 0; // demandes pour rejoindre un cercle en cours d'envoi
+let gouvEnvois = 0; // demandes pour rejoindre un cercle, et réponses, en cours d'envoi
 const CLE_TYPES_EXCLUS = 'petons.typesExclus';
 const CLE_MANQUANTES = 'petons.manquantes';
 
@@ -68,6 +68,8 @@ const aPeri = () => ongletsPeri().length > 0;
 
 // Gouvernance : pour toute personne connectée, dès que le classeur a ses cercles (gouvernance reçue du serveur).
 const aGouvernance = () => !!(gouvernance && gouvernance.length);
+/** Demandes auxquelles la personne peut répondre (coordination du pôle, administrateurs). */
+const demandesATraiter = () => (gouvernance || []).flatMap((p) => p.cercles).flatMap((c) => (c.aTraiter || []).map((d) => ({ cercle: c, ...d })));
 
 /** Lit l'adresse : { rubrique: 'accueil' | 'missions' | 'periscolaire' | 'gouvernance' | 'liens', sous: 'pointage' | '2'… }. */
 function routeDeLAdresse() {
@@ -278,7 +280,9 @@ function rendreAccueil() {
     zone.appendChild(creerCarteAccueil(CARTES.periscolaire.emoji, CARTES.periscolaire.titre, descriptionPeri(), () => allerA('periscolaire')));
   }
   if (aGouvernance()) {
-    zone.appendChild(creerCarteAccueil(CARTES.gouvernance.emoji, CARTES.gouvernance.titre, CARTES.gouvernance.desc, () => allerA('gouvernance')));
+    const n = demandesATraiter().length;
+    const desc = n ? (n > 1 ? n + ' demandes attendent' : '1 demande attend') + ' votre réponse.' : CARTES.gouvernance.desc;
+    zone.appendChild(creerCarteAccueil(CARTES.gouvernance.emoji, CARTES.gouvernance.titre, desc, () => allerA('gouvernance')));
   }
   // Liens (Slack, Documents…) : ils viennent du serveur du site, jamais du HTML public.
   // Une seule adresse : la carte l'ouvre directement. Plusieurs : la carte ouvre la liste. Aucune : « Bientôt disponible ».
@@ -620,7 +624,7 @@ async function appelerServeur(fonction, ...args) {
 }
 
 // ----- Activité avec le serveur -----
-const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire', 'demanderCercle'];
+const ECRITURES = ['changerPresence', 'copierSemaine', 'enregistrerPointages', 'desinscrire', 'inscrire', 'demanderCercle', 'repondreDemandeCercle'];
 const enCours = [];          // un élément par appel en cours : 'ecriture' ou 'lecture'
 let activiteSuivi = null, activiteFin = null;
 function debutActivite(fonction) {
@@ -697,7 +701,8 @@ function seDeconnecter(erreur, prevenirServeur = true) {
   if (prevenirServeur) appelerServeur('seDeconnecter').catch(() => {});
   personne = null; missions = []; designables = []; peri = null; periEnfant = ''; liens = []; gouvernance = null;
   premierChargement = true;
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  // Connexion demandée par le serveur : on garde l'adresse, pour y arriver ensuite (lien du courriel vers #gouvernance).
+  if (prevenirServeur && location.hash) history.replaceState(null, '', location.pathname + location.search);
   pointage = null; ptChoix = null; // la file d'envoi du pointage, elle, reste : rien n'est perdu
   afficherConnexion(erreur);
 }
@@ -1719,8 +1724,8 @@ function majGouvernance(nouvelle) {
   const avant = aGouvernance();
   gouvernance = valeur;
   if (!personne) return;
-  // La carte de l'Accueil apparaît ou disparaît ; une rubrique devenue vide ramène à l'Accueil.
-  if (avant !== aGouvernance()) afficherRoute();
+  // La carte de l'Accueil apparaît, disparaît ou annonce une demande ; une rubrique devenue vide ramène à l'Accueil.
+  if (avant !== aGouvernance() || !$('vue-accueil').hidden) afficherRoute();
   else if (!$('vue-gouvernance').hidden) rendreGouvernance();
 }
 
@@ -1732,6 +1737,8 @@ function rendreGouvernance() {
     zone.appendChild(element('p', 'vide', 'La carte des cercles n’est pas encore disponible.'));
     return;
   }
+  const demandes = demandesATraiter();
+  if (demandes.length) zone.appendChild(blocDemandes(demandes));
   for (const pole of gouvernance) {
     const bloc = element('section', 'pole');
     bloc.appendChild(element('h2', '', pole.nom));
@@ -1746,6 +1753,53 @@ function rendreGouvernance() {
     for (const c of pole.cercles) bloc.appendChild(carteCercle(c, ouverts.has(c.code)));
     zone.appendChild(bloc);
   }
+}
+
+/** En haut de la rubrique, pour la coordination : une ligne par demande, avec Accepter et Refuser. */
+function blocDemandes(demandes) {
+  const bloc = element('section', 'demandes');
+  bloc.appendChild(element('h2', '', 'Demandes à traiter'));
+  for (const d of demandes) {
+    const ligne = element('div', 'demande');
+    const texte = element('p');
+    texte.appendChild(element('strong', '', d.nom));
+    texte.appendChild(document.createTextNode(' souhaite rejoindre «\u00a0' + d.cercle.nom + '\u00a0»'));
+    ligne.appendChild(texte);
+    const boutons = element('div', 'boutons-cercle');
+    for (const accepter of [true, false]) {
+      const bouton = element('button', accepter ? 'action' : 'action secondaire', accepter ? 'Accepter' : 'Refuser');
+      bouton.type = 'button';
+      bouton.setAttribute('aria-label', bouton.textContent + ' : ' + d.nom + ', ' + d.cercle.nom);
+      bouton.onclick = () => repondreDemande(d, accepter, bouton);
+      boutons.appendChild(bouton);
+    }
+    ligne.appendChild(boutons);
+    bloc.appendChild(ligne);
+  }
+  bloc.appendChild(element('p', 'detail', 'L’appli ne prévient pas la personne de votre réponse : écrivez-lui un mot, surtout en cas de refus.'));
+  return bloc;
+}
+
+/** Accepter ajoute la personne au cercle. « Acceptée ✓ » un instant, puis la carte à jour. */
+async function repondreDemande(d, accepter, bouton) {
+  for (const b of bouton.parentElement.children) b.disabled = true;
+  boutonEnAttente(bouton, 'Envoi…');
+  afficherMessage('');
+  gouvEnvois++;
+  try {
+    const carte = await appeler('repondreDemandeCercle', nom(), d.cercle.code, d.id, accepter);
+    if (Array.isArray(carte)) gouvernance = carte;
+    sauverInstantane();
+    boutonPret(bouton, accepter ? 'Acceptée ✓' : 'Refusée ✓');
+    bouton.disabled = true;
+    bouton.classList.add('confirme');
+    await new Promise((r) => setTimeout(r, 1500));
+  } catch (e) {
+    if (!e.connexion) afficherMessage(e.message || 'Une erreur est survenue.', true);
+  }
+  gouvEnvois--;
+  // Une autre réponse est en route : son bouton reste affiché, la carte se redessinera après elle.
+  if (!gouvEnvois && personne && !$('vue-gouvernance').hidden) rendreGouvernance();
 }
 
 /** Icône de personne et le nombre, lu « 0 membre », « 1 membre », « 3 membres ». */

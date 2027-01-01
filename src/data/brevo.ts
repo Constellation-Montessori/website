@@ -51,4 +51,4 @@ export const candidaturesConfigurees = ({ liste, modeleNotification }: ConfigCan
  * À part de `brevo` : 0 ici ne coupe pas les formulaires, seulement ce courriel.
  * demandeCercle : au coordinateur du pôle quand un parent demande à rejoindre un cercle.
  */
-export const modelesEspaceParents = { demandeCercle: 0 };
+export const modelesEspaceParents = { demandeCercle: 8 };

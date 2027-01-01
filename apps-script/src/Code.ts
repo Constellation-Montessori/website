@@ -77,6 +77,7 @@ function fonctionsSite_(): Record<string, (...args: any[]) => unknown> {
     demanderCodeConnexion, validerCodeConnexion, chargerTout, inscrire, desinscrire, commenterInscription,
     getPeri, changerPresence, copierSemaine, getPointage, getSemainePeri, enregistrerPointages,
     demanderCercle, // le courriel au coordinateur est envoyé par le site (relais.ts)
+    repondreDemandeCercle,
   };
 }
 
@@ -160,7 +161,7 @@ function chargerTout(jeton: string, nom: string): {
     // Administrateurs : les personnes qu'on peut désigner sur une mission (noms seulement).
     designables: moi.admin || moi.referent ? personnesDesignables_() : [],
     // Cercles et pôles : pour tous (null si les onglets manquent ou sont illisibles).
-    gouvernance: gouvernanceOuRien_(moi.id),
+    gouvernance: gouvernanceOuRien_(moi),
   };
 }
 

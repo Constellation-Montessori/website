@@ -256,8 +256,8 @@ export function donneesEssai() {
       ['finances', 'l’équipe éducative', ''],
     ],
     demandes_cercles: [
-      ['horodatage', 'cercle', 'parent', 'statut'],
-      [new VraieDate('2026-11-20T10:00:00Z'), 'finances', 'P002 Marc DURAND', 'en_attente'],
+      ['horodatage', 'cercle', 'parent', 'statut', 'par'],
+      [new VraieDate('2026-11-20T10:00:00Z'), 'finances', 'P002 Marc DURAND', 'en_attente', ''],
     ],
   };
 }

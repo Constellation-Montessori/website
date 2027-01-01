@@ -1251,9 +1251,7 @@ essai('gouvernance : demanderCercle ajoute une ligne en attente et renvoie le co
   assert.deepEqual(courriel.a, { email: 'claire@test.fr', nom: 'Claire BUREAU' });
   assert.deepEqual(courriel.repondreA, { email: 'marc@test.fr', nom: 'Marc DURAND' });
   assert.equal(courriel.params.parent, 'Marc DURAND');
-  assert.equal(courriel.params.parent_id, 'P002');
   assert.equal(courriel.params.cercle, 'Événements');
-  assert.equal(courriel.params.cercle_code, 'evenements');
   assert.match(courriel.params.contact, /répondez simplement/);
   assert.equal(courriel.dev, false);
   assert.equal(t.tout('marc').gouvernance[0].cercles[0].demande, true);
@@ -1264,6 +1262,46 @@ essai('gouvernance : demanderCercle ajoute une ligne en attente et renvoie le co
   assert.deepEqual(t.b.appeler('demanderCercle', [t.b.jeton('lise'), '', 'finances']), { courriel: null });
   // Mode dev (clé CLE_SITE_DEV) : le courriel est marqué dev, le site ne l'envoie pas.
   assert.equal(dev(t, 'demanderCercle', [t.b.jeton('thomas'), '', 'temps_accueil']).courriel.dev, true);
+});
+
+essai('gouvernance : la coordination du pôle accepte ou refuse une demande dans la page', () => {
+  const t = nouveau();
+  const onglet = (nom) => t.b.ss.getSheetByName(nom);
+  const repondre = (qui, cercle, id, accepter) => t.b.appeler('repondreDemandeCercle', [t.b.jeton(qui), '', cercle, id, accepter]);
+  const aTraiter = (qui) => t.tout(qui).gouvernance.flatMap((p) => p.cercles).flatMap((c) => c.aTraiter.map((d) => `${c.code} ${d.id} ${d.nom}`));
+  // Opérations n'a pas de coordinateur : seule Claire (admin) voit la demande de Marc. Thomas devient ensuite coordinateur.
+  assert.deepEqual(aTraiter('claire'), ['finances P002 Marc DURAND']);
+  assert.deepEqual(aTraiter('thomas'), []);
+  assert.throws(() => repondre('thomas', 'finances', 'P002', true), /coordination du pôle/);
+  onglet('poles').lignes[2][4] = 'P003';
+  assert.deepEqual(aTraiter('thomas'), ['finances P002 Marc DURAND']);
+  assert.deepEqual(aTraiter('lise'), []);
+  assert.throws(() => repondre('marc', 'finances', 'P002', true), /coordination du pôle/); // pas sa propre demande
+  t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'temps_accueil']);
+  assert.deepEqual(aTraiter('thomas'), ['finances P002 Marc DURAND']); // pas celles d'un autre pôle
+  assert.throws(() => repondre('thomas', 'temps_accueil', 'P002', true), /coordination du pôle/);
+
+  const finances = repondre('thomas', 'finances', 'P002', true)[1].cercles[0];
+  assert.deepEqual(finances.membres.map((m) => m.nom), ['l’équipe éducative', 'Marc DURAND']);
+  assert.equal(finances.aTraiter.length, 0);
+  assert.deepEqual({ ...onglet('cercle_membres').objets().pop() }, { cercle: 'finances', parent: 'P002', role: 'membre' });
+  assert.equal(onglet('demandes_cercles').objets().pop().statut, 'acceptee');
+  assert.equal(onglet('demandes_cercles').objets().pop().par, 'P003 Thomas PETIT');
+  assert.equal(t.tout('marc').gouvernance[1].cercles[0].membre, true);
+  assert.throws(() => repondre('thomas', 'finances', 'P002', true), /déjà reçu une réponse/);
+
+  // Refus : pas de membre en plus, et la personne peut redemander.
+  const avant = onglet('cercle_membres').objets().length;
+  repondre('claire', 'temps_accueil', 'P002', false);
+  assert.equal(onglet('cercle_membres').objets().length, avant);
+  assert.equal(t.tout('marc').gouvernance[0].cercles[1].demande, false);
+  t.b.appeler('demanderCercle', [t.b.jeton('marc'), '', 'temps_accueil']);
+  assert.equal(t.tout('marc').gouvernance[0].cercles[1].demande, true);
+
+  // Un salarié (pas d'id dans parents) : inscrit par son nom, et reconnu comme membre.
+  t.b.appeler('demanderCercle', [t.b.jeton('antoine'), '', 'finances']);
+  repondre('thomas', 'finances', aTraiter('thomas')[0].split(' ')[1], true);
+  assert.equal(t.tout('antoine').gouvernance[1].cercles[0].membre, true);
 });
 
 essai('gouvernance : verifierClasseur signale le pôle sans coordinateur et le lien Slack invalide', () => {

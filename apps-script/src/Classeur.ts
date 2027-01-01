@@ -63,7 +63,7 @@ const COLONNES: Record<string, string[]> = {
   poles: ['code', 'nom', 'mission', 'fonction', 'coordinateur', 'adjoint'],
   cercles: ['code', 'pole', 'nom', 'mission', 'responsabilites', 'limites', 'slack'],
   cercle_membres: ['cercle', 'parent', 'role'],
-  demandes_cercles: ['horodatage', 'cercle', 'parent', 'statut'],
+  demandes_cercles: ['horodatage', 'cercle', 'parent', 'statut', 'par'],
 };
 
 /**

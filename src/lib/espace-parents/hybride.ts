@@ -41,6 +41,7 @@ export interface DependancesHybride {
 export const LECTURES = new Set(['chargerTout', 'getPeri', 'getPointage', 'getSemainePeri']);
 export const ECRITURES = new Set([
   'inscrire', 'desinscrire', 'commenterInscription', 'changerPresence', 'copierSemaine', 'enregistrerPointages', 'demanderCercle',
+  'repondreDemandeCercle',
 ]);
 export const CONNEXION = new Set(['demanderCodeConnexion', 'validerCodeConnexion']);
 
@@ -110,11 +111,12 @@ const libelle = (fonction: string, op: Pick<Operation, 'mutations'>): string => 
   if (fonction === 'commenterInscription') return `votre commentaire${mission}`;
   if (fonction === 'enregistrerPointages') return 'un pointage du périscolaire';
   if (fonction === 'demanderCercle') return 'votre demande pour rejoindre un cercle';
+  if (fonction === 'repondreDemandeCercle') return 'votre réponse à une demande pour rejoindre un cercle';
   return 'un changement d’inscription au périscolaire';
 };
 
 const messageRefus = (op: Operation, raison: string) =>
-  `Désolé : ${op.libelle} (${formaterDate(new Date(op.faitLe), 'dd/MM à HH:mm')}) n’a pas pu être enregistré${op.fonction === 'desinscrire' || op.fonction === 'demanderCercle' ? 'e' : ''} `
+  `Désolé : ${op.libelle} (${formaterDate(new Date(op.faitLe), 'dd/MM à HH:mm')}) n’a pas pu être enregistré${['desinscrire', 'demanderCercle', 'repondreDemandeCercle'].includes(op.fonction) ? 'e' : ''} `
   + `dans le classeur. ${raison} Vérifiez et recommencez si besoin.`;
 
 const enPause = async (deps: DependancesHybride) => !!(await deps.magasin.lireCache([CLE_PAUSE_INSTANTANE]))[CLE_PAUSE_INSTANTANE];

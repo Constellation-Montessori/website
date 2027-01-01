@@ -212,10 +212,10 @@ const modeles: ReadonlyArray<Modele> = [
     titre: 'Une demande pour rejoindre un cercle',
     corps: [
       paragraphe('Bonjour {{ params.coordinateur }},'),
-      paragraphe('<strong style="color:#316573;">{{ params.parent }}</strong> ({{ params.parent_id }}) demande à rejoindre le cercle « {{ params.cercle }} » du pôle {{ params.pole }}.'),
+      paragraphe('<strong style="color:#316573;">{{ params.parent }}</strong> demande à rejoindre le cercle « {{ params.cercle }} » du pôle {{ params.pole }}.'),
+      paragraphe('Pour accepter ou refuser, ouvrez la rubrique Gouvernance de l’Espace parents : la demande est en haut de la page. Si vous acceptez, la personne est ajoutée au cercle.'),
+      bouton('https://www.ecolemontessorinantes.com/espace-parents#gouvernance', 'Répondre à la demande'),
       paragraphe('{{ params.contact }}'),
-      paragraphe('Pour l’ajouter au cercle, dans le classeur de l’Espace parents :'),
-      paragraphe('1. onglet <strong>cercle_membres</strong> : une ligne avec cercle = {{ params.cercle_code }}, parent = {{ params.parent_id }}, role = membre (ou referent) ;<br>2. onglet <strong>demandes_cercles</strong> : passez le statut de sa demande à « acceptee » (ou « refusee »).'),
       paragraphe('<span style="font-size:14px;">Courriel envoyé automatiquement par l’Espace parents des Petons dans l’Herbe.</span>'),
     ].join('\n'),
   },

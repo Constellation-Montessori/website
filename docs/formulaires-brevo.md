@@ -127,7 +127,7 @@ Créer **quatre modèles d’e-mail transactionnel** (les deux notifications et 
 
 | Modèle | Destinataire | Informations disponibles |
 | --- | --- | --- |
-| Demande de cercle | le coordinateur du pôle | `coordinateur`, `parent`, `parent_id`, `cercle`, `cercle_code`, `pole`, `contact` (phrase : « répondez à ce courriel », ou « pas d’e-mail dans le classeur ») |
+| Demande de cercle | le coordinateur du pôle | `coordinateur`, `parent`, `cercle`, `pole`, `contact` (phrase : « répondez à ce courriel », ou « pas d’e-mail dans le classeur ») |
 
 Son numéro va dans `modelesEspaceParents.demandeCercle` (`src/data/brevo.ts`), à part des autres : tant qu’il vaut `0`, les formulaires marchent, seul ce courriel ne part pas.
 

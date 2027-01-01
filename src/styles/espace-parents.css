@@ -570,6 +570,14 @@ body.avec-nav .pt-etat { padding-bottom: 10px; } /* la barre du bas prend déjà
 .pole h2 { font-family: Kalam, Nunito, cursive; font-size: 1.4rem; margin: 0 0 4px; }
 .pole-mission { margin: 0 0 6px; color: var(--gris); font-size: .9rem; }
 .coordination { margin: 0 0 10px; font-size: .9rem; }
+/* Pour la coordination : les demandes qui attendent une réponse, en haut de la rubrique. */
+.demandes { margin: 16px 0 8px; padding: 12px 14px; background: var(--vert-pale); border-radius: 14px; }
+.demandes h2 { font-family: Kalam, Nunito, cursive; font-size: 1.4rem; margin: 0; }
+.demande { padding: 10px 0; border-bottom: 1px solid var(--bord); }
+.demande p { margin: 0; }
+.demande .boutons-cercle { margin-top: 8px; }
+.demande .action { min-height: 44px; }
+.demandes .detail { margin: 10px 0 0; }
 /* Replié : nom, raison d'être, nombre de membres. Le reste est dans le cercle ouvert. */
 .cercle { background: var(--carte); border: 1px solid var(--bord); border-left: 6px solid var(--orange);
           border-radius: 14px; margin-bottom: 8px; }
